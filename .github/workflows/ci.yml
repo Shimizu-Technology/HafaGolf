@@ -122,6 +122,54 @@ jobs:
           VITE_WS_URL: wss://api.example.invalid/cable
         run: npm run build
 
+      - name: Verify Clerk stays isolated from public bundle and service worker
+        run: |
+          if grep -rq "@clerk/react\|clerk\.accounts\.dev\|ClerkProvider" dist/assets/index-*.js dist/sw.js; then
+            echo "ERROR: Clerk runtime leaked into public bundle or service worker!"
+            exit 1
+          fi
+          if grep -rq "admin-clerk" dist/sw.js; then
+            echo "ERROR: admin-clerk chunk was precached by the service worker!"
+            exit 1
+          fi
+          ls dist/assets/admin-clerk-*.js > /dev/null
+
+  web_e2e:
+    name: Web E2E Journeys (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E journeys & admin route checks
+        run: npm run test:e2e
+
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: web/test-results/
+          retention-days: 7
+
   no_client_names:
     name: No Client Names in Logic
     runs-on: ubuntu-latest

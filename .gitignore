@@ -42,3 +42,7 @@ marianas-open/
 
 # Local Netlify folder
 .netlify
+
+# Playwright test artifacts
+web/test-results/
+web/playwright-report/
