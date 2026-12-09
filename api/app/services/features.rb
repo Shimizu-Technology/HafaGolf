@@ -50,10 +50,32 @@ class Features
     feature_key
   end
 
+  LEGACY_KEY_ALIASES = {
+    "scoring" => "live_scoring",
+    "live_leaderboard" => "live_scoring",
+    "sponsor_portal" => "sponsors"
+  }.freeze
+
   def extract_overrides(raw, scope:)
     return {} unless raw.is_a?(Hash)
 
-    raw.each_with_object({}) do |(raw_key, value), acc|
+    acc = {}
+
+    # Pass 1: apply legacy feature aliases so older tenant records (e.g. scoring / live_leaderboard)
+    # resolve accurately without mutating production settings. If multiple legacy aliases target
+    # the same canonical key and disagree, false wins safely.
+    raw.each do |raw_key, value|
+      canonical = LEGACY_KEY_ALIASES[raw_key.to_s]
+      next unless canonical
+      next unless GolfFeaturesCatalog.valid?(canonical)
+      next if scope == :tournament && !GolfFeaturesCatalog.tournament_overridable?(canonical)
+      next unless value == true || value == false
+
+      acc[canonical] = acc.key?(canonical) ? (acc[canonical] && value) : value
+    end
+
+    # Pass 2: explicit canonical keys always take precedence over legacy aliases.
+    raw.each do |raw_key, value|
       key = raw_key.to_s
       next unless GolfFeaturesCatalog.valid?(key)
       next if scope == :tournament && !GolfFeaturesCatalog.tournament_overridable?(key)
@@ -61,6 +83,8 @@ class Features
 
       acc[key] = value
     end
+
+    acc
   end
 
   def compute_resolved

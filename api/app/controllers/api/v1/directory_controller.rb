@@ -35,9 +35,16 @@ module Api
             ActiveRecord::Associations::Preloader.new(records: open_for_reg, associations: :sponsors).call
           end
 
+          visible_ids = (upcoming_records + past_records).map(&:id)
+          scored_tournament_ids = if visible_ids.any?
+                                    Score.where(tournament_id: visible_ids).distinct.pluck(:tournament_id).to_set
+                                  else
+                                    Set.new
+                                  end
+
           {
-            upcoming: upcoming_records.map { |t| serialize_directory_tournament(t) },
-            past: past_records.map { |t| serialize_directory_tournament(t) },
+            upcoming: upcoming_records.map { |t| serialize_directory_tournament(t, scored_tournament_ids: scored_tournament_ids) },
+            past: past_records.map { |t| serialize_directory_tournament(t, scored_tournament_ids: scored_tournament_ids) },
             updated_at: Time.current.iso8601
           }
         end
@@ -66,11 +73,20 @@ module Api
         tournament.year.present? ? Date.new(tournament.year.to_i, 12, 31) : fallback
       end
 
-      def serialize_directory_tournament(tournament)
+      def primary_domain_for(org)
+        org.organization_domains.min_by { |d| [d.is_primary? ? 0 : 1, d.created_at || Time.at(0)] }
+      end
+
+      def serialize_directory_tournament(tournament, scored_tournament_ids:)
         org = tournament.organization
-        public_url = OrgUrlBuilder.public_url(org, "/#{tournament.slug}")
+        domain = primary_domain_for(org)
+        links_live = domain&.public_links_live? == true
+        public_url = links_live ? OrgUrlBuilder.public_url(org, "/#{tournament.slug}") : nil
         features = Features.for(org, tournament)
         availability, can_register = resolve_registration_availability(tournament)
+        show_leaderboard = links_live &&
+                           features.enabled?(:live_scoring) &&
+                           (tournament.in_progress? || scored_tournament_ids.include?(tournament.id))
 
         {
           slug: tournament.slug,
@@ -85,11 +101,12 @@ module Api
           team_size: tournament.team_size,
           entry_fee_display: tournament.formatted_entry_fee_display,
           registration_open: tournament.registration_open,
+          registration_opens_at: tournament.registration_opens_at,
           can_register: can_register,
           availability: availability,
           public_url: public_url,
-          register_url: can_register ? OrgUrlBuilder.public_url(org, "/#{tournament.slug}/register") : nil,
-          leaderboard_url: features.enabled?(:live_scoring) ? OrgUrlBuilder.public_url(org, "/#{tournament.slug}/leaderboard") : nil,
+          register_url: (links_live && can_register) ? OrgUrlBuilder.public_url(org, "/#{tournament.slug}/register") : nil,
+          leaderboard_url: show_leaderboard ? OrgUrlBuilder.public_url(org, "/#{tournament.slug}/leaderboard") : nil,
           organization: {
             name: org.name,
             slug: org.slug,
@@ -103,6 +120,7 @@ module Api
       def resolve_registration_availability(tournament)
         return ["in_progress", false] if tournament.in_progress?
         return ["completed", false] if tournament.completed?
+        return ["coming_soon", false] if tournament.pre_open?
         return ["closed", false] unless tournament.open? && tournament.registration_open? && !tournament.registration_deadline_passed?
 
         # Compute capacity_summary at most once per open tournament card.

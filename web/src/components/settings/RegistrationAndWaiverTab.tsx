@@ -30,6 +30,9 @@ export function RegistrationAndWaiverTab({ tournamentSettings: event, handleTour
           <SettingsInput label="How to show the entry fee on the event page" value={event.entry_fee_display}
             placeholder={`e.g. $150 per ${entryUnit}`} onChange={(value) => change('entry_fee_display', value)}
             help="This text does not change the amount charged." />
+          <SettingsInput label="Online registration opens on" type="date" value={event.registration_opens_at.slice(0, 10)}
+            onChange={(value) => change('registration_opens_at', value)}
+            help="Shown on the event page while registration is not yet open (e.g. Registration opens March 15)." />
           <SettingsInput label="Online registration deadline" type="datetime-local" value={event.registration_deadline.slice(0, 16)}
             onChange={(value) => change('registration_deadline', value)} />
           {event.registration_mode === 'walkin' && (

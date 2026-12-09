@@ -139,4 +139,57 @@ describe('TournamentsDirectory', () => {
     expect(onChange).toHaveBeenCalledWith(false);
     expect(container.innerHTML).toBe('');
   });
+
+  it('formats ISO dates, shows pre-open badge, and omits links for unmigrated past events', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          upcoming: [
+            {
+              ...sampleResponse.upcoming[0],
+              slug: 'spring-alumni-2027',
+              name: 'Spring Alumni Classic 2027',
+              status: 'closed',
+              event_date: '2027-05-15',
+              registration_open: false,
+              registration_opens_at: '2027-03-15',
+              can_register: false,
+              availability: 'coming_soon',
+              register_url: null,
+              leaderboard_url: null,
+            },
+          ],
+          past: [
+            {
+              ...sampleResponse.past[0],
+              slug: 'legacy-charity-2026',
+              name: 'Legacy Charity Cup 2026',
+              event_date: '2026-05-02',
+              public_url: null,
+              register_url: null,
+              leaderboard_url: null,
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    act(() => {
+      root.render(<TournamentsDirectory />);
+    });
+    await flush();
+
+    expect(container.textContent).toContain('May 15, 2027');
+    expect(container.textContent).not.toContain('2027-05-15');
+    expect(container.textContent).toContain('Registration opens March 15');
+    expect(container.textContent).not.toContain('Scores');
+
+    const pastBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Past'));
+    act(() => pastBtn?.click());
+
+    expect(container.textContent).toContain('May 2, 2026');
+    expect(container.textContent).not.toContain('2026-05-02');
+    expect(container.querySelectorAll('a')).toHaveLength(0);
+  });
 });

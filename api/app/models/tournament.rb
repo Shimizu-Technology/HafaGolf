@@ -39,6 +39,7 @@ class Tournament < ApplicationRecord
   validate :slug_not_reserved
   validates :event_type, presence: true, inclusion: { in: %w[golf_tournament gala] }
   validate :course_configs_are_valid
+  validate :registration_opens_at_is_valid_date
 
   # Callbacks
   before_validation :generate_slug, on: :create
@@ -182,7 +183,10 @@ class Tournament < ApplicationRecord
   end
 
   def course_name_for(course_key)
-    course_config_for(course_key)&.dig('name') || 'Course'
+    name = course_config_for(course_key)&.dig('name').to_s.strip
+    return 'Hole' if name.blank? || name.casecmp?('Course')
+
+    name
   end
 
   def hole_count_for_course(course_key)
@@ -229,17 +233,15 @@ class Tournament < ApplicationRecord
   def starting_position_prefix(course_key)
     return nil unless multi_course_setup?
 
-    course_name_for(course_key)
+    name = course_name_for(course_key)
+    name.casecmp?('Hole') ? nil : name
   end
 
   def starting_hole_description(course_key, hole_number)
     return nil unless hole_number.present?
 
-    if multi_course_setup?
-      "#{course_name_for(course_key)} Hole #{hole_number}"
-    else
-      "Hole #{hole_number}"
-    end
+    prefix = starting_position_prefix(course_key)
+    prefix.present? ? "#{prefix} Hole #{hole_number}" : "Hole #{hole_number}"
   end
 
   # Format constants
@@ -356,7 +358,36 @@ class Tournament < ApplicationRecord
     Time.current >= early_bird_deadline
   end
 
-  # Registration deadlines
+  # Registration deadlines & scheduled opening
+  def registration_opens_at
+    config&.dig('registration_opens_at').presence
+  end
+
+  def registration_opens_at=(value)
+    next_config = config.is_a?(Hash) ? config.deep_stringify_keys : {}
+    cleaned = value.to_s.strip.presence
+    if cleaned
+      next_config['registration_opens_at'] = cleaned
+    else
+      next_config.delete('registration_opens_at')
+    end
+    self.config = next_config
+  end
+
+  def pre_open?
+    return false if registration_open? || walkin_registration_open? || in_progress? || completed? || archived?
+    return false if registration_deadline_passed?
+    return true if draft?
+
+    opens_date = parse_calendar_date(registration_opens_at)
+    return true if opens_date && opens_date >= Date.current
+
+    return false if confirmed_count.positive?
+
+    event_day = parse_calendar_date(event_date)
+    event_day.nil? || event_day >= Date.current
+  end
+
   def registration_deadline_passed?
     return false if registration_deadline.nil?
     Time.current >= registration_deadline
@@ -675,7 +706,7 @@ class Tournament < ApplicationRecord
     {
       raw_course_configs: config&.dig('course_configs')&.deep_dup,
       fallback_hole_count: total_holes || 18,
-      fallback_course_name: course_name.presence || 'Course'
+      fallback_course_name: course_name.presence || 'Hole'
     }
   end
 
@@ -692,15 +723,31 @@ class Tournament < ApplicationRecord
       stringified['course_configs'] = self.class.normalize_course_configs(
         stringified['course_configs'],
         fallback_hole_count: total_holes || 18,
-        fallback_course_name: course_name.presence || 'Course'
+        fallback_course_name: course_name.presence || 'Hole'
       )
     end
 
     self.config = stringified
   end
 
+  def parse_calendar_date(raw)
+    text = raw.to_s.strip
+    return nil if text.blank?
+
+    Date.parse(text)
+  rescue ArgumentError, Date::Error
+    nil
+  end
+
   def course_configs_are_valid
     validate_raw_course_configs_input if @course_configs_input_present
+  end
+
+  def registration_opens_at_is_valid_date
+    return if registration_opens_at.blank?
+    return if parse_calendar_date(registration_opens_at).present?
+
+    errors.add(:registration_opens_at, "must be a valid date")
   end
 
   def valid_positive_integer_config?(value)
@@ -812,7 +859,7 @@ class Tournament < ApplicationRecord
     if entries.blank?
       [{
         'key' => DEFAULT_COURSE_KEY,
-        'name' => fallback_course_name.presence || 'Course',
+        'name' => fallback_course_name.presence || 'Hole',
         'hole_count' => [fallback_hole_count.to_i, 1].max
       }]
     else

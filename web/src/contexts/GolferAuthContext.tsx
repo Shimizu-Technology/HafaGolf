@@ -280,6 +280,10 @@ export function GolferAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+export function useOptionalGolferAuth() {
+  return useContext(GolferAuthContext);
+}
+
 export function useGolferAuth() {
   const context = useContext(GolferAuthContext);
   if (!context) {

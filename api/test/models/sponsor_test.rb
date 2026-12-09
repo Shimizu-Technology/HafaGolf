@@ -116,6 +116,30 @@ class SponsorTest < ActiveSupport::TestCase
     assert_equal "Hibiscus 9", @sponsor.display_label
   end
 
+  test "hole sponsor falls back to Hole N instead of Course N when course name is unset" do
+    single_course = @org.tournaments.create!(
+      name: "Single Course Classic",
+      slug: "single-course-classic-2027",
+      year: 2027,
+      status: "open"
+    )
+    hole_sponsor = single_course.sponsors.create!(
+      name: "Tee Sign Co",
+      tier: "hole",
+      hole_number: 7,
+      position: 1,
+      active: true
+    )
+
+    assert_equal "Hole", single_course.course_name_for(hole_sponsor.course_key)
+    assert_equal "Hole 7", hole_sponsor.display_label
+
+    # Legacy persisted "Course" course_config name also resolves to "Hole 7"
+    single_course.update!(config: { "course_configs" => [{ "key" => "course-1", "name" => "Course", "hole_count" => 18 }] })
+    assert_equal "Hole", single_course.course_name_for("course-1")
+    assert_equal "Hole 7", hole_sponsor.reload.display_label
+  end
+
   test "major? returns true for title and platinum only" do
     @sponsor.tier = "title"
     assert @sponsor.major?

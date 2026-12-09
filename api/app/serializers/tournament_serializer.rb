@@ -23,7 +23,7 @@ class TournamentSerializer < ActiveModel::Serializer
              :early_bird_active, :current_fee, :current_fee_dollars,
              :employee_entry_fee, :employee_entry_fee_dollars,
              # Registration
-             :registration_deadline, :waitlist_enabled, :waitlist_max,
+             :registration_opens_at, :registration_deadline, :waitlist_enabled, :waitlist_max,
              # Payment
              :payment_instructions, :allow_cash, :allow_check, :allow_card,
              :payment_mode, :processor_provider, :external_checkout_configured,

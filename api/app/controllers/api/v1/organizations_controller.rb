@@ -1352,7 +1352,7 @@ module Api
           :max_capacity, :reserved_slots, :waitlist_enabled, :waitlist_max,
           :entry_fee, :early_bird_fee, :early_bird_deadline,
           :allow_cash, :allow_check, :allow_card, :checks_payable_to, :payment_instructions,
-          :registration_deadline,
+          :registration_opens_at, :registration_deadline,
           :contact_name, :contact_phone, :fee_includes, :tournament_info,
           :walkin_fee, :walkin_registration_open,
           :banner_url_override, :logo_url_override, :signature_image_url_override,

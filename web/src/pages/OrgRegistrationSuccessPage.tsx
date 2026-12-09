@@ -148,7 +148,7 @@ export function OrgRegistrationSuccessPage() {
             <div className="flex items-start gap-3">
               <Calendar className="text-neutral-400 mt-1" size={20} />
               <div>
-                <p className="font-medium text-neutral-900">{tournament.event_date || 'Date TBA'}</p>
+                <p className="font-medium text-neutral-900">{formatEventDate(tournament.event_date) || 'Date TBA'}</p>
                 {tournament.registration_time && (
                   <p className="text-neutral-500 text-sm">Registration: {tournament.registration_time}</p>
                 )}

@@ -163,6 +163,47 @@ class GolfFeaturesCatalogTest < ActiveSupport::TestCase
     assert resolved.disabled?(:sponsor_checkout), "sponsor_checkout must resolve false when required sponsors feature is disabled"
   end
 
+  test "Features.for aliases legacy scoring, live_leaderboard, and sponsor_portal keys without mutating settings" do
+    org = Organization.create!(
+      name: "Legacy Keys Org",
+      slug: "legacy-keys-#{SecureRandom.hex(3)}",
+      settings: {
+        "features" => {
+          "scoring" => false,
+          "live_leaderboard" => false,
+          "sponsor_portal" => false
+        }
+      }
+    )
+
+    resolved = Features.for(org)
+    assert resolved.disabled?(:live_scoring), "legacy scoring/live_leaderboard false must disable live_scoring"
+    assert resolved.disabled?(:sponsors), "legacy sponsor_portal false must disable sponsors"
+
+    # Canonical key takes precedence over legacy alias in the same hash
+    org.update!(
+      settings: {
+        "features" => {
+          "scoring" => false,
+          "live_leaderboard" => false,
+          "live_scoring" => true
+        }
+      }
+    )
+    assert Features.for(org).enabled?(:live_scoring), "canonical live_scoring must override legacy aliases"
+
+    # Disagreement between two legacy aliases targeting live_scoring safely resolves false
+    org.update!(
+      settings: {
+        "features" => {
+          "scoring" => true,
+          "live_leaderboard" => false
+        }
+      }
+    )
+    assert Features.for(org).disabled?(:live_scoring)
+  end
+
   test "every feature key referenced in API controllers and web UI exists in GolfFeaturesCatalog" do
     repo_root = Rails.root.join("..")
     referenced_keys = Set.new

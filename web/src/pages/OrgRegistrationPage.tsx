@@ -25,6 +25,7 @@ import {
 import { api, Tournament, type TournamentAddOn } from '../services/api';
 import { useOrganization } from '../components/OrganizationProvider';
 import { formatEventDate } from '../utils/dates';
+import { getTournamentPublicStatus } from '../utils/tournamentStatus';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
 import { useApplyBranding } from '../utils/branding';
@@ -532,6 +533,8 @@ export const OrgRegistrationPage: React.FC = () => {
   if (!tournament.can_register) {
     const publicOnlyFull = publicFull && !totalAtCapacity;
     const waitlistEnabled = tournament.waitlist_enabled;
+    const tournamentStatus = getTournamentPublicStatus(tournament);
+    const isPreOpen = tournamentStatus.isPreOpen;
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
         <Card className="p-8 max-w-md text-center">
@@ -541,6 +544,8 @@ export const OrgRegistrationPage: React.FC = () => {
               ? publicOnlyFull
                 ? 'Public Registration Full'
                 : 'Event Full'
+              : isPreOpen
+              ? tournamentStatus.label
               : 'Registration Closed'}
           </h1>
           <p className="text-neutral-600 mb-4">
@@ -548,6 +553,8 @@ export const OrgRegistrationPage: React.FC = () => {
               ? publicOnlyFull
                 ? `Public registration for ${tournament.name} is full because sponsor-reserved slots are held separately.`
                 : `${tournament.name} has reached maximum capacity.`
+              : isPreOpen
+              ? `Online player registration for ${tournament.name} has not opened yet.`
               : `Registration for ${tournament.name} is currently closed.`}
           </p>
           {tournament.contact_name && (
@@ -691,14 +698,14 @@ export const OrgRegistrationPage: React.FC = () => {
                       </div>
                       <div>
                         <label htmlFor="captain-phone" className="block text-sm font-medium text-neutral-700 mb-1.5">
-                          Phone Number * (Guam: +1671, CNMI: +1670)
+                          Phone Number *
                         </label>
                         <input
                           id="captain-phone"
                           type="tel"
                           value={captain.phone}
                           onChange={(e) => updatePlayer(0, 'phone', e.target.value)}
-                          placeholder="+1671 xxx-xxxx"
+                          placeholder="671-555-0123"
                           className={inputClass}
                         />
                         {errors.players[0]?.phone && (
@@ -974,9 +981,12 @@ export const OrgRegistrationPage: React.FC = () => {
                                   type="tel"
                                   value={player.phone}
                                   onChange={(e) => updatePlayer(playerIdx, 'phone', e.target.value)}
-                                  placeholder="+1671 xxx-xxxx"
+                                  placeholder="671-555-0123"
                                   className={`${inputClass} bg-white`}
                                 />
+                                {playerErrors.phone && (
+                                  <p className="text-red-500 text-xs mt-1">{playerErrors.phone}</p>
+                                )}
                               </div>
                             </div>
 

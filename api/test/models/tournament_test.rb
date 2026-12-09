@@ -320,4 +320,37 @@ class TournamentTest < ActiveSupport::TestCase
     copy = original.copy_for_next_year
     assert_equal "crest-classic", copy.theme_preset
   end
+
+  test "starting_hole_description avoids Hole Hole N on multi-course events with default Course name" do
+    tournament = tournaments(:tournament_one)
+    tournament.config = {
+      "course_configs" => [
+        { "key" => "course-1", "name" => "Course", "hole_count" => 9 },
+        { "key" => "ocean", "name" => "Ocean", "hole_count" => 9 }
+      ]
+    }
+
+    assert_nil tournament.starting_position_prefix("course-1")
+    assert_equal "Hole 5", tournament.starting_hole_description("course-1", 5)
+    assert_equal "Ocean", tournament.starting_position_prefix("ocean")
+    assert_equal "Ocean Hole 5", tournament.starting_hole_description("ocean", 5)
+  end
+
+  test "pre_open? excludes walk-in-only events and validates registration_opens_at date format" do
+    tournament = tournaments(:tournament_one)
+    tournament.update!(
+      status: "open",
+      registration_open: false,
+      walkin_registration_open: true,
+      event_date: (Date.current + 60).iso8601
+    )
+    assert_not tournament.pre_open?
+
+    tournament.registration_opens_at = "not-a-date"
+    assert_not tournament.valid?
+    assert_includes tournament.errors[:registration_opens_at], "must be a valid date"
+
+    tournament.registration_opens_at = "2027-03-15"
+    assert tournament.valid?
+  end
 end

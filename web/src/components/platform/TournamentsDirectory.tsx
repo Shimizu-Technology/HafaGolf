@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Calendar, MapPin, Trophy, Users } from 'lucide-react';
+import { formatEventDate } from '../../utils/dates';
+import { formatRegistrationOpensLabel } from '../../utils/tournamentStatus';
 
 export interface DirectoryOrganization {
   name: string;
@@ -22,9 +24,10 @@ export interface DirectoryTournament {
   team_size: number | null;
   entry_fee_display: string | null;
   registration_open: boolean;
+  registration_opens_at?: string | null;
   can_register: boolean;
-  availability: 'open' | 'waitlist' | 'full' | 'in_progress' | 'closed' | 'completed';
-  public_url: string;
+  availability: 'open' | 'waitlist' | 'full' | 'in_progress' | 'coming_soon' | 'closed' | 'completed';
+  public_url: string | null;
   register_url: string | null;
   leaderboard_url: string | null;
   organization: DirectoryOrganization;
@@ -66,6 +69,13 @@ function statusBadge(item: DirectoryTournament): { label: string; className: str
       return {
         label: 'Waitlist Open',
         className: 'bg-[#fef6e4] text-[#855a0c] border border-[#ecd39a]',
+      };
+    case 'coming_soon':
+      return {
+        label: item.registration_opens_at
+          ? formatRegistrationOpensLabel(item.registration_opens_at)
+          : 'Opening Soon',
+        className: 'bg-[#eef4f1] text-[#0b3b2e] border border-[#c6ded3]',
       };
     case 'full':
       return {
@@ -217,9 +227,10 @@ export function TournamentsDirectory({
             const badge = statusBadge(item);
             const accent = safeAccentColor(item.organization.primary_color);
             const logoUrl = safeExternalUrl(item.organization.logo_url);
-            const publicUrl = safeExternalUrl(item.public_url) ?? '#tournaments';
+            const publicUrl = safeExternalUrl(item.public_url);
             const registerUrl = safeExternalUrl(item.register_url);
             const leaderboardUrl = safeExternalUrl(item.leaderboard_url);
+            const hasLinks = Boolean(publicUrl || registerUrl || leaderboardUrl);
             const format = formatSummary(item);
 
             return (
@@ -260,7 +271,7 @@ export function TournamentsDirectory({
                       <div className="flex items-center gap-2">
                         <Calendar aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--ph-fairway)]" />
                         <dt className="sr-only">Date</dt>
-                        <dd>{item.event_date}</dd>
+                        <dd>{formatEventDate(item.event_date)}</dd>
                       </div>
                     )}
                     {item.location_name && (
@@ -281,43 +292,47 @@ export function TournamentsDirectory({
                     )}
                   </dl>
 
-                  <div className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-[var(--ph-line)]">
-                    {registerUrl ? (
-                      <>
-                        <a
-                          href={registerUrl}
-                          className="ph-ui inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--ph-evergreen)] px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[var(--ph-fairway)]"
-                        >
-                          {item.availability === 'waitlist' ? 'Join Waitlist' : 'Register'}
-                          <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-                        </a>
+                  {hasLinks && (
+                    <div className="mt-6 flex flex-wrap items-center gap-2 pt-4 border-t border-[var(--ph-line)]">
+                      {registerUrl ? (
+                        <>
+                          <a
+                            href={registerUrl}
+                            className="ph-ui inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--ph-evergreen)] px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[var(--ph-fairway)]"
+                          >
+                            {item.availability === 'waitlist' ? 'Join Waitlist' : 'Register'}
+                            <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+                          </a>
+                          {publicUrl && (
+                            <a
+                              href={publicUrl}
+                              className="ph-ui inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#d8cfbb] px-4 text-sm font-semibold text-[var(--ph-ink)] transition-colors duration-150 hover:border-[var(--ph-brass)]"
+                            >
+                              Details
+                            </a>
+                          )}
+                        </>
+                      ) : publicUrl ? (
                         <a
                           href={publicUrl}
-                          className="ph-ui inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#d8cfbb] px-4 text-sm font-semibold text-[var(--ph-ink)] transition-colors duration-150 hover:border-[var(--ph-brass)]"
+                          className="ph-ui inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--ph-evergreen)] px-4 text-sm font-semibold text-[var(--ph-evergreen)] transition-colors duration-150 hover:bg-[var(--ph-evergreen)] hover:text-white"
                         >
-                          Details
+                          View Event
+                          <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
                         </a>
-                      </>
-                    ) : (
-                      <a
-                        href={publicUrl}
-                        className="ph-ui inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--ph-evergreen)] px-4 text-sm font-semibold text-[var(--ph-evergreen)] transition-colors duration-150 hover:bg-[var(--ph-evergreen)] hover:text-white"
-                      >
-                        View Event
-                        <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-                      </a>
-                    )}
-                    {leaderboardUrl && (
-                      <a
-                        href={leaderboardUrl}
-                        className="ph-ui inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#d8cfbb] px-3.5 text-sm font-semibold text-[var(--ph-ink)] transition-colors duration-150 hover:border-[var(--ph-brass)]"
-                        aria-label={`View leaderboard for ${item.name}`}
-                      >
-                        <Trophy aria-hidden="true" className="h-4 w-4 text-[var(--ph-brass-text)]" />
-                        Scores
-                      </a>
-                    )}
-                  </div>
+                      ) : null}
+                      {leaderboardUrl && (
+                        <a
+                          href={leaderboardUrl}
+                          className="ph-ui inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#d8cfbb] px-3.5 text-sm font-semibold text-[var(--ph-ink)] transition-colors duration-150 hover:border-[var(--ph-brass)]"
+                          aria-label={`View leaderboard for ${item.name}`}
+                        >
+                          <Trophy aria-hidden="true" className="h-4 w-4 text-[var(--ph-brass-text)]" />
+                          Scores
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
               </li>
             );

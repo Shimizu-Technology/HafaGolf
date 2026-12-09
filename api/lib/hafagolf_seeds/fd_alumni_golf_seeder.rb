@@ -48,13 +48,12 @@ module HafagolfSeeds
                 "secondary_color" => "#4A1220",
                 "accent_color" => "#C5A059",
                 "features" => ((org.settings || {})["features"] || {}).merge(
-                  "sponsor_portal" => true,
+                  "sponsors" => true,
                   "sponsor_checkout" => true,
                   "donations" => true,
                   "waitlist" => true,
                   "raffle" => false,
-                  "scoring" => false,
-                  "live_leaderboard" => false
+                  "live_scoring" => false
                 )
               )
             )
@@ -94,6 +93,7 @@ module HafagolfSeeds
               edition: "2027 Alumni Classic",
               status: "draft",
               registration_open: false,
+              registration_opens_at: "2027-03-15",
               event_date: Date.new(2027, 5, 15),
               format_name: "4-Person Scramble (Foursomes)",
               team_size: 4,
