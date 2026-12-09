@@ -10,7 +10,7 @@
     "test:e2e": "playwright test",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.e2e.json"
   },
   "dependencies": {
     "@clerk/react": "^6.19.4",

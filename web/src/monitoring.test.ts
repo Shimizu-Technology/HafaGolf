@@ -14,14 +14,15 @@ import { captureException, initializeMonitoring, isMonitoringInitialized } from 
 import { monitoringPath, scrubTelemetry } from './utils/telemetryPrivacy';
 
 describe('monitoring & telemetry privacy', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockInit.mockReset();
     mockCaptureException.mockReset();
-    initializeMonitoring({ dsn: '' });
+    await initializeMonitoring({ dsn: '' });
   });
 
-  it('is a strict no-op when VITE_SENTRY_DSN is unset', () => {
-    expect(initializeMonitoring({ dsn: '' })).toBe(false);
+  it('is a strict no-op when VITE_SENTRY_DSN is unset in env', async () => {
+    expect(import.meta.env.VITE_SENTRY_DSN).toBeUndefined();
+    expect(await initializeMonitoring()).toBe(false);
     expect(isMonitoringInitialized()).toBe(false);
     expect(mockInit).not.toHaveBeenCalled();
 
@@ -29,8 +30,8 @@ describe('monitoring & telemetry privacy', () => {
     expect(mockCaptureException).not.toHaveBeenCalled();
   });
 
-  it('initializes Sentry with privacy scrubbing when a DSN is provided', () => {
-    expect(initializeMonitoring({ dsn: 'https://public@o1.ingest.sentry.io/1', enabled: true })).toBe(true);
+  it('lazily initializes Sentry with privacy scrubbing when a DSN is provided', async () => {
+    expect(await initializeMonitoring({ dsn: 'https://public@o1.ingest.sentry.io/1', enabled: true })).toBe(true);
     expect(isMonitoringInitialized()).toBe(true);
     expect(mockInit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -41,28 +42,42 @@ describe('monitoring & telemetry privacy', () => {
       })
     );
 
-    captureException(new Error('boom'), { email: 'golfer@example.test', page: '/scoring' });
+    captureException(new Error('boom'), { email: 'golfer@example.test', page: '/scoring', total: 42 });
     expect(mockCaptureException).toHaveBeenCalledWith(
       expect.any(Error),
-      { extra: { email: '[redacted]', page: '/scoring' } }
+      { extra: { email: '[redacted]', page: '/scoring', total: 42 } }
     );
   });
 
-  it('scrubs payment tokens, query strings, and PII fields', () => {
-    expect(monitoringPath('https://golf.example.test/pay/tok_live_123?token=abc')).toBe(
-      'https://golf.example.test/pay/:token'
+  it('scrubs real payment_links/session paths, query strings, and PII without mangling ordinary keys', () => {
+    expect(monitoringPath('https://api.example.test/api/v1/payment_links/AbCd1234_-xyz987654/checkout?org=club')).toBe(
+      'https://api.example.test/api/v1/payment_links/:token/checkout'
     );
+    expect(monitoringPath('/api/v1/payment_links/AbCd1234_-xyz987654')).toBe('/api/v1/payment_links/:token');
+    expect(monitoringPath('/api/v1/checkout/session/cs_live_12345?foo=bar')).toBe('/api/v1/checkout/session/:token');
+    expect(monitoringPath('/api/v1/sponsor_access/verify?token=secret_magic_tok')).toBe('/api/v1/sponsor_access/verify');
+    expect(monitoringPath('/api/v1/golfer_auth/verify?token=secret_magic_tok')).toBe('/api/v1/golfer_auth/verify');
     expect(monitoringPath('/admin/events/42/scoring?group=7')).toBe('/admin/events/:id/scoring');
+
     expect(
       scrubTelemetry({
         authorization: 'Bearer secret',
         phone: '+16715550123',
-        message: 'Failed at https://golf.example.test/pay/secret_tok',
+        total: 150,
+        customer: 'club-member',
+        somebody: 'still-visible',
+        url: 'https://api.example.test/api/v1/payment_links/AbCd1234_-xyz/checkout?token=1',
+        message:
+          'Failed calling https://api.example.test/api/v1/sponsor_access/verify?token=secret99 for golfer@example.test (+1 671-555-0123)',
       })
     ).toEqual({
       authorization: '[redacted]',
       phone: '[redacted]',
-      message: 'Failed at /pay/:token',
+      total: 150,
+      customer: 'club-member',
+      somebody: 'still-visible',
+      url: 'https://api.example.test/api/v1/payment_links/:token/checkout',
+      message: 'Failed calling https://api.example.test/api/v1/sponsor_access/verify for [redacted] ([redacted])',
     });
   });
 });

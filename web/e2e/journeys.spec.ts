@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createInitialE2eState, E2E_ORIGIN, installE2eHarness } from './support/e2eApp';
 
 test.describe('HafaGolf core tournament day journey', () => {
-  test('register (Guam phone) -> pay (test mode) -> check-in -> score -> raffle draw', async ({ page }) => {
+  test('register (Guam phone) -> mocked checkout -> check-in -> score -> raffle draw', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -31,12 +31,14 @@ test.describe('HafaGolf core tournament day journey', () => {
     }
     await page.getByRole('button', { name: /continue|next/i }).click();
 
-    // 2. Pay (Stripe test mode checkout -> redirects to success page)
+    // 2. Pay via mocked test-mode checkout session -> redirects to success page
     await page.getByRole('button', { name: /complete registration|pay|proceed to payment/i }).click();
     await expect(page).toHaveURL(/\/spring-classic\/success/);
     expect(state.registrations).toHaveLength(1);
     expect(state.registrations[0].contact_phone).toBe('+16715550123');
+    expect(state.lastCheckoutPayload?.payment_token).toBe(state.registrations[0].payment_token);
     expect(state.registrations[0].payment_status).toBe('paid');
+    await expect(page.getByText(/Registration Confirmed|Payment Successful|Thank You/i).first()).toBeVisible();
 
     // 3. Check-in station
     await page.goto(`${E2E_ORIGIN}/admin/events/spring-classic/checkin?org=island-golf`);
@@ -70,6 +72,7 @@ test.describe('HafaGolf core tournament day journey', () => {
     await page.goto(`${E2E_ORIGIN}/spring-classic/raffle?org=island-golf`);
     await expect(page.getByText('Avery Lindqvist').first()).toBeVisible();
 
+    expect(state.unmockedRequests).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 });

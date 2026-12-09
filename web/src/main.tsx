@@ -4,7 +4,7 @@ import { initializeMonitoring } from './monitoring';
 import { ServiceCheck } from './ServiceCheck.tsx';
 import './index.css';
 
-initializeMonitoring();
+void initializeMonitoring();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><ServiceCheck /></StrictMode>

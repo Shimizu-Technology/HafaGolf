@@ -176,6 +176,8 @@ export interface E2eState {
   prizeDrawn: boolean;
   prizeWinnerName: string | null;
   prizeWinningTicket: string | null;
+  lastCheckoutPayload: Record<string, unknown> | null;
+  unmockedRequests: string[];
 }
 
 export function createInitialE2eState(): E2eState {
@@ -186,6 +188,8 @@ export function createInitialE2eState(): E2eState {
     prizeDrawn: false,
     prizeWinnerName: null,
     prizeWinningTicket: null,
+    lastCheckoutPayload: null,
+    unmockedRequests: [],
   };
 }
 
@@ -546,16 +550,20 @@ export async function installE2eHarness(page: Page, state: E2eState): Promise<vo
       return json({ registration: reg }, 201);
     }
 
-    // Stripe test-mode checkout session
+    // Mocked test-mode checkout session (validates payment_token and marks matching record paid)
     if (method === 'POST' && pathname === '/api/v1/checkout') {
-      state.registrations.forEach((r) => {
-        r.payment_status = 'paid';
-      });
-      state.golfers.forEach((g) => {
-        g.payment_status = 'paid';
-      });
+      const payload = JSON.parse(req.postData() || '{}') as Record<string, unknown>;
+      state.lastCheckoutPayload = payload;
+      const token = typeof payload.payment_token === 'string' ? payload.payment_token : '';
+      const matchedReg = state.registrations.find((r) => r.payment_token === token);
+      const matchedGolfer = state.golfers.find((g) => g.payment_token === token);
+      if (!token || (!matchedReg && !matchedGolfer)) {
+        return json({ error: 'Unknown or missing payment_token' }, 400);
+      }
+      if (matchedReg) matchedReg.payment_status = 'paid';
+      if (matchedGolfer) matchedGolfer.payment_status = 'paid';
       return json({
-        checkout_url: `${E2E_ORIGIN}/spring-classic/success?org=${org.slug}&payment=success&session_id=cs_test_e2e_1`,
+        checkout_url: `${E2E_ORIGIN}/payment/success?session_id=cs_test_e2e_1`,
         session_id: 'cs_test_e2e_1',
       });
     }
@@ -564,6 +572,7 @@ export async function installE2eHarness(page: Page, state: E2eState): Promise<vo
       return json({
         paid: true,
         payment_status: 'paid',
+        tournament_slug: 'spring-classic',
         golfer: state.golfers[0] || null,
         registration: state.registrations[0] || null,
         tournament: makeTournament(),
@@ -891,15 +900,32 @@ export async function installE2eHarness(page: Page, state: E2eState): Promise<vo
       return json({ settlements: [], payouts: [] });
     }
 
-    if (pathname.includes('/memberships') || pathname.includes('/users')) {
-      return json({ memberships: [], users: [adminUser] });
+    if (pathname.includes('/members') || pathname.includes('/users')) {
+      return json({
+        members: [{ id: 1, user_id: 1, email: 'organizer@example.test', name: 'E2E Organizer', role: 'org_admin' }],
+        memberships: [],
+        users: [adminUser],
+      });
     }
 
     if (pathname.includes('/domains')) {
       return json({ domains: [{ id: 'dom-1', hostname: 'localhost', is_primary: true, verified_at: '2026-12-01T00:00:00Z' }] });
     }
 
-    // Default safe JSON response for any other read endpoint
-    return json({});
+    if (pathname.includes('/settlement')) {
+      return json({ settlement: null, payouts: [], summary: null });
+    }
+
+    if (pathname.includes('/donations')) {
+      return json({ donations: [], total_raised_cents: 0, donor_count: 0, recent_donations: [] });
+    }
+
+    if (pathname.includes('/raffle/activity')) {
+      return json({ logs: [], activity_logs: [] });
+    }
+
+    // Fail loudly on any unmocked endpoint so wrong API URLs cannot silently pass
+    state.unmockedRequests.push(`${method} ${pathname}`);
+    return json({ error: `Unmocked E2E API endpoint: ${method} ${pathname}` }, 501);
   });
 }

@@ -1,12 +1,16 @@
 # frozen_string_literal: true
 
-# Scrubs bearer tokens, payment/portal URLs, and PII before sending telemetry to Sentry.
+# Scrubs bearer tokens, payment/portal URLs, SQL literals, and PII before sending telemetry to Sentry.
 module TelemetryPrivacy
   FILTERED = "[FILTERED]"
-  SECRET_PATH = %r{(/(?:pay|sponsor-portal|score/verify|webhooks/stripe/orgs)/)([^/?#]+)}i
+  SECRET_PATH = %r{(/(?:api/v1/)?(?:payment_links|checkout/session|pay|sponsor-portal|score/verify|webhooks/stripe/orgs)/)([^/?#]+)}i
   URL_IN_TEXT = %r{https?://[^\s<>"']+|/[^\s<>"']+}i
-  SECRET_KEY = /authorization|cookie|token|credential|password|secret|email|phone|stripe|webhook|\A(?:code|verification_code|otp)\z|query(?:_string)?|http\.query|request_body|\Abody\z/i
-  URL_KEY = /url|href|path|location|referer|referrer|transaction|\A(?:from|to)\z/i
+  EMAIL_IN_TEXT = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i
+  PHONE_IN_TEXT = /(?:\+?\d[\d\s().-]{6,}\d)/
+  PG_DETAIL_VALUE = /(Key \([^)]+\)=\()([^)]+)(\))/i
+  SQL_QUOTED_LITERAL = /'[^'\n]{2,}'/
+  SECRET_KEY = /authorization|cookie|token|credential|password|secret|email|phone|stripe|webhook|\A(?:code|verification_code|otp|sql|binds|params|body|name|contact_name|partner_name|donor_name|purchaser_name|golfer_name|winner_name)\z|query(?:_string)?|http\.query|request_body/i
+  URL_KEY = /\A(?:url|href|path|location|referer|referrer|transaction|from|to)\z/i
 
   class << self
     def path(value)
@@ -21,7 +25,11 @@ module TelemetryPrivacy
     def text(value)
       return value unless value.is_a?(String)
 
-      value.gsub(URL_IN_TEXT) { |url| path(url) }
+      redacted = value.gsub(URL_IN_TEXT) { |url| path(url) }
+      redacted = redacted.gsub(PG_DETAIL_VALUE) { "#{Regexp.last_match(1)}#{FILTERED}#{Regexp.last_match(3)}" }
+      redacted = redacted.gsub(EMAIL_IN_TEXT, FILTERED)
+      redacted = redacted.gsub(PHONE_IN_TEXT, FILTERED)
+      redacted.gsub(SQL_QUOTED_LITERAL, "'#{FILTERED}'")
     end
 
     def scrub(value, key: nil)

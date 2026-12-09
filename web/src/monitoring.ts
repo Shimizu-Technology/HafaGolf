@@ -1,7 +1,9 @@
-import * as Sentry from '@sentry/react';
+import type * as SentryNamespace from '@sentry/react';
 import { scrubTelemetry } from './utils/telemetryPrivacy';
 
 let monitoringInitialized = false;
+let sentryModulePromise: Promise<typeof SentryNamespace> | null = null;
+let loadedSentry: typeof SentryNamespace | null = null;
 
 export interface MonitoringConfig {
   dsn?: string;
@@ -11,7 +13,17 @@ export interface MonitoringConfig {
   enabled?: boolean;
 }
 
-export function initializeMonitoring(overrides?: MonitoringConfig): boolean {
+function loadSentry(): Promise<typeof SentryNamespace> {
+  if (!sentryModulePromise) {
+    sentryModulePromise = import('@sentry/react').then((mod) => {
+      loadedSentry = mod;
+      return mod;
+    });
+  }
+  return sentryModulePromise;
+}
+
+export async function initializeMonitoring(overrides?: MonitoringConfig): Promise<boolean> {
   const dsn = (overrides?.dsn ?? (import.meta.env.VITE_SENTRY_DSN as string | undefined) ?? '').trim();
   if (!dsn) {
     monitoringInitialized = false;
@@ -25,6 +37,7 @@ export function initializeMonitoring(overrides?: MonitoringConfig): boolean {
     overrides?.tracesSampleRate ??
     Number.parseFloat((import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE as string | undefined) || '0.1');
 
+  const Sentry = await loadSentry();
   Sentry.init({
     dsn,
     enabled,
@@ -54,7 +67,14 @@ export function isMonitoringInitialized(): boolean {
 
 export function captureException(error: unknown, extra?: Record<string, unknown>): void {
   if (!monitoringInitialized) return;
-  Sentry.captureException(error, extra ? { extra: scrubTelemetry(extra) } : undefined);
+  const payload = extra ? { extra: scrubTelemetry(extra) } : undefined;
+  if (loadedSentry) {
+    loadedSentry.captureException(error, payload);
+    return;
+  }
+  void loadSentry().then((Sentry) => {
+    if (monitoringInitialized) {
+      Sentry.captureException(error, payload);
+    }
+  });
 }
-
-export { Sentry };

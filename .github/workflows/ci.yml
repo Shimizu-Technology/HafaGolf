@@ -122,6 +122,14 @@ jobs:
           VITE_WS_URL: wss://api.example.invalid/cable
         run: npm run build
 
+      - name: Verify Clerk stays isolated from public bundle and service worker
+        run: |
+          if grep -rq "@clerk/react\|clerk\.accounts\.dev\|ClerkProvider" dist/assets/index-*.js dist/sw.js; then
+            echo "ERROR: Clerk runtime leaked into public bundle or service worker!"
+            exit 1
+          fi
+          ls dist/assets/admin-clerk-*.js > /dev/null
+
   web_e2e:
     name: Web E2E Journeys (Playwright)
     runs-on: ubuntu-latest
