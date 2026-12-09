@@ -15,12 +15,12 @@ Operational guide for Pacific Golf production incidents and day-to-day checks.
 
 Prepare the paper backup **the evening before** tournament day so check-in never stops during a course Wi-Fi or cellular drop:
 
-1. Open **Admin Console → Event → Printables** (`/admin/events/<slug>/printables`) and print **two copies** of the **Alpha Check-In Backup Sheet** (sorted alphabetically with payment status, waiver status, team/partner, and starting hole).
+1. Open **Admin Console → Event → Printables** (`/admin/events/<slug>/printables`) and print **two copies** of the **Alpha Check-In Backup Sheet** (sorted alphabetically with payment status, waiver status, team/partner, and starting hole). If the event uses standalone multi-player team registrations not represented as legacy golfer rows, also export/print the confirmed team roster from **Admin Console → Event → Registrations** so both rosters are in the binder.
 2. Keep one binder at the check-in table (with highlighters and a cash/check receipt log) and one with the tournament director.
 3. For volunteer phones/tablets, assign station-scoped `checkin_volunteer` accounts so volunteers land directly in Check-In Station mode without admin navigation distractions.
 4. **If Wi-Fi/cellular drops during check-in:**
-   - Check players in on the printed Alpha Check-In Backup Sheet, mark door payments (amount + method) and paper waivers collected, and direct players to their assigned starting hole.
-   - As soon as connectivity returns (or right after shotgun start), enter the highlighted check-ins and door payments into **Check-In Station** so counts, waivers, and reconciliation reports stay 100% accurate.
+   - Check players in on the printed Alpha Check-In Backup Sheet, log door payments with exact **amount, payment method (cash/check/card), and receipt/check number**, collect paper waivers, and direct players to their assigned starting hole.
+   - As soon as connectivity returns (or right after shotgun start), replay check-ins in **Check-In Station** and record door payments with their exact method and amount (use the golfer payment details / **Registrations** or **Payments** panel for cash/check door payments rather than quick-confirming standalone registrations as SwipeSimple) so counts, waivers, and reconciliation reports stay 100% accurate.
 
 ## Incident Severity
 
