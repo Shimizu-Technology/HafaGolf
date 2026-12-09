@@ -31,10 +31,10 @@ export function MiniCheckIn() {
     <div className="rounded-2xl border border-[var(--ph-line)] bg-white p-4 text-[var(--ph-ink)] shadow-sm sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="ph-ui text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ph-brass-text)]">
-            Try it · morning check-in
+          <p className="ph-ui text-sm font-semibold text-[var(--ph-ink)]">
+            Morning check-in preview
           </p>
-          <p className="mt-1 text-sm text-[var(--ph-ink-muted)]">Demo data · all names fictional</p>
+          <p className="mt-0.5 text-xs text-[var(--ph-ink-muted)]">Demo data · all names fictional</p>
         </div>
         <button
           type="button"
@@ -59,7 +59,7 @@ export function MiniCheckIn() {
         const golfers = SAMPLE_GOLFERS.filter((golfer) => laneFor(golfer.lastName) === lane);
         return (
           <section key={lane} aria-label={`Lane ${lane}`} className="mt-4">
-            <h4 className="ph-ui text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ph-ink-muted)]">
+            <h4 className="ph-ui text-xs font-semibold text-[var(--ph-ink-muted)]">
               Lane {lane}
             </h4>
             <ul className="mt-2 divide-y divide-[var(--ph-line)] rounded-xl border border-[var(--ph-line)]">

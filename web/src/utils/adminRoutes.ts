@@ -104,3 +104,8 @@ export function getAdminEventSection(pathname: string): AdminEventSection | null
       return 'overview';
   }
 }
+
+export function isPlatformConsolePath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  return normalized === '/admin/platform' || normalized.startsWith('/admin/platform/');
+}

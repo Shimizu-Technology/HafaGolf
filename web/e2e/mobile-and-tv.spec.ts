@@ -107,4 +107,52 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
       );
     }
   });
+
+  test('platform home renders real hero packs with no overflow, Super Admin wears neutral branding, and settings splits Organization tab', async ({ page }) => {
+    const state = createInitialE2eState();
+    await installE2eHarness(page, state);
+
+    // 1. Platform home at 1440x900 and 390x844
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto(`${E2E_ORIGIN}/platform`);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Golf tournament software built for event day.');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `Platform home overflowed horizontally at ${viewport.width}px`).toBeLessThanOrEqual(1);
+    }
+
+    // Style Switcher cycles through real theme pack hero variants
+    await expect(page.locator('[data-preview-pack="memorial-formal"] [data-hero-variant="ceremonial"]')).toBeVisible();
+    await page.getByRole('tab', { name: 'Charity' }).click();
+    await expect(page.locator('[data-preview-pack="charity-bright"] [data-hero-variant="celebratory"]')).toBeVisible();
+    await page.getByRole('tab', { name: 'Alumni' }).click();
+    await expect(page.locator('[data-preview-pack="crest-classic"] [data-hero-variant="crest"]')).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('Reserve a foursome');
+
+    // 2. Super Admin console stays neutral platform teal (#0f766e), not tenant color (#1b4332)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${E2E_ORIGIN}/admin/platform?org=island-golf`);
+    await expect(page.locator('main').getByText(/Platform|Organizations/i).first()).toBeVisible();
+    const platformBrand = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--brand-600').trim().toLowerCase()
+    );
+    expect(platformBrand).toBe('#0f766e');
+
+    // 3. Settings page applies org color (#1b4332), splits Organization from Event Info, and Homepage Studio shows 4 canonical packs
+    await page.goto(`${E2E_ORIGIN}/admin/events/spring-classic/settings?org=island-golf`);
+    await expect(page.getByRole('tab', { name: 'Event Info' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Organization' })).toBeVisible();
+    const orgBrand = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--brand-600').trim().toLowerCase()
+    );
+    expect(orgBrand).toBe('#1b4332');
+    await page.getByRole('tab', { name: 'Look & Photos' }).click();
+    await expect(page.getByTestId('homepage-studio-preview')).toBeVisible();
+    for (const packName of ['Memorial Formal', 'Charity Bright', 'Crest Classic', 'Default Clean']) {
+      await expect(page.getByRole('button', { name: new RegExp(packName) })).toBeVisible();
+    }
+  });
 });

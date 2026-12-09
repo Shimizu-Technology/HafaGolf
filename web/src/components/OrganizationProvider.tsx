@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useOrganizationStore } from '../stores/organizationStore';
 import { api } from '../services/api';
 import type { Organization } from '../stores/organizationStore';
 import { OffseasonPage } from '../pages/OffseasonPage';
 import { AlertTriangle } from 'lucide-react';
+import { isPlatformConsolePath } from '../utils/adminRoutes';
 import { useApplyBranding } from '../utils/branding';
 
 interface OrganizationProviderProps {
@@ -55,6 +56,14 @@ export function shouldShowPublicOrganizationLoading(
 }
 
 /**
+ * Platform-level Super Admin routes (/admin/platform) should always wear neutral HafaGolf
+ * platform branding instead of whichever client organization was last active.
+ */
+export function shouldUseNeutralAdminBranding(mode: 'public' | 'admin', pathname: string): boolean {
+  return mode === 'admin' && isPlatformConsolePath(pathname);
+}
+
+/**
  * OrganizationProvider resolves organization context from:
  * - mode="admin": authenticated GET /api/v1/admin/organizations (never host-based)
  * - mode="public":
@@ -69,8 +78,10 @@ export function OrganizationProvider({
   mode = 'public',
 }: OrganizationProviderProps) {
   const { orgSlug: paramOrgSlug } = useParams<{ orgSlug: string }>();
+  const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const explicitSlug = propOrgSlug || (mode === 'admin' ? searchParams.get('org') : paramOrgSlug) || null;
+  const useNeutralPlatformBranding = shouldUseNeutralAdminBranding(mode, pathname);
   const navigate = useNavigate();
   const {
     organization,
@@ -109,7 +120,7 @@ export function OrganizationProvider({
 
   useApplyBranding(
     mode === 'admin'
-      ? (adminLoading || adminError ? null : organization)
+      ? (useNeutralPlatformBranding || adminLoading || adminError ? null : organization)
       : (publicLoading || publicError ? null : organization)
   );
 

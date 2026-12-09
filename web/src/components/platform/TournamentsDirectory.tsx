@@ -177,10 +177,7 @@ export function TournamentsDirectory({
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
-            <p className="ph-ui text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ph-brass-text)]">
-              Tournaments on HafaGolf
-            </p>
-            <h2 id="ph-directory-heading" className="ph-display mt-3 text-3xl font-semibold leading-tight sm:text-4xl">
+            <h2 id="ph-directory-heading" className="ph-display text-3xl font-semibold leading-tight sm:text-4xl">
               {activeView === 'upcoming' ? 'Active and upcoming tournaments' : 'Recent tournaments'}
             </h2>
             <p className="mt-3 text-base leading-relaxed text-[var(--ph-ink-muted)]">

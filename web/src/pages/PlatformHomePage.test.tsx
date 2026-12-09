@@ -6,6 +6,7 @@ import { REDUCED_MOTION_QUERY } from '../hooks/useMotionOk';
 import { FINE_POINTER_QUERY, PINNED_VIEWPORT_QUERY } from '../components/platform/motion';
 import { payoutTotal, SAMPLE_GOLFERS, SAMPLE_PAYOUT_LINES, SAMPLE_STYLES } from '../components/platform/sampleData';
 import { HERO_HEADLINE } from '../components/platform/PlatformHero';
+import { pinnedPanelOpacity } from '../components/platform/TournamentDayFlow';
 import { PlatformHomePage } from './PlatformHomePage';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,13 +86,21 @@ describe('PlatformHomePage', () => {
     expect(tabs().map((tab) => tab.textContent)).toEqual(['Memorial', 'Charity', 'Alumni']);
     expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
     expect(container.textContent).toContain('Pacific Links Memorial Classic');
+    expect(container.querySelector('[data-hero-variant="ceremonial"]')).not.toBeNull();
 
     act(() => tabs()[1].click());
     expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
     expect(tabs()[0].getAttribute('tabindex')).toBe('-1');
     expect(container.textContent).toContain('Island Youth Charity Cup');
     expect(container.textContent).toContain('Charity Bright theme');
+    expect(container.querySelector('[data-hero-variant="celebratory"]')).not.toBeNull();
     expect(container.textContent).not.toContain('Pacific Links Memorial Classic');
+
+    act(() => tabs()[2].click());
+    expect(container.textContent).toContain('Heritage Alumni Invitational');
+    expect(container.textContent).toContain('Register your team');
+    expect(container.textContent).not.toContain('Reserve a foursome');
+    expect(container.querySelector('[data-hero-variant="crest"]')).not.toBeNull();
   });
 
   it('moves between style tabs with arrow, Home, and End keys', () => {
@@ -204,6 +213,19 @@ describe('PlatformHomePage', () => {
 describe('platform sample data', () => {
   it('maps each style tab to a real theme pack', () => {
     expect(SAMPLE_STYLES.map((style) => style.packId)).toEqual(['memorial-formal', 'charity-bright', 'crest-classic']);
+  });
+
+  it('never overlaps two pinned Tournament Day panels at any scroll progress (including 25% and 75%)', () => {
+    for (let step = 0; step <= 100; step += 1) {
+      const progress = step / 100;
+      const position = progress * 2;
+      const opacities = [0, 1, 2].map((index) => pinnedPanelOpacity(position - index));
+      const visibleCount = opacities.filter((opacity) => opacity > 0).length;
+      expect(visibleCount, `progress=${progress}`).toBeLessThanOrEqual(1);
+    }
+    expect(pinnedPanelOpacity(0)).toBe(1);
+    expect(pinnedPanelOpacity(0.5)).toBe(0);
+    expect(pinnedPanelOpacity(-0.5)).toBe(0);
   });
 
   it('keeps the payout total tied to its lines', () => {

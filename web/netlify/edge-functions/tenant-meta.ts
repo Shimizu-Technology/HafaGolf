@@ -15,6 +15,7 @@ declare const Deno: { env?: { get?: (key: string) => string | undefined } } | un
 
 const TENANT_CACHE_TTL_MS = 5 * 60 * 1000;
 const TENANT_FETCH_TIMEOUT_MS = 800;
+const MAX_TENANT_CACHE_ENTRIES = 200;
 
 interface CacheEntry {
   value: TenantMetaPayload | null;
@@ -22,6 +23,22 @@ interface CacheEntry {
 }
 
 const tenantMetaCache = new Map<string, CacheEntry>();
+
+function setCachedTenantMeta(key: string, value: TenantMetaPayload | null, now: number): void {
+  if (tenantMetaCache.size >= MAX_TENANT_CACHE_ENTRIES) {
+    for (const [entryKey, entry] of tenantMetaCache) {
+      if (entry.expiresAt <= now) {
+        tenantMetaCache.delete(entryKey);
+      }
+    }
+    while (tenantMetaCache.size >= MAX_TENANT_CACHE_ENTRIES) {
+      const oldestKey = tenantMetaCache.keys().next().value;
+      if (!oldestKey) break;
+      tenantMetaCache.delete(oldestKey);
+    }
+  }
+  tenantMetaCache.set(key, { value, expiresAt: now + TENANT_CACHE_TTL_MS });
+}
 
 function readEnv(key: string): string | undefined {
   try {
@@ -81,7 +98,7 @@ async function fetchTenantMeta(host: string, explicitOrgSlug: string | null): Pr
     const res = await fetch(endpoint, { headers, signal: controller.signal });
     if (!res.ok) {
       if (res.status === 404) {
-        tenantMetaCache.set(cacheKey, { value: null, expiresAt: now + TENANT_CACHE_TTL_MS });
+        setCachedTenantMeta(cacheKey, null, now);
       }
       return null;
     }
@@ -98,7 +115,7 @@ async function fetchTenantMeta(host: string, explicitOrgSlug: string | null): Pr
     const org = payload.organization ?? (payload.name ? (payload as TenantMetaPayload) : null);
     if (!org || !org.name) return null;
 
-    tenantMetaCache.set(cacheKey, { value: org, expiresAt: now + TENANT_CACHE_TTL_MS });
+    setCachedTenantMeta(cacheKey, org, now);
     return org;
   } catch {
     return null;
@@ -119,9 +136,11 @@ export default async function tenantMeta(request: Request, context: EdgeContext)
 
   const host = normalizeHostname(url.hostname);
   const platformHost = isPlatformHost(host, getAdminOriginHost());
-  // Only allow explicit ?org= preview override on platform/preview hosts; custom tenant domains
+  // Only allow explicit ?org= preview override on platform/preview hosts for non-root paths
+  // (the dedicated platform root `/` always renders the HafaGolf homepage); custom tenant domains
   // always resolve strictly by their own hostname so links cannot spoof another org's preview.
-  const explicitOrgSlug = platformHost ? url.searchParams.get('org')?.trim() || null : null;
+  const explicitOrgSlug =
+    platformHost && url.pathname !== '/' ? url.searchParams.get('org')?.trim() || null : null;
 
   if (platformHost && !explicitOrgSlug) {
     return context.next();

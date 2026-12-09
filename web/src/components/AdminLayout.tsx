@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useOrganization } from './OrganizationProvider';
 import { useTournament, useAdmin } from '../contexts';
-import { adminEventPath, adminOrgRoutes, getAdminEventSection, getAdminEventSlug } from '../utils/adminRoutes';
+import { adminEventPath, adminOrgRoutes, getAdminEventSection, getAdminEventSlug, isPlatformConsolePath } from '../utils/adminRoutes';
 import { useApplyBranding } from '../utils/branding';
 import { isFeatureEnabled } from '../utils/features';
 
@@ -84,8 +84,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     return currentTournament;
   }, [currentTournament, routeTournamentSlug, tournaments]);
 
-  const branding = useApplyBranding(organization, activeTournament);
-  const organizationDisplayName = organization?.name || 'HafaGolf';
+  const useNeutralPlatformBranding = isPlatformConsolePath(location.pathname);
+  const branding = useApplyBranding(
+    useNeutralPlatformBranding ? null : organization,
+    useNeutralPlatformBranding ? null : activeTournament
+  );
+  const organizationDisplayName = useNeutralPlatformBranding ? 'HafaGolf' : organization?.name || 'HafaGolf';
 
   useEffect(() => {
     if (!routeTournamentSlug || isLoading) return;
