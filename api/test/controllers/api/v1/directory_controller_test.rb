@@ -192,6 +192,34 @@ module Api
         assert_equal "https://club-directory.example.test/#{scored_past.slug}/leaderboard", scored_card["leaderboard_url"]
       end
 
+      test "treats unverified subdomains of the platform base domain as live links" do
+        prev_admin_origin = ENV["ADMIN_ORIGIN"]
+        ENV["ADMIN_ORIGIN"] = "https://golf.example-platform.test"
+
+        managed_org = Organization.create!(
+          name: "Managed Subdomain Club",
+          slug: "managed-sub-#{SecureRandom.hex(3)}",
+          subscription_status: "active"
+        )
+        managed_domain = managed_org.organization_domains.create!(
+          hostname: "alumni.example-platform.test",
+          is_primary: true,
+          verified_at: nil
+        )
+        external_domain = @org_no_host.organization_domains.create!(
+          hostname: "outside-club.example.org",
+          is_primary: true,
+          verified_at: nil
+        )
+
+        assert managed_domain.platform_managed_host?
+        assert managed_domain.public_links_live?
+        assert_not external_domain.platform_managed_host?
+        assert_not external_domain.public_links_live?
+      ensure
+        ENV["ADMIN_ORIGIN"] = prev_admin_origin
+      end
+
       test "rejects reserved platform root paths as tournament slugs case-insensitively" do
         %w[privacy PRIVACY terms contact about platform admin].each do |reserved|
           tournament = @org.tournaments.build(

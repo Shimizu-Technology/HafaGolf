@@ -39,6 +39,7 @@ class Tournament < ApplicationRecord
   validate :slug_not_reserved
   validates :event_type, presence: true, inclusion: { in: %w[golf_tournament gala] }
   validate :course_configs_are_valid
+  validate :registration_opens_at_is_valid_date
 
   # Callbacks
   before_validation :generate_slug, on: :create
@@ -232,17 +233,15 @@ class Tournament < ApplicationRecord
   def starting_position_prefix(course_key)
     return nil unless multi_course_setup?
 
-    course_name_for(course_key)
+    name = course_name_for(course_key)
+    name.casecmp?('Hole') ? nil : name
   end
 
   def starting_hole_description(course_key, hole_number)
     return nil unless hole_number.present?
 
-    if multi_course_setup?
-      "#{course_name_for(course_key)} Hole #{hole_number}"
-    else
-      "Hole #{hole_number}"
-    end
+    prefix = starting_position_prefix(course_key)
+    prefix.present? ? "#{prefix} Hole #{hole_number}" : "Hole #{hole_number}"
   end
 
   # Format constants
@@ -376,7 +375,7 @@ class Tournament < ApplicationRecord
   end
 
   def pre_open?
-    return false if registration_open? || in_progress? || completed? || archived?
+    return false if registration_open? || walkin_registration_open? || in_progress? || completed? || archived?
     return false if registration_deadline_passed?
     return true if draft?
 
@@ -742,6 +741,13 @@ class Tournament < ApplicationRecord
 
   def course_configs_are_valid
     validate_raw_course_configs_input if @course_configs_input_present
+  end
+
+  def registration_opens_at_is_valid_date
+    return if registration_opens_at.blank?
+    return if parse_calendar_date(registration_opens_at).present?
+
+    errors.add(:registration_opens_at, "must be a valid date")
   end
 
   def valid_positive_integer_config?(value)

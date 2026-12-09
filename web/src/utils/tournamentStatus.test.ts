@@ -121,4 +121,20 @@ describe('tournamentStatus pre-open state', () => {
     });
     expect(shouldShowRegistrationProgress(open)).toBe(true);
   });
+
+  it('does not mark walk-in-only events as pre-open', () => {
+    const walkinOnly = makeTournament({
+      status: 'open',
+      registration_open: false,
+      walkin_registration_open: true,
+      confirmed_count: 0,
+    });
+
+    expect(isTournamentPreOpen(walkinOnly)).toBe(false);
+    expect(getTournamentPublicStatus(walkinOnly)).toEqual({
+      label: 'Registration Closed',
+      tone: 'closed',
+      isPreOpen: false,
+    });
+  });
 });

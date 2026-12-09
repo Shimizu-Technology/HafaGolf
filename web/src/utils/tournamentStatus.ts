@@ -52,10 +52,10 @@ export function formatRegistrationOpensLabel(dateStr?: string | null): string {
 export function isTournamentPreOpen(
   tournament: Pick<
     Tournament,
-    'status' | 'registration_open' | 'registration_opens_at' | 'registration_deadline' | 'confirmed_count' | 'event_date'
+    'status' | 'registration_open' | 'walkin_registration_open' | 'registration_opens_at' | 'registration_deadline' | 'confirmed_count' | 'event_date'
   >
 ): boolean {
-  if (tournament.registration_open) return false;
+  if (tournament.registration_open || tournament.walkin_registration_open) return false;
   if (tournament.status === 'in_progress' || tournament.status === 'completed' || tournament.status === 'archived') {
     return false;
   }
