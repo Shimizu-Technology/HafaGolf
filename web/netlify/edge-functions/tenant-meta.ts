@@ -13,6 +13,16 @@ interface EdgeContext {
 declare const Netlify: { env?: { get?: (key: string) => string | undefined } } | undefined;
 declare const Deno: { env?: { get?: (key: string) => string | undefined } } | undefined;
 
+const TENANT_CACHE_TTL_MS = 5 * 60 * 1000;
+const TENANT_FETCH_TIMEOUT_MS = 800;
+
+interface CacheEntry {
+  value: TenantMetaPayload | null;
+  expiresAt: number;
+}
+
+const tenantMetaCache = new Map<string, CacheEntry>();
+
 function readEnv(key: string): string | undefined {
   try {
     if (typeof Netlify !== 'undefined' && Netlify?.env?.get) {
@@ -47,9 +57,16 @@ function getAdminOriginHost(): string | null {
 }
 
 async function fetchTenantMeta(host: string, explicitOrgSlug: string | null): Promise<TenantMetaPayload | null> {
+  const cacheKey = explicitOrgSlug ? `org:${explicitOrgSlug.toLowerCase()}` : `host:${host}`;
+  const now = Date.now();
+  const cached = tenantMetaCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
   const apiOrigin = getApiOrigin();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2000);
+  const timer = setTimeout(() => controller.abort(), TENANT_FETCH_TIMEOUT_MS);
 
   try {
     const endpoint = explicitOrgSlug
@@ -62,7 +79,12 @@ async function fetchTenantMeta(host: string, explicitOrgSlug: string | null): Pr
     }
 
     const res = await fetch(endpoint, { headers, signal: controller.signal });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 404) {
+        tenantMetaCache.set(cacheKey, { value: null, expiresAt: now + TENANT_CACHE_TTL_MS });
+      }
+      return null;
+    }
 
     const payload = (await res.json()) as {
       organization?: TenantMetaPayload;
@@ -75,6 +97,8 @@ async function fetchTenantMeta(host: string, explicitOrgSlug: string | null): Pr
 
     const org = payload.organization ?? (payload.name ? (payload as TenantMetaPayload) : null);
     if (!org || !org.name) return null;
+
+    tenantMetaCache.set(cacheKey, { value: org, expiresAt: now + TENANT_CACHE_TTL_MS });
     return org;
   } catch {
     return null;
@@ -93,10 +117,13 @@ export default async function tenantMeta(request: Request, context: EdgeContext)
     return context.next();
   }
 
-  const host = normalizeHostname(request.headers.get('x-forwarded-host') || request.headers.get('host') || url.hostname);
-  const explicitOrgSlug = url.searchParams.get('org')?.trim() || null;
+  const host = normalizeHostname(url.hostname);
+  const platformHost = isPlatformHost(host, getAdminOriginHost());
+  // Only allow explicit ?org= preview override on platform/preview hosts; custom tenant domains
+  // always resolve strictly by their own hostname so links cannot spoof another org's preview.
+  const explicitOrgSlug = platformHost ? url.searchParams.get('org')?.trim() || null : null;
 
-  if (isPlatformHost(host, getAdminOriginHost()) && !explicitOrgSlug) {
+  if (platformHost && !explicitOrgSlug) {
     return context.next();
   }
 
@@ -119,7 +146,10 @@ export default async function tenantMeta(request: Request, context: EdgeContext)
 
   const headers = new Headers(response.headers);
   headers.delete('content-length');
-  headers.set('vary', 'Host');
+  const existingVary = headers.get('vary') || '';
+  if (!existingVary.toLowerCase().split(',').map((v) => v.trim()).includes('host')) {
+    headers.append('vary', 'Host');
+  }
 
   return new Response(request.method === 'HEAD' ? null : rewritten, {
     status: response.status,

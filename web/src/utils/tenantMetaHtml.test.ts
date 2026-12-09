@@ -66,6 +66,20 @@ describe('Netlify edge tenant-meta HTML rewriter', () => {
     expect(sanitizeHttpUrl('javascript:alert(1)')).toBeNull();
   });
 
+  it('preserves dollar-sign prices and $& sequences without String.prototype.replace backreference corruption', () => {
+    const result = rewriteTenantHtml(SAMPLE_INDEX_HTML, {
+      name: 'Pay $& Play Classic',
+      description: 'Entry fee $150 per team, sponsors from $1000.',
+      primary_color: '#1b4332',
+    });
+
+    expect(result).toContain('<title>Pay $&amp; Play Classic</title>');
+    expect(result).toContain('<meta name="description" content="Entry fee $150 per team, sponsors from $1000." />');
+    expect(result).toContain('<meta property="og:description" content="Entry fee $150 per team, sponsors from $1000." />');
+    expect(result).toContain('<meta property="og:site_name" content="Pay $&amp; Play Classic" />');
+    expect(result).not.toContain('HafaGolf');
+  });
+
   it('skips static assets, admin routes, and platform hosts cleanly', () => {
     expect(isStaticAssetPath('/assets/index-123.js')).toBe(true);
     expect(isStaticAssetPath('/manifest.webmanifest')).toBe(true);

@@ -1091,7 +1091,7 @@ export const OrgRegistrationPage: React.FC = () => {
                         </label>
                         <input
                           id="registration-team-name"
-                          autoComplete="organization"
+                          autoComplete="off"
                           value={teamName}
                           onChange={(e) => setTeamName(e.target.value)}
                           placeholder={`Defaults to "${getDisplayTeamName('', players)}"`}

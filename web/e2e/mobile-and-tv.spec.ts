@@ -89,14 +89,22 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
     await expect(page.getByRole('button', { name: /TV \/ Projector Mode/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Hold Winner|Auto-Dismiss/i })).toHaveCount(0);
 
-    // TV / Projector mode fits within one 1600x900 screen without vertical scroll
+    // TV / Projector mode fits within both 1600x900 and 1440x900 without vertical scroll
     await page.goto(`${E2E_ORIGIN}/spring-classic/raffle?org=island-golf&display=tv`);
     await expect(page.getByTestId('raffle-tv-stage')).toBeVisible();
     await expect(page.getByText('Live Raffle Draw')).toBeVisible();
-    const metrics = await page.evaluate(() => ({
-      scrollHeight: document.documentElement.scrollHeight,
-      clientHeight: document.documentElement.clientHeight,
-    }));
-    expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.clientHeight);
+    for (const viewport of [
+      { width: 1600, height: 900 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const metrics = await page.evaluate(() => ({
+        scrollHeight: document.documentElement.scrollHeight,
+        clientHeight: document.documentElement.clientHeight,
+      }));
+      expect(metrics.scrollHeight, `TV mode overflowed at ${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(
+        metrics.clientHeight
+      );
+    }
   });
 });

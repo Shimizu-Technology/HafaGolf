@@ -69,7 +69,8 @@ function replaceMetaContent(html: string, attrName: 'name' | 'property', key: st
     'i'
   );
   if (pattern.test(html)) {
-    return html.replace(pattern, `$1${escapeHtml(content)}$3`);
+    const safeContent = escapeHtml(content);
+    return html.replace(pattern, (_match, prefix: string, _existing: string, suffix: string) => `${prefix}${safeContent}${suffix}`);
   }
   return html;
 }
@@ -83,7 +84,7 @@ export function rewriteTenantHtml(html: string, meta: TenantMetaPayload): string
   const imageUrl = sanitizeHttpUrl(meta.banner_url) || sanitizeHttpUrl(meta.logo_url);
   const canonicalUrl = sanitizeHttpUrl(meta.canonicalUrl);
 
-  let output = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(name)}</title>`);
+  let output = html.replace(/<title>[^<]*<\/title>/i, () => `<title>${escapeHtml(name)}</title>`);
   output = replaceMetaContent(output, 'name', 'title', name);
   output = replaceMetaContent(output, 'name', 'description', description);
   output = replaceMetaContent(output, 'name', 'apple-mobile-web-app-title', name);
@@ -111,7 +112,8 @@ export function rewriteTenantHtml(html: string, meta: TenantMetaPayload): string
   }
 
   if (output.includes('</head>')) {
-    output = output.replace('</head>', `    ${extraTags.join('\n    ')}\n  </head>`);
+    const headBlock = `    ${extraTags.join('\n    ')}\n  </head>`;
+    output = output.replace('</head>', () => headBlock);
   }
 
   return output;

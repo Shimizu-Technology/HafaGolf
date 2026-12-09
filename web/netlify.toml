@@ -5,10 +5,6 @@
   publish = "dist"
   ignore = "bash ../scripts/netlify-ignore-build.sh"
 
-[[edge_functions]]
-  function = "tenant-meta"
-  path = "/*"
-
 [[redirects]]
   from = "/*"
   to = "/index.html"

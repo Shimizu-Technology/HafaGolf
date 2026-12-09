@@ -1136,7 +1136,7 @@ export const OrgCheckInPage: React.FC = () => {
                 </div>
                 </div>
 
-                <div className="flex items-center gap-2 order-first sm:order-none shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   {golfer.registration_status === 'waitlist' && (
                     <button
                       type="button"

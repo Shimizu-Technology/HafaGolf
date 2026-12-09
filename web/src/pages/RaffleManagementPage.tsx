@@ -1346,9 +1346,16 @@ export const RaffleManagementPage: React.FC = () => {
                 Raffle Management
               </h1>
             </div>
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <Link
-                to={`/${tournamentSlug}/raffle`}
+                to={`/${tournamentSlug}/raffle?display=tv&operator=1`}
+                className="px-3 sm:px-4 py-2 bg-white/20 rounded-lg hover:bg-white/30 text-sm font-medium whitespace-nowrap"
+                target="_blank"
+              >
+                Open TV Screen
+              </Link>
+              <Link
+                to={`/${tournamentSlug}/raffle?operator=1`}
                 className="px-3 sm:px-4 py-2 bg-white/10 rounded-lg hover:bg-white/20 text-sm whitespace-nowrap"
                 target="_blank"
               >

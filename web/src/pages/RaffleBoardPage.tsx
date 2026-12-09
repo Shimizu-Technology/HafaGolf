@@ -761,6 +761,7 @@ export const RaffleBoardPage: React.FC = () => {
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent-300">
                   Live raffle draw
                 </p>
+                {isOperator && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                   {holdWinnerOnScreen ? (
                     <>
@@ -774,6 +775,7 @@ export const RaffleBoardPage: React.FC = () => {
                     </>
                   )}
                 </span>
+                )}
               </div>
               <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{liveDraw.prizeName}</h2>
               <p className="mt-1.5 text-sm text-white/80">
