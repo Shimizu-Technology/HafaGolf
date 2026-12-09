@@ -107,4 +107,23 @@ describe('HomepageStudio', () => {
     expect(onChangeOrgConfig).toHaveBeenCalledWith(expect.objectContaining({ landing_mode: 'direct_to_active_event' }));
     expect(onChangeEventConfig).not.toHaveBeenCalled();
   });
+
+  it('keeps legacy scenic-photo hero settings intact when clicking the already-selected Charity Bright card', async () => {
+    const onChangeEventConfig = vi.fn();
+    const mount = renderStudio({
+      eventConfig: { archetype: 'scenic-photo', hero_surface: 'photo_scrim', artwork_display: 'full_bleed_bg' },
+      onChangeEventConfig,
+    });
+
+    const charityBtn = Array.from(mount.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Charity Bright')
+    );
+    expect(charityBtn?.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => {
+      charityBtn!.click();
+    });
+
+    expect(onChangeEventConfig).not.toHaveBeenCalled();
+  });
 });

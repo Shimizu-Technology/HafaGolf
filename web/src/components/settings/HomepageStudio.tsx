@@ -367,7 +367,9 @@ export function HomepageStudio({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => selectArchetype(item.id)}
+                    onClick={() => {
+                      if (!selected) selectArchetype(item.id);
+                    }}
                     aria-pressed={selected}
                     className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors active:scale-[0.99] ${
                       selected
