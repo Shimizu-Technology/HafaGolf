@@ -194,21 +194,21 @@ function AppLayout() {
         <Outlet />
       {!isRaffleTvMode && (
       <footer className="py-4 text-center border-t border-gray-100 bg-white mt-auto">
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-400">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-600">
           <a
             href="https://shimizu-technology.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-gray-600 transition-colors duration-200"
+            className="hover:text-gray-900 transition-colors duration-200"
           >
             Built by <span className="font-medium">Shimizu Technology</span>
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/privacy" className="hover:text-gray-600 transition-colors duration-200">
+          <a href="/privacy" className="hover:text-gray-900 transition-colors duration-200">
             Privacy
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/terms" className="hover:text-gray-600 transition-colors duration-200">
+          <a href="/terms" className="hover:text-gray-900 transition-colors duration-200">
             Terms
           </a>
         </div>

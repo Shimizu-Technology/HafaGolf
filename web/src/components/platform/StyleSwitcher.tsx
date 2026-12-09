@@ -39,8 +39,8 @@ export function StyleSwitcher({ motionOk }: { motionOk: boolean }) {
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="ph-ui text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ph-brass-text)]">
-          Try a tournament style
+        <p className="ph-ui text-sm font-semibold text-[var(--ph-ink)]">
+          Preview tournament styles
         </p>
         <p className="text-xs text-[var(--ph-ink-muted)]">Sample tournaments · all names fictional</p>
       </div>

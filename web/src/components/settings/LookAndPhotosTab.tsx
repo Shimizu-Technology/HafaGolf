@@ -18,7 +18,7 @@ export function LookAndPhotosTab({ draft, update, event, updateEvent, updateStor
     <>
       <SettingsSection
         title="Homepage Studio"
-        description="Configure your public theme archetype, hero artwork mode, landing behavior, and visible sections with a live preview before saving."
+        description="Choose your theme pack, hero artwork mode, landing behavior, and visible sections with a live preview before saving."
       >
         <HomepageStudio
           orgName={draft.name}

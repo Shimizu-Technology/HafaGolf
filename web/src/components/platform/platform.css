@@ -58,10 +58,6 @@
   .ph-tilt-card {
     transition: box-shadow 200ms var(--ph-ease-out);
   }
-
-  .ph-flow-panel {
-    will-change: opacity, transform;
-  }
 }
 
 @keyframes ph-word-rise {

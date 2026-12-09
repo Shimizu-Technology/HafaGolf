@@ -7,6 +7,7 @@ import { OrgFeaturesPanel } from '../components/OrgFeaturesPanel';
 import type { StoryPhotoDraft } from '../components/BrandingMediaPanel';
 import { EventInfoTab } from '../components/settings/EventInfoTab';
 import { LookAndPhotosTab } from '../components/settings/LookAndPhotosTab';
+import { OrganizationTab } from '../components/settings/OrganizationTab';
 import { PaymentsAndPayoutsTab } from '../components/settings/PaymentsAndPayoutsTab';
 import { RaffleTab } from '../components/settings/RaffleTab';
 import { RegistrationAndWaiverTab } from '../components/settings/RegistrationAndWaiverTab';
@@ -24,7 +25,8 @@ import { useLatestRequest } from '../hooks/useLatestRequest';
 import { useOrganizationStore, type Organization } from '../stores/organizationStore';
 import type { FeatureKey, OrganizationFeaturesResponse } from '../utils/features';
 
-const eventFeatures = ['offseason_mode', 'live_scoring'] as const;
+const eventFeatures = ['live_scoring'] as const;
+const organizationFeatures = ['offseason_mode'] as const;
 const registrationFeatures = ['employee_pricing', 'checkin_alpha_lanes', 'walkin_registration', 'waitlist'] as const;
 const sponsorFeatures = ['sponsors', 'sponsor_checkout'] as const;
 const paymentFeatures = ['donations', 'tax_receipts'] as const;
@@ -44,7 +46,7 @@ export function OrgSettingsPage() {
     organization={organization} tournamentSlug={tournamentSlug} />;
 }
 
-const VALID_SETTINGS_TABS: SettingsTab[] = ['event', 'look', 'registration', 'sponsors', 'payments', 'raffle'];
+const VALID_SETTINGS_TABS: SettingsTab[] = ['event', 'look', 'registration', 'sponsors', 'payments', 'raffle', 'organization'];
 
 function SettingsWorkspace({ organization, tournamentSlug }: { organization: Organization; tournamentSlug?: string }) {
   const [searchParams] = useSearchParams();
@@ -253,9 +255,8 @@ function SettingsWorkspace({ organization, tournamentSlug }: { organization: Org
             <legend className="sr-only">Edit settings</legend>
             <SettingsTabs active={activeTab} onChange={setActiveTab} panels={{
               event: <>
-                <EventInfoTab draft={draft} update={updateOrganization} event={event} />
-                <TeamAccessPanel request={request} organizationSlug={organization.slug} />
-                {featurePanel('Event features', eventFeatures, false)}
+                <EventInfoTab event={event} />
+                {featurePanel('Event features', eventFeatures)}
               </>,
               look: <LookAndPhotosTab draft={draft} update={updateOrganization} event={event}
                 updateEvent={updateEvent} updateStoryPhotos={updateStoryPhotos}
@@ -274,6 +275,11 @@ function SettingsWorkspace({ organization, tournamentSlug }: { organization: Org
                 {featurePanel('Donation and receipt options', paymentFeatures)}
               </>,
               raffle: <>{event ? <RaffleTab {...event} /> : noEvent}{featurePanel('Raffle availability', raffleFeatures)}</>,
+              organization: <>
+                <OrganizationTab draft={draft} update={updateOrganization} />
+                <TeamAccessPanel request={request} organizationSlug={organization.slug} />
+                {featurePanel('Organization features', organizationFeatures, false)}
+              </>,
             }} />
           </fieldset>
           <div className="sticky bottom-16 z-20 rounded-t-xl border border-gray-200 bg-white p-3 shadow-lg sm:p-4 lg:bottom-0">
@@ -296,13 +302,16 @@ function SettingsWorkspace({ organization, tournamentSlug }: { organization: Org
 }
 
 function validateDraft(draft: OrganizationDraft, event: TournamentSettings | null): { tab: SettingsTab; message: string } | null {
-  if (!draft.name.trim() || !draft.slug) return { tab: 'event', message: 'Enter an organization name and web address.' };
+  if (!draft.name.trim() || !draft.slug) return { tab: 'organization', message: 'Enter an organization name and web address.' };
   if (event && !event.name.trim()) return { tab: 'event', message: 'Enter an event name.' };
-  if ([draft.contact_email, event?.contact_email].some((value) => value && !validEmail.test(value))) {
+  if (draft.contact_email && !validEmail.test(draft.contact_email)) {
+    return { tab: 'organization', message: 'Enter a valid organization email address.' };
+  }
+  if (event?.contact_email && !validEmail.test(event.contact_email)) {
     return { tab: 'event', message: 'Enter a valid contact email address.' };
   }
   if ([draft.website_url, draft.offseason_cta_url].some((url) => url && !validUrl.test(url))) {
-    return { tab: 'event', message: 'Enter web addresses that start with https:// or http://.' };
+    return { tab: 'organization', message: 'Enter web addresses that start with https:// or http://.' };
   }
   if ([draft.primary_color, draft.accent_color, event?.primary_color_override, event?.accent_color_override]
     .some((color) => color?.trim() && !validColor.test(color.trim()))) {

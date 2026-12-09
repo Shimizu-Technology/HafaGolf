@@ -21,7 +21,7 @@ vi.mock('../components/SponsorTiersAdminPanel', () => ({ SponsorTiersAdminPanel:
 const path = '/admin/events/spring-open/settings';
 const eventSettings = { id: 12, slug: 'spring-open', name: 'Spring Open', event_date: '2027-04-15',
   registration_open: true, waiver_enabled: true, entry_fee: 12500, capacity_unit: 'teams', team_size: 2 };
-const tabNames = ['Event Info', 'Look & Photos', 'Registration & Waiver', 'Sponsors & Portal', 'Payments & Payouts', 'Raffle'];
+const tabNames = ['Event Info', 'Look & Photos', 'Registration & Waiver', 'Sponsors & Portal', 'Payments & Payouts', 'Raffle', 'Organization'];
 
 mockDialog();
 
@@ -78,7 +78,7 @@ describe('OrgSettingsPage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows six tabs, handles keyboard arrows and wrapping, and retains edits across tabs', async () => {
+  it('shows seven tabs, handles keyboard arrows and wrapping, and retains edits across tabs', async () => {
     expect(buttons().map((tab) => tab.textContent)).toEqual(tabNames);
     expect(mount.querySelectorAll('[role="tabpanel"]:not([hidden])')).toHaveLength(1);
     await act(async () => type(input('Event name'), 'Summer Open'));
@@ -88,8 +88,9 @@ describe('OrgSettingsPage', () => {
     expect(buttons()[1].getAttribute('aria-selected')).toBe('true');
     await act(async () => buttons()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })));
     await act(async () => buttons()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
-    expect(document.activeElement).toBe(buttons()[5]);
-    expect(buttons()[5].getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(buttons()[6]);
+    expect(buttons()[6].getAttribute('aria-selected')).toBe('true');
+    expect(input('Organization name')?.value).toBe('Test Organization');
     for (const tab of buttons()) {
       await act(async () => tab.click());
       const panel = mount.querySelector('[role="tabpanel"]:not([hidden])');

@@ -727,6 +727,7 @@ export const OrgCheckInPage: React.FC = () => {
               {!isStationOnly && (
                 <Link
                   to={adminEventPath(tournamentSlug || '')}
+                  aria-label="Back to Admin"
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />

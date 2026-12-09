@@ -101,8 +101,8 @@ const defaultSections = (order: HomepageSectionKey[], disabled: HomepageSectionK
 export const HOMEPAGE_ARCHETYPE_LIST: ArchetypeMeta[] = [
   {
     id: 'ceremonial-light',
-    label: 'Ceremonial Light',
-    tagline: 'Airy light header & classic Event Details card',
+    label: 'Memorial Formal',
+    tagline: 'Light ceremonial header, formal serif typography & classic Event Details card',
     description: 'Light slate/sky wash so dark-ink logos pop, single centered logo or crest, tribute lockup, and structured white Event Details card.',
     themePreset: 'memorial-formal',
     defaults: {
@@ -119,9 +119,9 @@ export const HOMEPAGE_ARCHETYPE_LIST: ArchetypeMeta[] = [
   },
   {
     id: 'charity-showcase',
-    label: 'Charity Showcase',
-    tagline: 'Rich brand gradient & 2-column framed flyer showcase',
-    description: 'Keeps designed event flyers 100% legible in a framed card beside title and CTAs — never stretching text-heavy artwork behind headlines.',
+    label: 'Charity Bright',
+    tagline: 'Vibrant brand header, framed flyer or full-bleed photo & impact story strip',
+    description: 'Pairs bold community styling with either a 2-column framed flyer showcase or full-bleed scenic photography, plus prominent sponsor and donate actions.',
     themePreset: 'charity-bright',
     defaults: {
       archetype: 'charity-showcase',
@@ -137,9 +137,9 @@ export const HOMEPAGE_ARCHETYPE_LIST: ArchetypeMeta[] = [
   },
   {
     id: 'scenic-photo',
-    label: 'Scenic Photo',
+    label: 'Charity Bright',
     tagline: 'Full-bleed golf course photo with dark contrast scrim',
-    description: 'For text-free course and scenic photography only. Full-width hero photo behind crisp white typography and a smooth dark scrim.',
+    description: 'Legacy alias of Charity Bright configured with Photo Scrim and Full-Bleed Scenic Photo.',
     themePreset: 'charity-bright',
     defaults: {
       archetype: 'scenic-photo',
@@ -155,9 +155,9 @@ export const HOMEPAGE_ARCHETYPE_LIST: ArchetypeMeta[] = [
   },
   {
     id: 'varsity-crest',
-    label: 'Varsity Crest',
-    tagline: 'Dark collegiate editorial header & registration meter',
-    description: 'Deep institutional palette with gold hairline rules, progress meter, and clean layout that collapses gracefully when no emblem is uploaded.',
+    label: 'Crest Classic',
+    tagline: 'Collegiate double-bordered banner, crest lockup & registration meter',
+    description: 'Deep institutional palette with gold hairline rules, centered or split crest banner, and progress meter.',
     themePreset: 'crest-classic',
     defaults: {
       archetype: 'varsity-crest',
@@ -173,8 +173,8 @@ export const HOMEPAGE_ARCHETYPE_LIST: ArchetypeMeta[] = [
   },
   {
     id: 'clean-editorial',
-    label: 'Clean Editorial',
-    tagline: 'Minimalist white corporate & club classic',
+    label: 'Default Clean',
+    tagline: 'Minimalist white corporate & club classic with editorial serif headings',
     description: 'Crisp white surface, restrained editorial serif headings, balanced split artwork card, and straightforward registration.',
     themePreset: 'default-clean',
     defaults: {
@@ -190,6 +190,11 @@ export const HOMEPAGE_ARCHETYPE_LIST: ArchetypeMeta[] = [
     },
   },
 ];
+
+/** Canonical four theme packs shown in Homepage Studio (excludes legacy scenic-photo alias). */
+export const HOMEPAGE_STUDIO_PACKS: ArchetypeMeta[] = HOMEPAGE_ARCHETYPE_LIST.filter(
+  (item) => item.id !== 'scenic-photo'
+);
 
 export const HOMEPAGE_ARCHETYPES_BY_ID: Record<HomepageArchetype, ArchetypeMeta> =
   HOMEPAGE_ARCHETYPE_LIST.reduce((acc, item) => {

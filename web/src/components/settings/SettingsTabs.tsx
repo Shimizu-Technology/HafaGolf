@@ -7,6 +7,7 @@ const tabs = [
   ['sponsors', 'Sponsors & Portal'],
   ['payments', 'Payments & Payouts'],
   ['raffle', 'Raffle'],
+  ['organization', 'Organization'],
 ] as const;
 
 export type SettingsTab = typeof tabs[number][0];
@@ -47,7 +48,7 @@ export function SettingsTabs({ active, onChange, panels }: {
         {tabs.map(([tab, label], index) => (
           <button key={tab} id={`${id}-tab-${tab}`} type="button" role="tab" aria-selected={tab === active}
             aria-controls={`${id}-panel-${tab}`} tabIndex={tab === active ? 0 : -1}
-            className={`min-h-[48px] shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${tab === active ? 'bg-brand-600 text-brand-foreground' : 'text-gray-700 hover:bg-gray-100'}`}
+            className={`min-h-[48px] shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${tab === active ? 'bg-brand-600 text-brand-foreground' : 'text-gray-700 hover:bg-gray-100 active:bg-gray-200'}`}
             onClick={() => select(tab)} onKeyDown={(event) => handleKey(event, index)}>
             {label}
           </button>

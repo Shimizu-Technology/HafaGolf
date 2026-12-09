@@ -1,31 +1,47 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Award,
+  Calendar,
   Check,
   Eye,
-  Monitor,
-  Smartphone,
-  Sparkles,
+  Heart,
   Image as ImageIcon,
   Layers,
+  MapPin,
+  Monitor,
+  Phone,
   Sliders,
+  Smartphone,
+  Sparkles,
+  Ticket,
+  Users,
 } from 'lucide-react';
+import { buildBrandingCssVariables, resolveTournamentBranding } from '../../utils/branding';
+import { formatEventDate } from '../../utils/dates';
 import {
-  HOMEPAGE_ARCHETYPE_LIST,
   HOMEPAGE_ARCHETYPES_BY_ID,
+  HOMEPAGE_STUDIO_PACKS,
   SECTION_LABELS,
   resolveEffectiveHeroRender,
-  resolveHeroLogo,
   resolveHomepageConfig,
   type ArtworkDisplay,
   type HeroSurface,
   type HomepageArchetype,
   type HomepageConfig,
   type HomepageSectionConfig,
+  type HomepageSectionKey,
   type LandingMode,
   type LogoDisplay,
 } from '../../utils/homepageConfig';
+import { THEME_PACKS } from '../../utils/themePacks';
+import {
+  CharityBrightHero,
+  CrestClassicHero,
+  DefaultCleanHero,
+  MemorialFormalHero,
+} from '../themes/TournamentHeroes';
 import { StatusPill } from '../ui/PublicPrimitives';
 
 export interface HomepageStudioProps {
@@ -72,6 +88,144 @@ const LOGO_MODES: { value: LogoDisplay; label: string }[] = [
   { value: 'none', label: 'Hide Hero Logo' },
 ];
 
+function MiniSectionPreview({
+  sectionKey,
+  previewDevice,
+  eventDate,
+  locationName,
+  entryFeeLabel,
+  orgName,
+}: {
+  sectionKey: HomepageSectionKey;
+  previewDevice: 'desktop' | 'mobile';
+  eventDate?: string;
+  locationName?: string;
+  entryFeeLabel?: string;
+  orgName: string;
+}) {
+  const isMobile = previewDevice === 'mobile';
+  const label = SECTION_LABELS[sectionKey].label;
+
+  switch (sectionKey) {
+    case 'key_stats_bar':
+      return (
+        <section aria-label={label} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+          <div className={`grid gap-2 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
+            {[
+              { icon: Calendar, k: 'Date', v: (eventDate ? formatEventDate(eventDate) : '') || 'May 15, 2027' },
+              { icon: MapPin, k: 'Venue', v: locationName || 'Country Club' },
+              { icon: Users, k: 'Fee', v: entryFeeLabel || '$300/team' },
+              { icon: Award, k: 'Spots', v: 'Open' },
+            ].map(({ icon: Icon, k, v }) => (
+              <div key={k} className="min-w-0">
+                <span className="flex items-center gap-1 text-[9px] font-medium text-slate-500">
+                  <Icon className="h-2.5 w-2.5 text-brand-600" aria-hidden="true" />
+                  {k}
+                </span>
+                <span className="block truncate text-[10px] font-semibold text-slate-900">{v}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+
+    case 'event_details_card':
+      return (
+        <section aria-label={label} className="rounded-lg border border-slate-200 bg-white p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-900">Event Details &amp; Schedule</span>
+            {entryFeeLabel && (
+              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
+                {entryFeeLabel}
+              </span>
+            )}
+          </div>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[10px] text-slate-600">
+            <div className="rounded bg-slate-50 px-2 py-1">Check-in · 6:00 AM</div>
+            <div className="rounded bg-slate-50 px-2 py-1">Shotgun · 7:00 AM</div>
+          </div>
+        </section>
+      );
+
+    case 'action_cards':
+      return (
+        <section aria-label={label} className={`grid gap-1.5 ${isMobile ? 'grid-cols-1' : 'grid-cols-3'}`}>
+          {[
+            { icon: Users, title: 'Register' },
+            { icon: Award, title: 'Sponsor' },
+            { icon: Heart, title: 'Donate' },
+          ].map(({ icon: Icon, title }) => (
+            <div
+              key={title}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-semibold text-slate-800"
+            >
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700">
+                <Icon className="h-3 w-3" aria-hidden="true" />
+              </span>
+              <span className="truncate">{title}</span>
+            </div>
+          ))}
+        </section>
+      );
+
+    case 'story_strip':
+      return (
+        <section aria-label={label} className="rounded-lg border border-slate-200 bg-white p-2.5">
+          <p className="text-[10px] font-semibold text-slate-800">Impact Story Strip</p>
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+            {[1, 2, 3].map((slot) => (
+              <div
+                key={slot}
+                className="flex aspect-[4/3] items-center justify-center rounded bg-slate-100 text-slate-400"
+              >
+                <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+
+    case 'sponsor_wall':
+      return (
+        <section aria-label={label} className="rounded-lg border border-slate-200 bg-white p-2.5">
+          <p className="text-[10px] font-semibold text-slate-800">Public Sponsor Wall</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {['Title', 'Gold', 'Silver', 'Hole'].map((tier) => (
+              <span
+                key={tier}
+                className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[9px] font-medium text-slate-600"
+              >
+                {tier}
+              </span>
+            ))}
+          </div>
+        </section>
+      );
+
+    case 'raffle_spotlight':
+      return (
+        <section aria-label={label} className="flex items-center justify-between gap-2 rounded-lg bg-brand-900 px-2.5 py-2 text-white">
+          <span className="flex items-center gap-1.5 text-[10px] font-semibold">
+            <Ticket className="h-3.5 w-3.5 text-accent-300" aria-hidden="true" />
+            Raffle Spotlight
+          </span>
+          <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium">Check My Ticket</span>
+        </section>
+      );
+
+    case 'contact_bar':
+      return (
+        <section aria-label={label} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] text-slate-600">
+          <span className="flex items-center gap-1.5 truncate font-medium text-slate-800">
+            <Phone className="h-3 w-3 text-brand-600" aria-hidden="true" />
+            {orgName || 'Organizer Contact'}
+          </span>
+          <span className="shrink-0 text-[9px] text-slate-500">Email &amp; phone</span>
+        </section>
+      );
+  }
+}
+
 export function HomepageStudio({
   orgName,
   orgConfig,
@@ -95,6 +249,9 @@ export function HomepageStudio({
 }: HomepageStudioProps) {
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const resolved = resolveHomepageConfig(orgConfig, eventConfig, themePreset);
+  const activeMeta = HOMEPAGE_ARCHETYPES_BY_ID[resolved.archetype];
+  const activePackId = activeMeta.themePreset;
+  const activePack = THEME_PACKS[activePackId];
   const effectiveHero = resolveEffectiveHeroRender(resolved, Boolean(eventPhotoUrl));
   const darkSurface = effectiveHero.isDark;
 
@@ -144,40 +301,75 @@ export function HomepageStudio({
     updateSections(next);
   };
 
-  const previewLogo = resolveHeroLogo({
-    logoDisplay: resolved.logo_display,
-    isDarkSurface: darkSurface,
-    commemorativeBannerUrl,
+  const brandHex = primaryColor && /^#[0-9a-f]{6}$/i.test(primaryColor) ? primaryColor : '#1E3A5F';
+  const accentHex = accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : '#C5A059';
+  const previewBranding = resolveTournamentBranding(
+    {
+      name: orgName,
+      primary_color: brandHex,
+      accent_color: accentHex,
+      settings: { theme_preset: activePackId },
+    },
+    { theme_preset: activePackId, use_org_branding: true }
+  );
+  const scopedPreviewVars = buildBrandingCssVariables(previewBranding) as CSSProperties;
+  const enabledSections = resolved.sections.filter((s) => s.enabled);
+
+  const previewCta = (
+    <span
+      className={`inline-flex items-center px-3 py-1.5 text-[11px] font-semibold ${
+        activePackId === 'memorial-formal' || activePackId === 'crest-classic'
+          ? 'rounded-md'
+          : 'rounded-full'
+      } ${darkSurface ? 'bg-white text-brand-900' : 'bg-brand-600 text-brand-foreground'}`}
+    >
+      Register Now
+    </span>
+  );
+
+  const formattedEventDate = eventDate ? formatEventDate(eventDate) : '';
+  const heroProps = {
+    pack: activePack,
+    homepageConfig: resolved,
+    title: eventName || orgName || 'Annual Golf Classic',
+    organizerName: orgName,
+    eventLine: [formattedEventDate || 'May 15, 2027', locationName || 'Country Club'].filter(Boolean).join(' · '),
+    status: <StatusPill label="Registration Open" tone="open" onDark={darkSurface} />,
+    action: previewCta,
+    showBackLink: false,
     logoUrl,
     organizationLogoUrl: logoUrl,
     reversedLogoUrl,
-  });
-
-  const brandHex = primaryColor && /^#[0-9a-f]{6}$/i.test(primaryColor) ? primaryColor : '#1E3A5F';
-  const accentHex = accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : '#C5A059';
-  const enabledSections = resolved.sections.filter((s) => s.enabled);
+    commemorativeBannerUrl,
+    photoUrl: eventPhotoUrl,
+    emblemUrl,
+    tributeTitle,
+    tributeSubtitle,
+    compact: true,
+    headingTag: 'p' as const,
+  };
 
   return (
     <div className="space-y-6" data-testid="homepage-studio">
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.95fr)] xl:items-start">
         {/* Left column: 3-layer controls */}
         <div className="space-y-6">
-          {/* Layer 1: Theme Archetype */}
+          {/* Layer 1: Theme Pack (canonical four pack names shared across the platform) */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-brand-700" />
-              <h4 className="text-sm font-semibold text-gray-900">Layer 1 · Theme Archetype</h4>
+              <h4 className="text-sm font-semibold text-gray-900">Layer 1 · Theme Pack</h4>
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {HOMEPAGE_ARCHETYPE_LIST.map((item) => {
-                const selected = resolved.archetype === item.id;
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {HOMEPAGE_STUDIO_PACKS.map((item) => {
+                const selected = activePackId === item.themePreset;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => selectArchetype(item.id)}
                     aria-pressed={selected}
-                    className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
+                    className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors active:scale-[0.99] ${
                       selected
                         ? 'border-brand-600 bg-brand-50/60 ring-2 ring-brand-600/20'
                         : 'border-gray-200 bg-white hover:border-gray-300'
@@ -283,7 +475,7 @@ export function HomepageStudio({
                 maxLength={120}
                 value={resolved.eyebrow_label}
                 onChange={(e) => patchTarget({ eyebrow_label: e.target.value })}
-                placeholder="e.g. 2026 Airport Week or 2027 Alumni Classic"
+                placeholder="e.g. 12th Annual or 2027 Alumni Classic"
                 className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
               />
             </label>
@@ -339,15 +531,15 @@ export function HomepageStudio({
           </div>
         </div>
 
-        {/* Right column: Sticky Live Preview */}
+        {/* Right column: Sticky Live Preview using the actual public hero component + section layout */}
         <div className="xl:sticky xl:top-6">
           <div className="overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 shadow-sm">
             <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-600">
+              <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
                 <Eye className="h-3.5 w-3.5 text-brand-700" />
                 <span>Live Preview</span>
-                <span className="rounded bg-gray-100 px-1.5 py-0.5 font-medium normal-case text-gray-500">
-                  {HOMEPAGE_ARCHETYPES_BY_ID[resolved.archetype].label}
+                <span className="rounded bg-gray-100 px-1.5 py-0.5 font-medium text-gray-600">
+                  {activePack.name}
                 </span>
               </div>
               <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
@@ -380,143 +572,41 @@ export function HomepageStudio({
               <div
                 data-testid="homepage-studio-preview"
                 data-preview-device={previewDevice}
+                data-preview-pack={activePackId}
+                style={scopedPreviewVars}
                 className={`w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-[max-width] duration-200 ${
                   previewDevice === 'mobile' ? 'max-w-[290px]' : ''
                 }`}
               >
-                {/* Live Hero Preview */}
-                <div
-                  className="relative overflow-hidden p-5"
-                  style={
-                    effectiveHero.surface === 'light_airy'
-                      ? { background: 'linear-gradient(180deg, #f8fbff 0%, #eef5fb 55%, #f2faf6 100%)', color: '#1e3553' }
-                      : effectiveHero.surface === 'dark_editorial'
-                      ? { background: `linear-gradient(135deg, ${brandHex}, #111827)`, color: '#ffffff', borderTop: `3px solid ${accentHex}` }
-                      : { background: `linear-gradient(135deg, ${brandHex}, #0f172a)`, color: '#ffffff' }
-                  }
-                >
-                  {effectiveHero.showFullBleedPhoto && eventPhotoUrl && (
-                    <>
-                      <img src={eventPhotoUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/20" />
-                    </>
+                {/* Actual public TournamentHero component rendered in compact preview mode */}
+                <div className="pointer-events-none select-none">
+                  {activePackId === 'memorial-formal' && <MemorialFormalHero {...heroProps} />}
+                  {activePackId === 'charity-bright' && <CharityBrightHero {...heroProps} />}
+                  {activePackId === 'crest-classic' && (
+                    <CrestClassicHero
+                      {...heroProps}
+                      progress={{ label: '18 of 36 teams registered', percent: 50 }}
+                    />
                   )}
-
-                  <div
-                    className={`relative z-10 ${
-                      resolved.archetype === 'ceremonial-light'
-                        ? 'flex flex-col items-center text-center'
-                        : effectiveHero.showSplitPhoto && previewDevice === 'desktop'
-                        ? 'grid grid-cols-[1.1fr_0.9fr] items-center gap-4'
-                        : ''
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      {previewLogo.url && (
-                        <img
-                          src={previewLogo.url}
-                          alt="Preview logo"
-                          className={`mb-2.5 h-8 w-auto max-w-[8rem] object-contain ${
-                            resolved.archetype === 'ceremonial-light' ? 'mx-auto' : ''
-                          } ${darkSurface && previewLogo.kind === 'standard' ? 'rounded bg-white p-1' : ''}`}
-                        />
-                      )}
-
-                      <div className="mb-2">
-                        <StatusPill label="Registration Open" tone="open" onDark={darkSurface} />
-                      </div>
-
-                      {(resolved.eyebrow_label || tributeTitle) && (
-                        <p
-                          className="text-[11px] font-bold uppercase tracking-wider"
-                          style={{ color: darkSurface ? accentHex : '#1e3553' }}
-                        >
-                          {resolved.eyebrow_label || tributeTitle}
-                        </p>
-                      )}
-
-                      <div
-                        className={`mt-1 flex items-center gap-2.5 ${
-                          resolved.archetype === 'ceremonial-light' ? 'justify-center' : ''
-                        }`}
-                      >
-                        {emblemUrl && resolved.artwork_display === 'emblem_lockup' && (
-                          <img src={emblemUrl} alt="" className="h-10 w-auto shrink-0 object-contain" />
-                        )}
-                        <div className="min-w-0">
-                          <p className="truncate text-base font-extrabold leading-tight">
-                            {eventName || orgName || 'Annual Golf Classic'}
-                          </p>
-                          {tributeSubtitle && (
-                            <p className="truncate text-[10px] font-bold uppercase tracking-wider" style={{ color: accentHex }}>
-                              {tributeSubtitle}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <p className={`mt-1.5 truncate text-[11px] ${darkSurface ? 'text-white/80' : 'text-slate-600'}`}>
-                        {[eventDate || 'May 2, 2027', locationName || 'Country Club'].filter(Boolean).join(' · ')}
-                      </p>
-
-                      <div
-                        className={`mt-3 flex flex-wrap gap-2 ${
-                          resolved.archetype === 'ceremonial-light' ? 'justify-center' : ''
-                        }`}
-                      >
-                        <span
-                          className={`inline-flex items-center px-3 py-1 text-[11px] font-semibold ${
-                            resolved.archetype === 'ceremonial-light' || resolved.archetype === 'varsity-crest'
-                              ? 'rounded-md'
-                              : 'rounded-full'
-                          }`}
-                          style={
-                            darkSurface
-                              ? { backgroundColor: '#ffffff', color: brandHex }
-                              : { backgroundColor: brandHex, color: '#ffffff' }
-                          }
-                        >
-                          Register Now
-                        </span>
-                      </div>
-                    </div>
-
-                    {resolved.artwork_display === 'showcase_split' && eventPhotoUrl && (
-                      <div className="mt-3 overflow-hidden rounded-lg bg-white/20 p-1.5 ring-1 ring-white/25 sm:mt-0">
-                        <img
-                          src={eventPhotoUrl}
-                          alt="Flyer preview"
-                          className="aspect-[16/10] w-full rounded bg-white object-contain"
-                        />
-                      </div>
-                    )}
-
-                    {resolved.artwork_display === 'showcase_split' && !eventPhotoUrl && previewDevice === 'desktop' && (
-                      <div className="flex aspect-[16/10] items-center justify-center rounded-lg border border-dashed border-white/30 bg-white/10 text-[10px] text-white/70">
-                        <span className="inline-flex items-center gap-1">
-                          <ImageIcon className="h-3 w-3" /> Flyer preview slot
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                  {activePackId === 'default-clean' && <DefaultCleanHero {...heroProps} />}
                 </div>
 
-                {/* Section stack preview */}
-                <div className="space-y-2 bg-slate-50 p-3">
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    <span>Active Sections ({enabledSections.length})</span>
+                {/* Miniature visual page sections in exact configured order */}
+                <div className="space-y-2.5 bg-slate-50 p-3">
+                  <div className="flex items-center justify-between text-[10px] font-medium text-slate-500">
+                    <span>{enabledSections.length} visible sections</span>
                     <span>{resolved.landing_mode === 'direct_to_active_event' ? 'Direct Event URL' : 'Org Hub'}</span>
                   </div>
                   {enabledSections.map((sec) => (
-                    <div
+                    <MiniSectionPreview
                       key={sec.key}
-                      className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-700"
-                    >
-                      <span className="font-medium">{SECTION_LABELS[sec.key].label}</span>
-                      {sec.key === 'event_details_card' && entryFeeLabel && (
-                        <span className="font-semibold text-emerald-700">{entryFeeLabel}</span>
-                      )}
-                    </div>
+                      sectionKey={sec.key}
+                      previewDevice={previewDevice}
+                      eventDate={eventDate}
+                      locationName={locationName}
+                      entryFeeLabel={entryFeeLabel}
+                      orgName={orgName}
+                    />
                   ))}
                 </div>
               </div>

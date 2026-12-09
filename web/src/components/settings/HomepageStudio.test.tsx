@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HomepageStudio } from './HomepageStudio';
 import type { HomepageConfig } from '../../utils/homepageConfig';
 
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
 
@@ -48,17 +50,22 @@ function renderStudio(props: {
 }
 
 describe('HomepageStudio', () => {
-  it('switches theme archetype and updates event config + themePreset', async () => {
+  it('switches theme pack using canonical pack names and updates event config + themePreset', async () => {
     const onChangeEventConfig = vi.fn();
     const mount = renderStudio({ onChangeEventConfig });
 
-    const ceremonialBtn = Array.from(mount.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Ceremonial Light')
+    const packButtons = Array.from(mount.querySelectorAll('button')).filter((b) =>
+      ['Memorial Formal', 'Charity Bright', 'Crest Classic', 'Default Clean'].some((label) =>
+        b.textContent?.includes(label)
+      )
     );
-    expect(ceremonialBtn).toBeTruthy();
+    expect(packButtons).toHaveLength(4);
+
+    const memorialBtn = packButtons.find((b) => b.textContent?.includes('Memorial Formal'));
+    expect(memorialBtn).toBeTruthy();
 
     await act(async () => {
-      ceremonialBtn!.click();
+      memorialBtn!.click();
     });
 
     expect(onChangeEventConfig).toHaveBeenCalledTimes(1);
@@ -72,6 +79,12 @@ describe('HomepageStudio', () => {
     const mount = renderStudio({});
     const preview = mount.querySelector('[data-testid="homepage-studio-preview"]');
     expect(preview?.getAttribute('data-preview-device')).toBe('desktop');
+    const previewLabels = Array.from(preview?.querySelectorAll('section[aria-label]') ?? []).map((el) =>
+      el.getAttribute('aria-label')
+    );
+    expect(previewLabels).toContain('Key Stats Strip');
+    expect(previewLabels).toContain('Play & Support Cards');
+    expect(previewLabels).toContain('Impact Story Strip');
 
     const mobileBtn = mount.querySelector('button[aria-label="Mobile preview"]') as HTMLButtonElement;
     await act(async () => {

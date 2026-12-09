@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   selectAdminOrganization,
   shouldShowPublicOrganizationLoading,
+  shouldUseNeutralAdminBranding,
 } from '../OrganizationProvider';
 import { getSafeHttpUrl } from '../../pages/OffseasonPage';
 import type { Organization } from '../../stores/organizationStore';
@@ -45,6 +46,17 @@ describe('shouldShowPublicOrganizationLoading', () => {
 
   it('keeps loading active if store reports isLoading while refetching the same target', () => {
     expect(shouldShowPublicOrganizationLoading('slug:alpha-golf', 'slug:alpha-golf', true)).toBe(true);
+  });
+});
+
+describe('shouldUseNeutralAdminBranding', () => {
+  it('uses neutral platform branding on /admin/platform routes only', () => {
+    expect(shouldUseNeutralAdminBranding('admin', '/admin/platform')).toBe(true);
+    expect(shouldUseNeutralAdminBranding('admin', '/admin/platform/')).toBe(true);
+    expect(shouldUseNeutralAdminBranding('admin', '/admin/platform/organizations')).toBe(true);
+    expect(shouldUseNeutralAdminBranding('admin', '/admin')).toBe(false);
+    expect(shouldUseNeutralAdminBranding('admin', '/admin/events/spring-open/settings')).toBe(false);
+    expect(shouldUseNeutralAdminBranding('public', '/admin/platform')).toBe(false);
   });
 });
 

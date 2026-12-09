@@ -1,116 +1,131 @@
 import type { CSSProperties } from 'react';
-import { Award, CalendarDays, Flag, Handshake, Shield, Sparkles, Ticket } from 'lucide-react';
+import { Flag, Handshake, Ticket } from 'lucide-react';
+import { buildBrandingCssVariables, resolveTournamentBranding } from '../../utils/branding';
+import { resolveEffectiveHeroRender, resolveHomepageConfig } from '../../utils/homepageConfig';
 import { THEME_PACKS } from '../../utils/themePacks';
+import { CharityBrightHero, CrestClassicHero, MemorialFormalHero } from '../themes/TournamentHeroes';
+import { StatusPill } from '../ui/PublicPrimitives';
 import type { SampleTournamentStyle } from './sampleData';
 
-const STYLE_ICONS = {
-  memorial: Award,
-  charity: Sparkles,
-  alumni: Shield,
-} as const;
-
-/** A miniature public tournament page, styled the way the matching theme pack styles a real one. */
+/**
+ * Renders the real public TournamentHero component for each theme pack with scoped brand CSS
+ * variables so the platform homepage preview stays faithful to live tournament pages.
+ */
 export function TournamentPreviewCard({ style }: { style: SampleTournamentStyle }) {
-  const { palette } = style;
   const pack = THEME_PACKS[style.packId];
-  const Emblem = STYLE_ICONS[style.id];
+  const branding = resolveTournamentBranding(
+    {
+      name: style.tournamentName,
+      primary_color: style.brandPrimary,
+      accent_color: style.brandAccent,
+      settings: { theme_preset: style.packId },
+    },
+    { theme_preset: style.packId, use_org_branding: true }
+  );
+  const scopedVars = buildBrandingCssVariables(branding) as CSSProperties;
+  const homepageConfig = resolveHomepageConfig(
+    null,
+    { eyebrow_label: style.eyebrow },
+    style.packId
+  );
+  const effectiveHero = resolveEffectiveHeroRender(homepageConfig, false);
   const filled = Math.round((style.teamsRegistered / style.teamCapacity) * 100);
-  const isAlumni = style.id === 'alumni';
+
+  const heroCta = (
+    <span
+      aria-hidden="true"
+      className={
+        effectiveHero.isDark
+          ? `inline-flex min-h-[36px] items-center gap-1.5 px-4 text-xs font-semibold ${
+              style.packId === 'crest-classic'
+                ? 'rounded-sm bg-white text-brand-900'
+                : 'rounded-full bg-white text-brand-700'
+            }`
+          : `inline-flex min-h-[36px] items-center gap-1.5 px-4 text-xs font-semibold ${
+              style.packId === 'memorial-formal'
+                ? 'rounded-lg bg-brand-800 text-white'
+                : 'rounded-full bg-brand-600 text-white'
+            }`
+      }
+    >
+      <Flag className="h-3.5 w-3.5" />
+      {style.ctaLabel}
+    </span>
+  );
+
+  const commonHeroProps = {
+    pack,
+    homepageConfig,
+    title: style.tournamentName,
+    organizerName: style.tournamentName,
+    edition: style.edition,
+    eventLine: `${style.dateLabel} · ${style.formatLabel}`,
+    status: <StatusPill label="Registration Open" tone="open" onDark={effectiveHero.isDark} />,
+    action: heroCta,
+    showBackLink: false,
+    compact: true,
+    headingTag: 'h3' as const,
+  };
 
   return (
     <article
       aria-label={`Sample ${style.label.toLowerCase()} tournament page: ${style.tournamentName}`}
-      className="overflow-hidden shadow-[0_30px_60px_-28px_rgba(11,59,46,0.45),0_10px_24px_-12px_rgba(17,24,39,0.18)]"
-      style={{
-        background: palette.surface,
-        color: palette.ink,
-        borderRadius: palette.radius,
-        border: isAlumni ? `2px solid ${palette.rule}` : '1px solid rgba(17, 24, 39, 0.08)',
-      } as CSSProperties}
+      data-preview-pack={style.packId}
+      style={scopedVars}
+      className="overflow-hidden rounded-2xl border border-black/10 bg-white text-slate-900 shadow-[0_30px_60px_-28px_rgba(11,59,46,0.45),0_10px_24px_-12px_rgba(17,24,39,0.18)]"
     >
-      <header
-        className="relative px-5 pb-5 pt-5 sm:px-6 sm:pt-6"
-        style={{ background: palette.headerBackground, color: palette.headerInk }}
-      >
-        <div className="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center"
-            style={{
-              borderRadius: isAlumni ? '8px' : '999px',
-              border: `1.5px solid ${palette.rule}`,
-              color: style.id === 'memorial' ? palette.rule : palette.headerInk,
+      <div className="pointer-events-none select-none" data-hero-variant={pack.hero.variant}>
+        {style.packId === 'memorial-formal' && (
+          <MemorialFormalHero
+            {...commonHeroProps}
+            tributeTitle={style.eyebrow}
+          />
+        )}
+        {style.packId === 'charity-bright' && (
+          <CharityBrightHero {...commonHeroProps} />
+        )}
+        {style.packId === 'crest-classic' && (
+          <CrestClassicHero
+            {...commonHeroProps}
+            progress={{
+              label: `${style.teamsRegistered} of ${style.teamCapacity} teams registered`,
+              percent: filled,
             }}
-          >
-            <Emblem className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <p
-              className="ph-ui text-[11px] font-semibold uppercase tracking-[0.16em]"
-              style={{ color: palette.headerMuted }}
-            >
-              {style.eyebrow}
-            </p>
-            <h3
-              className={`mt-1 break-words text-[1.35rem] leading-tight sm:text-2xl ${style.uppercaseTitle ? 'uppercase tracking-tight' : ''}`}
-              style={{ fontFamily: palette.headingFont, fontWeight: style.id === 'charity' ? 800 : 700, color: palette.headerInk }}
-            >
-              {style.tournamentName}
-            </h3>
-          </div>
-        </div>
-        <div
-          aria-hidden="true"
-          className="mt-4"
-          style={{ height: style.id === 'memorial' ? 1 : 3, width: style.id === 'memorial' ? 72 : 56, background: palette.rule, borderRadius: 2 }}
-        />
-        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" style={{ color: palette.headerMuted }}>
-          <CalendarDays aria-hidden="true" className="h-4 w-4" />
-          <span>{style.dateLabel}</span>
-          <span aria-hidden="true">·</span>
-          <span>{style.formatLabel}</span>
-        </p>
-      </header>
+          />
+        )}
+      </div>
 
-      <div className="space-y-4 px-5 py-5 sm:px-6">
-        <div>
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="font-medium">Teams registered</span>
-            <span className="tabular-nums font-semibold">
-              {style.teamsRegistered} of {style.teamCapacity}
-            </span>
+      <div className="space-y-3.5 border-t border-slate-100 bg-white px-5 py-4">
+        {style.packId !== 'crest-classic' && (
+          <div>
+            <div className="flex items-baseline justify-between gap-3 text-xs">
+              <span className="font-medium text-slate-700">Teams registered</span>
+              <span className="tabular-nums font-semibold text-slate-900">
+                {style.teamsRegistered} of {style.teamCapacity}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+              <div className="h-full rounded-full bg-brand-600" style={{ width: `${filled}%` }} />
+            </div>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full" style={{ background: palette.track }}>
-            <div className="h-full rounded-full" style={{ width: `${filled}%`, background: palette.accent }} />
-          </div>
-        </div>
+        )}
 
-        <ul className="space-y-2.5 text-sm">
-          <li className="flex items-start gap-2.5">
-            <Handshake aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" style={{ color: palette.accent }} />
+        <ul className="space-y-2 text-xs text-slate-600">
+          <li className="flex items-start gap-2">
+            <Handshake aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700" />
             <span>
-              <span className="font-semibold">{style.sponsorTier}:</span>{' '}
-              <span style={{ color: palette.muted }}>{style.sponsorName}</span>
+              <span className="font-semibold text-slate-900">{style.sponsorTier}:</span> {style.sponsorName}
             </span>
           </li>
-          <li className="flex items-start gap-2.5">
-            <Ticket aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" style={{ color: palette.accent }} />
-            <span style={{ color: palette.muted }}>{style.raffleHighlight}</span>
+          <li className="flex items-start gap-2">
+            <Ticket aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700" />
+            <span>{style.raffleHighlight}</span>
           </li>
         </ul>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <span
-            aria-hidden="true"
-            className="inline-flex min-h-[40px] items-center gap-2 px-4 text-sm font-semibold"
-            style={{ background: palette.accent, color: palette.accentInk, borderRadius: palette.buttonRadius }}
-          >
-            <Flag className="h-4 w-4" />
-            {style.ctaLabel}
-          </span>
-          <span className="ph-ui text-xs font-medium" style={{ color: palette.muted }}>
-            {pack.name} theme
-          </span>
+        <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+          <span className="ph-ui font-medium text-slate-700">{pack.name} theme</span>
+          <span>Live page layout</span>
         </div>
       </div>
     </article>

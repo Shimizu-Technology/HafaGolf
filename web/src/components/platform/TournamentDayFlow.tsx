@@ -40,6 +40,14 @@ const STAGES: Stage[] = [
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
+ * Narrow non-overlapping crossfade window: a panel reaches opacity 0 by |distance| = 0.48,
+ * strictly before the 0.5 midpoint, so two adjacent panels never muddle at ~50% opacity.
+ */
+export function pinnedPanelOpacity(distance: number): number {
+  return clamp((0.48 - Math.abs(distance)) / 0.14, 0, 1);
+}
+
+/**
  * Signature moment two. On tall desktop screens with motion allowed, the section pins for about
  * 1.5 viewports while scroll crossfades the three stages; everywhere else it is three still cards.
  */
@@ -58,8 +66,8 @@ export function TournamentDayFlow({ motionOk }: { motionOk: boolean }) {
     panelRefs.current.forEach((panel, index) => {
       if (!panel) return;
       const distance = position - index;
-      panel.style.opacity = clamp((0.6 - Math.abs(distance)) / 0.2, 0, 1).toFixed(3);
-      panel.style.transform = `translateY(${(-distance * 28).toFixed(1)}px)`;
+      panel.style.opacity = pinnedPanelOpacity(distance).toFixed(3);
+      panel.style.transform = `translateY(${(-distance * 20).toFixed(1)}px)`;
     });
     const nextActive = Math.round(position);
     if (nextActive !== activeRef.current) {
@@ -93,10 +101,7 @@ export function TournamentDayFlow({ motionOk }: { motionOk: boolean }) {
 
   const heading = (
     <div>
-      <p className="ph-ui text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ph-brass-light)]">
-        How tournament day runs
-      </p>
-      <h2 className="ph-display mt-3 text-3xl font-semibold leading-tight text-white sm:text-4xl">
+      <h2 className="ph-display text-3xl font-semibold leading-tight text-white sm:text-4xl">
         One system, from the first sign-up to the last raffle ticket.
       </h2>
     </div>
@@ -108,9 +113,9 @@ export function TournamentDayFlow({ motionOk }: { motionOk: boolean }) {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">{heading}</div>
           <ol className="mt-12 space-y-12">
-            {STAGES.map((stage, index) => (
+            {STAGES.map((stage) => (
               <li key={stage.id} className="grid gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:items-start md:gap-10">
-                <StageCopy stage={stage} index={index} />
+                <StageCopy stage={stage} />
                 <div>{stage.panel}</div>
               </li>
             ))}
@@ -147,7 +152,7 @@ export function TournamentDayFlow({ motionOk }: { motionOk: boolean }) {
                         index === active ? 'bg-white/10' : 'hover:bg-white/5'
                       }`}
                     >
-                      <span className="ph-ui block text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ph-brass-light)]">
+                      <span className="ph-ui block text-xs font-medium text-[var(--ph-brass-light)]">
                         {stage.time}
                       </span>
                       <span className={`mt-1 block text-lg font-semibold ${index === active ? 'text-white' : 'text-white/70'}`}>
@@ -179,15 +184,13 @@ export function TournamentDayFlow({ motionOk }: { motionOk: boolean }) {
   );
 }
 
-function StageCopy({ stage, index }: { stage: Stage; index: number }) {
+function StageCopy({ stage }: { stage: Stage }) {
   return (
     <div className="md:pt-2">
-      <p className="ph-ui flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ph-brass-light)]">
-        <span className="tabular-nums">0{index + 1}</span>
-        <span aria-hidden="true" className="h-px w-8 bg-[var(--ph-brass-light)]/60" />
+      <p className="ph-ui text-sm font-medium text-[var(--ph-brass-light)]">
         {stage.time}
       </p>
-      <h3 className="ph-display mt-3 text-2xl font-semibold text-white">{stage.title}</h3>
+      <h3 className="ph-display mt-2 text-2xl font-semibold text-white">{stage.title}</h3>
       <p className="mt-3 text-base leading-relaxed text-white/80">{stage.body}</p>
     </div>
   );
@@ -197,8 +200,8 @@ function PanelShell({ eyebrow, children }: { eyebrow: string; children: ReactNod
   return (
     <div className="rounded-2xl border border-[var(--ph-line)] bg-white p-4 text-[var(--ph-ink)] shadow-sm sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="ph-ui text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ph-brass-text)]">{eyebrow}</p>
-        <p className="text-sm text-[var(--ph-ink-muted)]">Illustrative data</p>
+        <p className="ph-ui text-sm font-semibold text-[var(--ph-ink)]">{eyebrow}</p>
+        <p className="text-xs text-[var(--ph-ink-muted)]">Illustrative data</p>
       </div>
       {children}
     </div>
@@ -241,7 +244,7 @@ function RafflePanel() {
   return (
     <PanelShell eyebrow="Banquet board">
       <div className="mt-4 rounded-xl bg-[var(--ph-evergreen)] p-5 text-white">
-        <p className="ph-ui flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ph-brass-light)]">
+        <p className="ph-ui flex items-center gap-2 text-xs font-medium text-[var(--ph-brass-light)]">
           <Trophy aria-hidden="true" className="h-4 w-4" />
           Now drawing
         </p>
