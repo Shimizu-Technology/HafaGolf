@@ -24,13 +24,13 @@ Open **Admin Console → FD Alumni Golf → Event Settings**:
 |---|---|---|
 | **Confirmed event date** | Settings → **Event Info** → Event Date | Currently placeholder `2027-05-15`; update when board confirms |
 | **Registration open date** | Settings → **Registration & Waiver** → Online registration opens on | Set `2027-03-15` so pre-open banner reads *"Registration opens March 15"* |
-| **Course / Venue & Address** | Settings → **Event Info** → Location Name & Address | Replace blank live venue once course contract is signed |
-| **Check-in & Shotgun Start Time** | Settings → **Event Info** → Check-In Time / Start Time | e.g. `06:00 AM` check-in / `07:00 AM` shotgun |
-| **Entry fee, format & capacity** | Settings → **Event Info** → Entry Fee, Team Size, Max Capacity, Capacity Unit | Confirm per-player vs per-team fee, 2-person vs 4-person format, and player/team cap |
-| **FDAA / CO2017 Crest & Hero Photo** | Settings → **Look & Photos** → Org Logo, Reversed Logo, Hero Banner | Upload crisp PNG/SVG crest + landscape course/alumni hero photo |
+| **Course / Venue & Address** | Settings → **Event Info** → **Venue name** / **Venue address** | Replace blank live venue once course contract is signed |
+| **Check-in & Shotgun Start Time** | Settings → **Event Info** → **Check-in time** / **Start time** | e.g. `06:00 AM` check-in / `07:00 AM` shotgun |
+| **Entry fee, format & capacity** | Settings → **Registration & Waiver** → **Entry fee per team/player ($)**, **Team size**, **Count capacity by**, **Maximum capacity** | Confirm per-player vs per-team fee, 2-person vs 4-person format, and player/team cap |
+| **FDAA / CO2017 Crest & Hero Photo** | Settings → **Look & Photos** → **Branding & Photos** (**Organization Logo**, **Reversed Logo**, **Event Hero Photo or Banner**) + **Homepage Studio** (**Hero Surface**, **Logo Rule**) | Upload crisp PNG/SVG crest + landscape course/alumni hero photo and confirm preview |
 | **Sponsor Tiers & Pricing** | Event → **Sponsors** → Sponsor Tiers | Set confirmed Title / Gold / Silver / Hole prices, perks, and included player slots |
-| **Liability Waiver Text** | Settings → **Registration & Waiver** → Waiver Text | Load board-approved waiver wording before opening registration |
-| **IRS >$75 FMV Tax Receipt Wording** | Settings → **Payments & Payouts** → Tax Receipts | Keep `tax_receipt_enabled: false` until FDAA treasurer/CPA signs off on exact EIN & FMV deduction language |
+| **Liability Waiver Text** | Settings → **Registration & Waiver** → **Liability waiver** (check **Require a waiver for every player**, then fill **Custom waiver text**) | Load board-approved waiver wording before opening registration |
+| **IRS >$75 FMV Tax Receipt Wording** | Settings → **Payments & Payouts** → **Include tax receipt information** | Keep unchecked (`tax_receipt_enabled: false`) until FDAA treasurer/CPA signs off on exact EIN & FMV deduction language |
 
 ---
 
@@ -44,7 +44,7 @@ Open **Admin Console → FD Alumni Golf → Event Settings**:
   - Purchase a sponsor tier online; verify webhook provisions included `SponsorSlot`s and Sponsor Portal magic link edits `team_members` idempotently.
 - [ ] **Donation & FMV copy check:**
   - Confirm `$1` live Stripe charge + immediate refund completed and logged (`net_cents == 0`), and verify receipt copy matches the approved `tax_receipt_enabled` setting.
-- [ ] **Flip registration open on Mar 15:** Set tournament status `open` and `registration_open: true`; verify `"Register Now"` CTA replaces `"Registration opens March 15"` immediately.
+- [ ] **Flip registration open on Mar 15:** In **Admin → Events** (`/admin/events?org=fd-alumni-golf`), click **Open** on the event lifecycle row so status moves from `draft` to `open`; then in **Settings → Registration & Waiver → Who can register**, select **Online registration is open** and click **Save changes**. Verify `"Register Now"` replaces `"Registration opens March 15"` immediately.
 
 ---
 
@@ -54,7 +54,7 @@ Open **Admin Console → FD Alumni Golf → Event Settings**:
 - [ ] **Check-In Station drill (2 volunteer phones, `checkin_volunteer` station role):** Search by name/team, check in paid team members, record one door payment, verify `"Back to Admin"` is hidden in station mode.
 - [ ] **Scoring Marshal drill (if `live_scoring` enabled):** Open `/admin/events/fd-alumni-golf-2027/scoring`, pick a group, enter & save hole scores offline and online.
 - [ ] **Raffle drill (if `raffle` enabled):** Open **TV Screen** (`?display=tv&operator=1`), verify single-screen fit and live winner display.
-- [ ] **Evening before event (May 14):** Print **two copies** of the **Alpha Check-In Backup Sheet** from **Admin → Event → Printables** (and export/print standalone team registrations if any are outside legacy golfer rows) so check-in survives any course Wi-Fi drop.
+- [ ] **Evening before event (May 14):** Print **two copies** of the **Alpha Check-In Backup Sheet** from **Admin → Event → Printables** (`/admin/events/fd-alumni-golf-2027/printables`). If any standalone multi-player registrations exist outside legacy golfer rows, also print/save the registrations list directly from **Check-In Station** (`/admin/events/fd-alumni-golf-2027/checkin`, via browser Print / Save as PDF) so check-in survives any course Wi-Fi drop.
 
 ### Post-Event Financial Reconciliation → FD Alumni Hub Ledger
 1. Open **Admin → FD Alumni Golf → Reports → Payout Statement** (`/admin/events/fd-alumni-golf-2027/reports`).

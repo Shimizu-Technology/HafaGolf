@@ -21,9 +21,10 @@ Do **not** connect to MAW production directly from HafaGolf migration tasks.
    pg_dump --format=custom --no-owner --no-privileges "$MAW_READONLY_SNAPSHOT_URL" -f maw_staging_snapshot.dump
    pg_restore --clean --if-exists --no-owner --no-privileges -d "$STAGING_MAW_SOURCE_DB_URL" maw_staging_snapshot.dump
    ```
-2. **Run idempotent MAW importer twice on staging** (`EXPECTED_DB_NAME` guard prevents accidental dev/prod writes):
+2. **Run idempotent MAW importer twice on staging** (`DATABASE_URL` explicitly targets staging and `EXPECTED_DB_NAME` blocks accidental dev/prod writes):
    ```bash
    RAILS_ENV=production \
+   DATABASE_URL="$STAGING_HAFAGOLF_DATABASE_URL" \
    DATABASE_APP_URL="" \
    EXPECTED_DB_NAME="hafagolf_staging" \
    SOURCE_DATABASE_URL="$STAGING_MAW_SOURCE_DB_URL" \
@@ -98,13 +99,13 @@ Compare alphanumeric vs numeric ClickSend sender ID across all three Guam carrie
 
 ### Leon's Exact Square DNS Steps
 
-1. **T-48h (optional for fast cutover):** In Square Dashboard → Domains → `golfforwishes.com` → DNS Settings, lower TTL on `@` and `www` to `300s` (5 minutes).
-2. **Netlify Domain Aliases (`hafagolf` site):**
-   - In Netlify Dashboard → `hafagolf` (`631eaa03-8310-44ea-9d20-9a5fa2af9c68`) → Domain management → Add domain alias:
+1. **T-48h (Leon-only, optional for fast cutover):** In Square Dashboard → Domains → `golfforwishes.com` → DNS Settings, lower TTL on `@` and `www` to `300s` (5 minutes).
+2. **Netlify Domain Aliases (`hafagolf` site — Leon-only when touching the legacy site):**
+   - In Netlify Dashboard → `hafagolf` (site ID `631eaa03-8310-44ea-9d20-9a5fa2af9c68`) → Domain management → Add domain alias:
      - `golfforwishes.com`
      - `www.golfforwishes.com`
-   - *(Note: remove `golfforwishes.com` / `www.golfforwishes.com` from the legacy `make-a-wish-guam` Netlify site only during the cutover window when ready for Netlify to attach them to `hafagolf`, or verify alias transfer order in Netlify UI so downtime is under 2 minutes.)*
-3. **Update Square DNS records (web records only — leave MX/TXT untouched):**
+   - *(Leon-only action: remove `golfforwishes.com` / `www.golfforwishes.com` from the legacy `make-a-wish-guam` Netlify site only during the cutover window when ready for Netlify to attach them to `hafagolf`, or verify alias transfer order in Netlify UI so downtime is under 2 minutes.)*
+3. **Update Square DNS records (Leon-only, web records only — leave MX/TXT untouched):**
    - Apex (`@`): `A` record → `75.2.60.5` (Netlify load balancer)
    - `www`: `CNAME` record → `hafagolf.netlify.app`
 4. **Wait for TLS & verify live (typically 2–15 minutes):**
@@ -115,7 +116,7 @@ Compare alphanumeric vs numeric ClickSend sender ID across all three Guam carrie
      ```
      Confirm `<title>` and `og:title` show **Make-A-Wish Guam & CNMI** (not HafaGolf) and the off-season link points to `https://wish.org/guamcnmi`.
    - Verify Resend (Svix) and ClickSend webhooks point to `https://hafagolf-api.onrender.com` before opening 2027 ticket sales.
-5. **T+24h:** Restore `@` and `www` DNS TTLs in Square back to `3600s` (or Square default).
+5. **T+24h (Leon-only):** Restore `@` and `www` DNS TTLs in Square back to `3600s` (or Square default).
 
 ### Fast Rollback (Pre-Registration Only)
 
