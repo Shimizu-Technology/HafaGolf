@@ -17,6 +17,7 @@ import {
   getDisplayTeamName,
   getStepNames,
   hasValidationErrors,
+  normalizePhoneNumber,
   normalizeTeamSize,
   validateCaptainStep,
   validateTeammatesStep,
@@ -345,5 +346,55 @@ describe('teamRegistration helpers (1/2/4 players + partial teams)', () => {
     expect(empPayload.is_employee).toBe(true);
     expect(empPayload.employee_number).toBe('EMP-1001');
     expect(empPayload.registration.payment_type).toBe('pay_on_day');
+  });
+
+  it('accepts local Guam phone numbers for captain and teammates and normalizes to E.164', () => {
+    expect(normalizePhoneNumber('671-555-0123')).toBe('+16715550123');
+    expect(normalizePhoneNumber('(671) 555-0123')).toBe('+16715550123');
+    expect(normalizePhoneNumber('555-0123')).toBe('+16715550123');
+    expect(normalizePhoneNumber('1-671-555-0123')).toBe('+16715550123');
+    expect(normalizePhoneNumber('+16715550123')).toBe('+16715550123');
+    expect(normalizePhoneNumber('+81 90 1234 5678')).toBe('+819012345678');
+    expect(normalizePhoneNumber('+1671')).toBeNull();
+    expect(normalizePhoneNumber('12345')).toBeNull();
+
+    const players: TeamPlayerDraft[] = [
+      {
+        name: 'Captain Local',
+        email: 'captain@example.test',
+        phone: '671-555-0123',
+        tshirt_size: 'L',
+        handicap: '',
+        waiver_accepted: true,
+      },
+      {
+        name: 'Partner Local',
+        email: 'partner@example.test',
+        phone: '(671) 555-0199',
+        tshirt_size: 'M',
+        handicap: '',
+        waiver_accepted: true,
+      },
+    ];
+
+    expect(hasValidationErrors(validateCaptainStep(players, { teamSize: 2 }))).toBe(false);
+    expect(hasValidationErrors(validateTeammatesStep(players, { teamSize: 2 }))).toBe(false);
+
+    const payload = buildRegistrationPayload(
+      { players, teamName: '', teamCategory: '' },
+      { paymentType: 'stripe', organizationSlug: 'island-golf' }
+    );
+    expect(payload.registration.contact_phone).toBe('+16715550123');
+    expect(payload.registration.team_members[0].phone).toBe('+16715550123');
+    expect(payload.registration.team_members[1].phone).toBe('+16715550199');
+
+    const badTeammate = validateTeammatesStep(
+      [
+        players[0],
+        { ...players[1], phone: '555' },
+      ],
+      { teamSize: 2 }
+    );
+    expect(badTeammate.players[1]?.phone).toContain('671-555-0123');
   });
 });

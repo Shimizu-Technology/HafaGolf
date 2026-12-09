@@ -25,6 +25,38 @@ export interface TeamRegistrationValidationErrors {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_PHONE_PREFIX = '+1671';
+const LOCAL_GUAM_AREA_CODE = '671';
+
+/**
+ * Normalizes Guam/US local and international phone numbers to E.164 format.
+ * Accepts:
+ * - 7-digit local Guam numbers (e.g. "555-0123" → "+16715550123")
+ * - 10-digit NANP/Guam numbers (e.g. "671-555-0123", "(671) 555-0123" → "+16715550123")
+ * - 11-digit NANP numbers starting with 1 (e.g. "1-671-555-0123" → "+16715550123")
+ * - International numbers starting with "+" and 10–15 digits (e.g. "+16715550123", "+81 90 1234 5678")
+ */
+export function normalizePhoneNumber(raw: string | null | undefined): string | null {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed || trimmed === DEFAULT_PHONE_PREFIX) return null;
+
+  const digits = trimmed.replace(/\D/g, '');
+  if (trimmed.startsWith('+')) {
+    if (digits.length < 10 || digits.length > 15) return null;
+    return `+${digits}`;
+  }
+
+  if (digits.length === 7) {
+    return `+1${LOCAL_GUAM_AREA_CODE}${digits}`;
+  }
+  if (digits.length === 10) {
+    return `+1${digits}`;
+  }
+  if (digits.length === 11 && digits.startsWith('1')) {
+    return `+${digits}`;
+  }
+
+  return null;
+}
 
 export function normalizeTeamSize(teamSize?: number | null): number {
   if (!teamSize || !Number.isFinite(teamSize)) return 2;
@@ -168,13 +200,8 @@ export function validateCaptainStep(
   } else if (!EMAIL_REGEX.test(captain.email.trim())) {
     captainErrors.email = 'Please enter a valid email address';
   }
-  if (
-    !captain ||
-    !captain.phone.trim() ||
-    !captain.phone.trim().startsWith('+') ||
-    captain.phone.replace(/\D/g, '').length < 10
-  ) {
-    captainErrors.phone = 'Phone number must start with + and have at least 10 digits';
+  if (!captain || !normalizePhoneNumber(captain.phone)) {
+    captainErrors.phone = 'Please enter a valid phone number (e.g. 671-555-0123)';
   }
   const captainHandicapError = validateHandicapValue(captain?.handicap ?? '', Boolean(options?.handicapRequired));
   if (captainHandicapError) {
@@ -230,6 +257,11 @@ export function validateTeammatesStep(
       }
     }
 
+    const phoneTrimmed = player.phone.trim();
+    if (phoneTrimmed && phoneTrimmed !== DEFAULT_PHONE_PREFIX && !normalizePhoneNumber(phoneTrimmed)) {
+      playerErrors.phone = 'Please enter a valid phone number (e.g. 671-555-0123)';
+    }
+
     const handicapError = validateHandicapValue(player.handicap, Boolean(options?.handicapRequired));
     if (handicapError) {
       playerErrors.handicap = handicapError;
@@ -283,10 +315,14 @@ export function buildRegistrationPayload(
   const captain = state.players[0];
 
   const cleanPhone = (raw: string): string | undefined => {
+    const normalized = normalizePhoneNumber(raw);
+    if (normalized) return normalized;
     const trimmed = raw.trim();
     if (!trimmed || trimmed === DEFAULT_PHONE_PREFIX) return undefined;
     return trimmed;
   };
+
+  const captainPhone = normalizePhoneNumber(captain?.phone) || captain?.phone.trim() || undefined;
 
   return {
     registration: {
@@ -294,14 +330,14 @@ export function buildRegistrationPayload(
       team_category: state.teamCategory.trim() || undefined,
       contact_name: captain?.name.trim() || undefined,
       contact_email: captain?.email.trim().toLowerCase() || undefined,
-      contact_phone: captain?.phone.trim() || undefined,
+      contact_phone: captainPhone,
       payment_type: options?.paymentType || 'swipe_simple',
       team_members: state.players.map((player, index) => ({
         position: index + 1,
         is_captain: index === 0,
         name: player.name.trim(),
         email: player.email.trim().toLowerCase() || undefined,
-        phone: index === 0 ? player.phone.trim() : cleanPhone(player.phone),
+        phone: index === 0 ? captainPhone : cleanPhone(player.phone),
         tshirt_size: player.tshirt_size.trim() || undefined,
         handicap: player.handicap.trim() !== '' && !Number.isNaN(Number(player.handicap))
           ? Number(player.handicap)

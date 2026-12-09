@@ -378,7 +378,10 @@ export const EventsManagementPage: React.FC = () => {
                       <span className="inline-flex items-center gap-1.5">
                         <Users className="h-4 w-4" />
                         {tournament.confirmed_count || 0}
-                        {tournament.max_capacity ? ` / ${tournament.max_capacity}` : ''} teams
+                        {tournament.max_capacity ? ` / ${tournament.max_capacity}` : ''}{' '}
+                        {(tournament.capacity_summary?.capacity_unit ?? tournament.capacity_unit) === 'players'
+                          ? 'players'
+                          : 'teams'}
                         {tournament.sponsor_reserved_teams > 0 && (
                           <span className="text-brand-600">({tournament.sponsor_reserved_teams} sponsor)</span>
                         )}

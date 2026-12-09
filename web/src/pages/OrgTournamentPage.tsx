@@ -25,7 +25,8 @@ import {
 } from 'lucide-react';
 import { formatDate, formatEventDate } from '../utils/dates';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
-import { getPublicFacingCapacitySummary, getRegistrationStatusLabel } from '../utils/capacity';
+import { getPublicFacingCapacitySummary } from '../utils/capacity';
+import { getTournamentPublicStatus, shouldShowRegistrationProgress } from '../utils/tournamentStatus';
 import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { formatEntryFeeDisplay } from '../utils/teamRegistration';
@@ -36,19 +37,6 @@ import {
   withPreservedOrgParam,
   type HomepageSectionKey,
 } from '../utils/homepageConfig';
-
-function getTournamentStatus(tournament: Tournament): { label: string; tone: StatusTone } {
-  if (tournament.status === 'in_progress') return { label: 'In Progress', tone: 'in_progress' };
-  if (tournament.status === 'completed') return { label: 'Completed', tone: 'closed' };
-  if (tournament.status === 'archived') return { label: 'Archived', tone: 'closed' };
-  if (tournament.status === 'draft') return { label: 'Coming Soon', tone: 'coming_soon' };
-  if (!tournament.registration_open) return { label: 'Registration Closed', tone: 'closed' };
-  const statusLabel = getRegistrationStatusLabel(tournament);
-  if (statusLabel === 'Waitlist Open') return { label: 'Waitlist Open', tone: 'waitlist' };
-  if (statusLabel === 'At Capacity') return { label: 'At Capacity', tone: 'closed' };
-  if (statusLabel === 'Public Registration Full') return { label: 'Public Registration Full', tone: 'closed' };
-  return { label: 'Registration Open', tone: 'open' };
-}
 
 function splitFeeIncludes(feeIncludes?: string | null): string[] {
   if (!feeIncludes) return [];
@@ -132,8 +120,15 @@ export function OrgTournamentPage() {
     tournament.homepage_config,
     tournament.theme_preset
   );
-  const status = getTournamentStatus(tournament);
+  const status = getTournamentPublicStatus(tournament);
+  const showProgress = shouldShowRegistrationProgress(tournament);
   const capacitySummary = getPublicFacingCapacitySummary(tournament);
+  const capacityUnit = tournament.capacity_summary?.capacity_unit ?? tournament.capacity_unit;
+  const capacityUnitLabel = capacityUnit === 'players' ? 'players' : 'teams';
+  const preOpenCapacityLabel = tournament.max_capacity
+    ? `Field limited to ${tournament.max_capacity} ${capacityUnitLabel}`
+    : null;
+  const displayCapacityLabel = status.isPreOpen ? preOpenCapacityLabel : capacitySummary.label;
   const isCeremonial = homepageConfig.archetype === 'ceremonial-light';
   const isCrest = homepageConfig.archetype === 'varsity-crest' || pack.id === 'crest-classic';
   const effectiveHero = resolveEffectiveHeroRender(homepageConfig, Boolean(branding.eventPhotoUrl));
@@ -157,6 +152,8 @@ export function OrgTournamentPage() {
     : 'Register Now';
 
   const showHeroRegister = Boolean(tournament.can_register && (!isCeremonial || !detailsCardEnabled));
+  const showHeroSponsor = Boolean(status.isPreOpen && tournament.features?.sponsor_checkout);
+  const showHeroDonate = Boolean(status.isPreOpen && tournament.features?.donations);
   const showHeroRaffle = Boolean(tournament.raffle_enabled && !isCeremonial);
 
   const heroActions = (
@@ -168,6 +165,32 @@ export function OrgTournamentPage() {
           variant={isWaitlistOnly ? 'amber' : isDarkHero ? 'on-dark-primary' : 'primary'}
         >
           {registerCtaLabel}
+        </ActionButton>
+      )}
+      {showHeroSponsor && (
+        <ActionButton
+          to={sponsorHref}
+          pack={pack}
+          variant={isDarkHero ? 'on-dark-primary' : 'primary'}
+        >
+          Become a Sponsor
+        </ActionButton>
+      )}
+      {showHeroDonate && (
+        <ActionButton
+          to={donateHref}
+          pack={pack}
+          variant={
+            showHeroSponsor
+              ? isDarkHero
+                ? 'on-dark-secondary'
+                : 'secondary'
+              : isDarkHero
+              ? 'on-dark-primary'
+              : 'primary'
+          }
+        >
+          Donate
         </ActionButton>
       )}
       {showHeroRaffle && (
@@ -182,7 +205,7 @@ export function OrgTournamentPage() {
     </>
   );
 
-  const hasHeroAction = showHeroRegister || showHeroRaffle;
+  const hasHeroAction = showHeroRegister || showHeroSponsor || showHeroDonate || showHeroRaffle;
 
   const actionCardItems: ReactNode[] = [];
   if (canJoinFoursome) {
@@ -277,10 +300,10 @@ export function OrgTournamentPage() {
                   <DollarSign className="h-4 w-4 text-brand-600" strokeWidth={1.5} />
                   <span>{formatEntryFeeDisplay(tournament)}</span>
                 </div>
-                {capacitySummary.label && (
+                {displayCapacityLabel && (
                   <div className="flex items-center gap-2 text-neutral-600">
                     <Users className="h-4 w-4 text-brand-600" strokeWidth={1.5} />
-                    <span>{capacitySummary.label}</span>
+                    <span>{displayCapacityLabel}</span>
                   </div>
                 )}
               </div>
@@ -293,15 +316,22 @@ export function OrgTournamentPage() {
           <CharityStoryStrip key={key} photos={tournament.story_photos} />
         ) : null;
 
-      case 'action_cards':
+      case 'action_cards': {
+        const actionCardGridClass =
+          actionCardItems.length === 1
+            ? 'grid grid-cols-1 gap-4 max-w-xl'
+            : actionCardItems.length === 2
+            ? 'grid grid-cols-1 gap-4 sm:grid-cols-2'
+            : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3';
         return actionCardItems.length > 0 ? (
           <section key={key} className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8" aria-labelledby="fundraising-actions">
             <h2 id="fundraising-actions" className={`mb-5 ${pack.typography.sectionTitleClass}`}>
               {isCrest ? 'Play & Support' : 'Support the Cause'}
             </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{actionCardItems}</div>
+            <div className={actionCardGridClass}>{actionCardItems}</div>
           </section>
         ) : null;
+      }
 
       case 'sponsor_wall':
         return <PublicSponsors key={key} tournament={tournament} pack={pack} />;
@@ -378,8 +408,8 @@ export function OrgTournamentPage() {
                         Format
                       </div>
                       <p className="font-semibold text-slate-900">{tournament.format_name || 'Tournament Play'}</p>
-                      {capacitySummary.label && (
-                        <p className="mt-1.5 text-xs text-slate-600">{capacitySummary.label}</p>
+                      {displayCapacityLabel && (
+                        <p className="mt-1.5 text-xs text-slate-600">{displayCapacityLabel}</p>
                       )}
                     </div>
                   </div>
@@ -576,20 +606,22 @@ export function OrgTournamentPage() {
                       </div>
                     )}
 
-                    <div className={pack.surfaces.insetBoxClass}>
-                      <div className="flex items-center gap-2 text-neutral-500">
-                        <Users className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        <span className={pack.typography.eyebrowClass}>Capacity</span>
-                      </div>
-                      <p className="mt-2 text-base font-semibold leading-tight text-neutral-800 sm:text-lg">
-                        {capacitySummary.label}
-                      </p>
-                      {capacitySummary.secondaryLabel && (
-                        <p className="mt-2 text-sm leading-relaxed text-neutral-500">
-                          {capacitySummary.secondaryLabel}
+                    {displayCapacityLabel && (
+                      <div className={pack.surfaces.insetBoxClass}>
+                        <div className="flex items-center gap-2 text-neutral-500">
+                          <Users className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          <span className={pack.typography.eyebrowClass}>Capacity</span>
+                        </div>
+                        <p className="mt-2 text-base font-semibold leading-tight text-neutral-800 sm:text-lg">
+                          {displayCapacityLabel}
                         </p>
-                      )}
-                    </div>
+                        {!status.isPreOpen && capacitySummary.secondaryLabel && (
+                          <p className="mt-2 text-sm leading-relaxed text-neutral-500">
+                            {capacitySummary.secondaryLabel}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                     {tournament.waitlist_count > 0 && (
                       <div className="text-sm text-amber-600">{tournament.waitlist_count} on waitlist</div>
@@ -605,6 +637,22 @@ export function OrgTournamentPage() {
                     >
                       {registerCtaLabel}
                     </ActionButton>
+                  ) : status.isPreOpen ? (
+                    <div className="space-y-3">
+                      <div className="w-full rounded-xl border border-brand-200 bg-brand-50/70 px-4 py-3 text-center text-sm font-semibold text-brand-800">
+                        {status.label}
+                      </div>
+                      {tournament.features?.sponsor_checkout && (
+                        <ActionButton to={sponsorHref} pack={pack} variant="primary" fullWidth>
+                          Become a Sponsor
+                        </ActionButton>
+                      )}
+                      {tournament.features?.donations && (
+                        <ActionButton to={donateHref} pack={pack} variant="secondary" fullWidth>
+                          Make a Donation
+                        </ActionButton>
+                      )}
+                    </div>
                   ) : (
                     <div className="w-full cursor-not-allowed rounded-full bg-neutral-100 px-5 py-3 text-center text-sm font-semibold text-neutral-500">
                       {status.label}
@@ -723,7 +771,7 @@ export function OrgTournamentPage() {
         commemorativeBannerUrl={resolvePublicImageUrl(tournament.commemorative_banner_url)}
         tributeTitle={tournament.tribute_title}
         tributeSubtitle={tournament.tribute_subtitle}
-        progress={capacitySummary}
+        progress={showProgress ? capacitySummary : undefined}
       />
 
       {homepageConfig.sections

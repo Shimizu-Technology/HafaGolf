@@ -680,7 +680,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                     </span>
                     {activeTournament.max_capacity ? (
                       <span className="rounded-full bg-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-600">
-                        {activeTournament.confirmed_count ?? 0} / {activeTournament.max_capacity} teams
+                        {activeTournament.confirmed_count ?? 0} / {activeTournament.max_capacity}{' '}
+                        {(activeTournament.capacity_summary?.capacity_unit ?? activeTournament.capacity_unit) === 'players'
+                          ? 'players'
+                          : 'teams'}
                       </span>
                     ) : (
                       <span className="rounded-full bg-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-600">

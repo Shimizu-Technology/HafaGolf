@@ -90,7 +90,7 @@ export function BrandingMediaPanel({
 
           <fieldset className="space-y-3">
             <legend className="text-sm font-semibold text-gray-900">Story photos</legend>
-            <p className="text-sm text-gray-600">Add up to three photos for the Charity Bright event page.</p>
+            <p className="text-sm text-gray-600">Add up to three event story photos (shown when the Story Strip section is enabled).</p>
             {tournament.story_photos.map((photo, index) => (
               <div key={photo.draftId} className="space-y-3 rounded-xl border border-gray-200 p-3 sm:p-4">
                 <ImageUpload label={`Story Photo ${index + 1}`} value={photo.url} getToken={getToken} onUploadStateChange={onUploadStateChange}

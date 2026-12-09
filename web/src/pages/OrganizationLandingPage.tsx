@@ -5,7 +5,7 @@ import { PublicHero } from '../components/PublicHero';
 import { PublicSponsors } from '../components/PublicSponsors';
 import { RevealOnScroll } from '../components/RevealOnScroll';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
-import { ActionButton, StatusPill, type StatusTone } from '../components/ui/PublicPrimitives';
+import { ActionButton, StatusPill } from '../components/ui/PublicPrimitives';
 import { api, Tournament } from '../services/api';
 import {
   Calendar,
@@ -18,7 +18,8 @@ import {
   Flag,
   DollarSign,
 } from 'lucide-react';
-import { getPublicFacingCapacitySummary, getRegistrationStatusLabel } from '../utils/capacity';
+import { getPublicFacingCapacitySummary } from '../utils/capacity';
+import { getTournamentPublicStatus, shouldShowRegistrationProgress } from '../utils/tournamentStatus';
 import { useApplyBranding } from '../utils/branding';
 import type { ThemePackDefinition } from '../utils/themePacks';
 import { getDefaultOrgSlug } from '../utils/tenant';
@@ -311,12 +312,20 @@ export function OrganizationLandingPage() {
           <PublicSponsors tournament={featuredSponsors} pack={pack} featuredOnly />
         )}
 
-      {(organization.contact_email || organization.contact_phone || organization.website_url) && (
+      {(organization.contact_email || organization.contact_phone || organization.website_url) && (() => {
+        const contactCount = [organization.contact_email, organization.contact_phone, organization.website_url].filter(Boolean).length;
+        const contactGridClass =
+          contactCount === 1
+            ? 'grid gap-4 max-w-md'
+            : contactCount === 2
+            ? 'grid gap-4 sm:grid-cols-2'
+            : 'grid gap-4 sm:grid-cols-3';
+        return (
         <section className={pack.surfaces.mutedSectionClass}>
           <div className="mx-auto max-w-5xl px-6 py-16 lg:px-8 lg:py-20">
             <h3 className={`${pack.typography.cardTitleClass} mb-8`}>Get in Touch</h3>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className={contactGridClass}>
               {organization.contact_email && (
                 <a
                   href={`mailto:${organization.contact_email}`}
@@ -370,7 +379,8 @@ export function OrganizationLandingPage() {
             </div>
           </div>
         </section>
-      )}
+        );
+      })()}
 
       <footer className="border-t border-neutral-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-8 text-sm text-neutral-400 lg:px-8">
@@ -397,21 +407,9 @@ interface TournamentCardProps {
   search: string;
 }
 
-function getSmartStatus(tournament: Tournament): { label: string; tone: StatusTone } {
-  if (tournament.status === 'in_progress') return { label: 'In Progress', tone: 'in_progress' };
-  if (tournament.status === 'completed') return { label: 'Completed', tone: 'closed' };
-  if (tournament.status === 'archived') return { label: 'Archived', tone: 'closed' };
-  if (tournament.status === 'draft') return { label: 'Coming Soon', tone: 'coming_soon' };
-  if (!tournament.registration_open) return { label: 'Registration Closed', tone: 'closed' };
-  const statusLabel = getRegistrationStatusLabel(tournament);
-  if (statusLabel === 'Waitlist Open') return { label: 'Waitlist Open', tone: 'waitlist' };
-  if (statusLabel === 'At Capacity') return { label: 'At Capacity', tone: 'closed' };
-  if (statusLabel === 'Public Registration Full') return { label: 'Public Registration Full', tone: 'closed' };
-  return { label: 'Registration Open', tone: 'open' };
-}
-
 function TournamentCard({ tournament, pack, search }: TournamentCardProps) {
-  const status = getSmartStatus(tournament);
+  const status = getTournamentPublicStatus(tournament);
+  const showProgress = shouldShowRegistrationProgress(tournament);
   const capacitySummary = getPublicFacingCapacitySummary(tournament);
   const isWaitlist = Boolean((tournament.at_capacity || tournament.public_at_capacity) && tournament.waitlist_enabled);
   const detailHref = withPreservedOrgParam(`/${tournament.slug}`, search);
@@ -439,7 +437,7 @@ function TournamentCard({ tournament, pack, search }: TournamentCardProps) {
           <Detail icon={DollarSign} label="Entry Fee" value={formatEntryFeeDisplay(tournament)} />
         </div>
 
-        {capacitySummary.percent != null && (
+        {showProgress && capacitySummary.percent != null && (
           <div className="mt-5">
             <div className="mb-1.5 flex items-center justify-between text-xs text-neutral-500">
               <span className="flex items-center gap-1">

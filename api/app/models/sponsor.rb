@@ -76,7 +76,12 @@ class Sponsor < ApplicationRecord
   def display_label
     return tier_display unless hole_sponsor? && course_key.present? && hole_number.present?
 
-    "#{course_name} #{hole_number}"
+    name = course_name.to_s.strip
+    if name.blank? || name.casecmp?('Course') || name.casecmp?('Hole')
+      "Hole #{hole_number}"
+    else
+      "#{name} #{hole_number}"
+    end
   end
 
   # Auto-sync SponsorSlot records when slot_count changes

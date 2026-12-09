@@ -267,6 +267,7 @@ export interface Tournament {
   contact_phone: string | null;
   contact_email?: string | null;
   registration_open: boolean;
+  registration_opens_at?: string | null;
   can_register: boolean;
   confirmed_count: number;
   public_confirmed_count: number;

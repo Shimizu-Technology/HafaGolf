@@ -98,6 +98,7 @@ export interface TournamentSettings extends TournamentMedia {
   teams_per_start_position: string;
   start_positions_per_hole: string;
   registration_mode: RegistrationMode;
+  registration_opens_at: string;
   registration_deadline: string;
   entry_fee_display: string;
   entry_fee_dollars: string;
@@ -228,6 +229,7 @@ export function tournamentDraft(t: Tournament): TournamentSettings {
     teams_per_start_position: t.teams_per_start_position?.toString() || '1',
     start_positions_per_hole: t.start_positions_per_hole?.toString() || '',
     registration_mode: deriveRegistrationMode(t.registration_open ?? false, t.walkin_registration_open ?? false),
+    registration_opens_at: t.registration_opens_at || '',
     registration_deadline: t.registration_deadline || '',
     entry_fee_display: t.entry_fee_display || '',
     entry_fee_dollars: asDollars(t.entry_fee),
@@ -308,6 +310,7 @@ export function tournamentPayload(tournamentSettings: TournamentSettings) {
     start_positions_per_hole: tournamentSettings.start_positions_per_hole ? parseInt(tournamentSettings.start_positions_per_hole) : null,
     registration_open: isRegular,
     walkin_registration_open: isWalkin,
+    registration_opens_at: tournamentSettings.registration_opens_at || null,
     registration_deadline: tournamentSettings.registration_deadline || null,
     entry_fee_display: tournamentSettings.entry_fee_display || null,
     entry_fee: asCents(tournamentSettings.entry_fee_dollars),

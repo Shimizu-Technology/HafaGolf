@@ -186,4 +186,33 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelector('figure')).toBeNull();
     expect(mount.textContent).not.toContain('Community Partners');
   });
+
+  it('shows pre-open status with Sponsor & Donate hero CTAs, hides 0% progress bar, and sizes action grid to card count', async () => {
+    await renderTournament('crest-classic', {
+      status: 'closed',
+      registration_open: false,
+      registration_opens_at: '2027-03-15',
+      can_register: false,
+      confirmed_count: 0,
+      max_capacity: 144,
+      capacity_unit: 'players',
+      team_size: 2,
+      raffle_enabled: false,
+      features: { sponsor_checkout: true, donations: true },
+    });
+
+    const header = mount.querySelector('[data-hero-variant="crest"]')!;
+    expect(header.querySelector('[data-status-pill="coming_soon"]')?.textContent).toContain('Registration opens March 15');
+    expect(header.textContent).not.toContain('Registration Closed');
+    expect(header.querySelector('[role="meter"]')).toBeNull();
+    expect(header.querySelector('a[href="/highland/tournaments/spring-open/sponsor"]')).toBeTruthy();
+    expect(header.querySelector('a[href="/highland/tournaments/spring-open/donate"]')).toBeTruthy();
+
+    // Two action cards (Sponsor + Donate) use a 2-column grid instead of leaving an empty 3rd column
+    const cards = mount.querySelectorAll('[data-action-card="true"]');
+    expect(cards).toHaveLength(2);
+    const grid = cards[0].parentElement!;
+    expect(grid.className).toContain('sm:grid-cols-2');
+    expect(grid.className).not.toContain('lg:grid-cols-3');
+  });
 });

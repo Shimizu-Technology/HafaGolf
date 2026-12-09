@@ -38,6 +38,32 @@ class OrganizationDomain < ApplicationRecord
     verified_at.present?
   end
 
+  def platform_managed_host?
+    host = hostname.to_s.downcase
+    return false if host.blank?
+    return true if OrgUrlBuilder::LOCAL_HOSTS.include?(host) || (Rails.env.local? && host.end_with?(".localhost"))
+
+    platform_host = URI.parse(OrgUrlBuilder.admin_base_url).host.to_s.downcase
+    return false if platform_host.blank?
+    return true if host == platform_host
+
+    parts = platform_host.split(".")
+    if parts.length >= 3
+      base_domain = parts[1..].join(".")
+      return true if host.end_with?(".#{base_domain}")
+    end
+
+    false
+  rescue URI::InvalidURIError
+    false
+  end
+
+  # Public directory links should only point to domains that actually route to HafaGolf
+  # (verified custom domains or platform-managed subdomains), never unmigrated external domains.
+  def public_links_live?
+    verified? || platform_managed_host?
+  end
+
   private
 
   def normalize_hostname

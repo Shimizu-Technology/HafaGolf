@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useAuthToken } from '../hooks/useAuthToken';
-import { useGolferAuth } from '../contexts/GolferAuthContext';
+import { useOptionalGolferAuth } from '../contexts/GolferAuthContext';
 import { 
   ArrowLeft, 
   Save, 
@@ -91,7 +91,8 @@ export const ScorecardPage: React.FC = () => {
   const groupId = searchParams.get('group');
   const tournamentIdParam = searchParams.get('tournament'); // For golfer flow
   const { getToken, isGolferAuth } = useAuthToken();
-  const { tournament: golferTournament } = useGolferAuth();
+  const golferAuth = useOptionalGolferAuth();
+  const golferTournament = golferAuth?.tournament ?? null;
 
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [availableGroups, setAvailableGroups] = useState<Array<{ id: number; group_number: number; hole_position_label?: string | null; golfers?: Array<{ id: number; name: string }> }>>([]);

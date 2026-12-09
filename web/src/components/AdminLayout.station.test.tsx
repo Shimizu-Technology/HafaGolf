@@ -25,9 +25,6 @@ const mockGetToken = async () => 'tok_marshal';
 vi.mock('../hooks/useAuthToken', () => ({
   useAuthToken: () => ({ getToken: mockGetToken, isGolferAuth: false }),
 }));
-vi.mock('../contexts/GolferAuthContext', () => ({
-  useGolferAuth: () => ({ tournament: null }),
-}));
 vi.mock('./OrganizationProvider', () => ({
   useOrganization: () => ({
     organization: { id: 'org-1', name: 'Island Golf', slug: 'island-golf', features: { raffle: true, sponsors: true } },

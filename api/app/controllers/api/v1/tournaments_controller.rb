@@ -57,7 +57,11 @@ module Api
         require_org_admin!(organization)
         return if performed?
 
-        attrs = tournament_params.except(:organization_id, :course_configs, :teams_per_start_position, :start_positions_per_hole, :raffle_include_with_registration, :raffle_hold_winner_on_screen, :team_categories)
+        attrs = tournament_params.except(:organization_id, :course_configs, :teams_per_start_position, :start_positions_per_hole, :raffle_include_with_registration, :raffle_hold_winner_on_screen, :team_categories, :registration_opens_at)
+        if params[:tournament]&.key?(:registration_opens_at)
+          opens = tournament_params[:registration_opens_at].to_s.strip.presence
+          attrs[:config] = (attrs[:config] || {}).merge('registration_opens_at' => opens) if opens
+        end
         if params[:tournament]&.key?(:team_categories)
           attrs[:config] = (attrs[:config] || {}).merge(
             'team_categories' => Array(tournament_params[:team_categories]).map { |c| c.to_s.strip }.reject(&:blank?).uniq
@@ -110,9 +114,19 @@ module Api
         raffle_snapshot_before = raffle_settings_snapshot(@tournament)
         attrs = tournament_params.except(:organization_id, :sponsor_tiers,
                                          :raffle_include_with_registration, :raffle_hold_winner_on_screen, :raffle_bundles,
-                                         :course_configs, :teams_per_start_position, :start_positions_per_hole, :team_categories)
+                                         :course_configs, :teams_per_start_position, :start_positions_per_hole, :team_categories,
+                                         :registration_opens_at)
 
         merged_config = (@tournament.config || {}).deep_dup
+
+        if params[:tournament]&.key?(:registration_opens_at)
+          opens = tournament_params[:registration_opens_at].to_s.strip.presence
+          if opens
+            merged_config['registration_opens_at'] = opens
+          else
+            merged_config.delete('registration_opens_at')
+          end
+        end
 
         if params[:tournament]&.key?(:team_categories)
           merged_config['team_categories'] = Array(tournament_params[:team_categories]).map { |c| c.to_s.strip }.reject(&:blank?).uniq
@@ -393,7 +407,7 @@ module Api
           :max_capacity, :reserved_slots, :entry_fee, :employee_entry_fee,
           :format_name, :fee_includes, :checks_payable_to,
           :contact_name, :contact_phone, :contact_email,
-          :registration_open, :registration_deadline,
+          :registration_open, :registration_opens_at, :registration_deadline,
           :waitlist_enabled, :waitlist_max,
           :swipe_simple_url, :walkin_swipe_simple_url,
           :entry_fee_display,
