@@ -128,6 +128,10 @@ jobs:
             echo "ERROR: Clerk runtime leaked into public bundle or service worker!"
             exit 1
           fi
+          if grep -rq "admin-clerk" dist/sw.js; then
+            echo "ERROR: admin-clerk chunk was precached by the service worker!"
+            exit 1
+          fi
           ls dist/assets/admin-clerk-*.js > /dev/null
 
   web_e2e:

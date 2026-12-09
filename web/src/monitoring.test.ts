@@ -11,7 +11,7 @@ vi.mock('@sentry/react', () => ({
 }));
 
 import { captureException, initializeMonitoring, isMonitoringInitialized } from './monitoring';
-import { monitoringPath, scrubTelemetry } from './utils/telemetryPrivacy';
+import { monitoringPath, scrubSentryEvent, scrubTelemetry } from './utils/telemetryPrivacy';
 
 describe('monitoring & telemetry privacy', () => {
   beforeEach(async () => {
@@ -78,6 +78,88 @@ describe('monitoring & telemetry privacy', () => {
       somebody: 'still-visible',
       url: 'https://api.example.test/api/v1/payment_links/:token/checkout',
       message: 'Failed calling https://api.example.test/api/v1/sponsor_access/verify for [redacted] ([redacted])',
+    });
+  });
+
+  it('preserves Sentry IDs, git SHAs, SDK metadata, and browser User-Agent while scrubbing payload PII', () => {
+    const eventId = 'b7ad6b71692033319988776655443322';
+    const traceId = '1234567890abcdef1234567890abcdef';
+    const spanId = 'b7ad6b7169203331';
+    const gitSha = '674a19372e677a7bf4d16f47bd2aa435a3e0dfac';
+    const chromeUa = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+
+    const scrubbed = scrubSentryEvent({
+      event_id: eventId,
+      release: gitSha,
+      timestamp: 1796778797.123,
+      sdk: { name: 'sentry.javascript.react', version: '11.24.0' },
+      contexts: {
+        trace: { trace_id: traceId, span_id: spanId, parent_span_id: '9988776655443322' },
+        browser: { name: 'Chrome', version: '131.0.0.0' },
+        os: { name: 'macOS', version: '15.0' },
+        custom: { email: 'golfer@example.test' },
+      },
+      request: {
+        url: 'https://api.example.test/api/v1/payment_links/AbCd1234_-xyz/checkout?token=1',
+        query_string: 'token=1',
+        cookies: 'sid=secret',
+        headers: {
+          Authorization: 'Bearer secret',
+          'User-Agent': chromeUa,
+        },
+      },
+      user: { email: 'golfer@example.test', id: 'user_1' },
+      extra: { span_id: spanId, phone: '+16715550123', note: `Trace ${spanId} failed for golfer@example.test` },
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value: `Fetch failed at https://api.example.test/api/v1/golfer_auth/verify?token=sec123 (ref ${spanId})`,
+          },
+        ],
+      },
+      breadcrumbs: [
+        {
+          category: 'fetch',
+          message: 'GET /api/v1/payment_links/AbCd1234_-xyz?org=club',
+          data: { url: 'https://api.example.test/api/v1/payment_links/AbCd1234_-xyz/checkout' },
+        },
+      ],
+    });
+
+    expect(scrubbed.event_id).toBe(eventId);
+    expect(scrubbed.release).toBe(gitSha);
+    expect(scrubbed.timestamp).toBe(1796778797.123);
+    expect(scrubbed.sdk).toEqual({ name: 'sentry.javascript.react', version: '11.24.0' });
+    expect(scrubbed.contexts).toEqual({
+      trace: { trace_id: traceId, span_id: spanId, parent_span_id: '9988776655443322' },
+      browser: { name: 'Chrome', version: '131.0.0.0' },
+      os: { name: 'macOS', version: '15.0' },
+      custom: { email: '[redacted]' },
+    });
+    expect(scrubbed.request).toEqual({
+      url: 'https://api.example.test/api/v1/payment_links/:token/checkout',
+      query_string: undefined,
+      cookies: undefined,
+      data: undefined,
+      headers: {
+        Authorization: '[redacted]',
+        'User-Agent': chromeUa,
+      },
+    });
+    expect(scrubbed.user).toEqual({ email: '[redacted]', id: 'user_1' });
+    expect(scrubbed.extra).toEqual({
+      span_id: spanId,
+      phone: '[redacted]',
+      note: `Trace ${spanId} failed for [redacted]`,
+    });
+    expect(scrubbed.exception.values[0].value).toBe(
+      `Fetch failed at https://api.example.test/api/v1/golfer_auth/verify (ref ${spanId})`
+    );
+    expect(scrubbed.breadcrumbs[0]).toEqual({
+      category: 'fetch',
+      message: 'GET /api/v1/payment_links/:token',
+      data: { url: 'https://api.example.test/api/v1/payment_links/:token/checkout' },
     });
   });
 });

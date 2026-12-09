@@ -1,5 +1,5 @@
 import type * as SentryNamespace from '@sentry/react';
-import { scrubTelemetry } from './utils/telemetryPrivacy';
+import { scrubSentryEvent, scrubTelemetry } from './utils/telemetryPrivacy';
 
 let monitoringInitialized = false;
 let sentryModulePromise: Promise<typeof SentryNamespace> | null = null;
@@ -52,9 +52,13 @@ export async function initializeMonitoring(overrides?: MonitoringConfig): Promis
       const message = event.exception?.values?.[0]?.value || '';
       if (message.includes('ResizeObserver')) return null;
       if (message.includes('chrome-extension://')) return null;
-      return scrubTelemetry(event);
+      return scrubSentryEvent(event as unknown as Record<string, unknown>) as unknown as typeof event;
     },
-    beforeBreadcrumb: (breadcrumb) => scrubTelemetry(breadcrumb),
+    beforeBreadcrumb: (breadcrumb) => ({
+      ...breadcrumb,
+      ...(typeof breadcrumb.message === 'string' ? { message: scrubTelemetry(breadcrumb.message) } : {}),
+      ...(breadcrumb.data ? { data: scrubTelemetry(breadcrumb.data) } : {}),
+    }),
   });
 
   monitoringInitialized = true;
