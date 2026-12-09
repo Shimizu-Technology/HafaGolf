@@ -6,10 +6,21 @@ Operational guide for Pacific Golf production incidents and day-to-day checks.
 
 ## Daily Health Checks
 
-- API health endpoint: `GET /health` returns `status: ok`.
+- API health endpoint: `GET /health` returns `status: ok` (Render health check uses boot-only `GET /up`).
 - Verify webhook processing log entries for Stripe events.
 - Verify ActionCable traffic is present for active scoring windows.
 - Confirm outbound email delivery has no spike in failures.
+
+## Tournament-Day Check-In & Printed Backup Sheet
+
+Prepare the paper backup **the evening before** tournament day so check-in never stops during a course Wi-Fi or cellular drop:
+
+1. Open **Admin Console → Event → Printables** (`/admin/events/<slug>/printables`) and print **two copies** of the **Alpha Check-In Backup Sheet** (sorted alphabetically with payment status, waiver status, team/partner, and starting hole).
+2. Keep one binder at the check-in table (with highlighters and a cash/check receipt log) and one with the tournament director.
+3. For volunteer phones/tablets, assign station-scoped `checkin_volunteer` accounts so volunteers land directly in Check-In Station mode without admin navigation distractions.
+4. **If Wi-Fi/cellular drops during check-in:**
+   - Check players in on the printed Alpha Check-In Backup Sheet, mark door payments (amount + method) and paper waivers collected, and direct players to their assigned starting hole.
+   - As soon as connectivity returns (or right after shotgun start), enter the highlighted check-ins and door payments into **Check-In Station** so counts, waivers, and reconciliation reports stay 100% accurate.
 
 ## Incident Severity
 

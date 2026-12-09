@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuthToken } from '../hooks/useAuthToken';
 import { useOrganization } from '../components/OrganizationProvider';
+import { useAdmin } from '../contexts';
 import { useGolferChannel } from '../hooks/useGolferChannel';
 import { api, type Golfer as ApiGolfer, type Registration as ApiRegistration, type TeamMember as ApiTeamMember, type Tournament } from '../services/api';
 import { CheckInWaiver } from '../components/CheckInWaiver';
@@ -79,6 +80,7 @@ export const OrgCheckInPage: React.FC = () => {
   const { requestConfirmation, confirmationDialog } = useConfirmDialog();
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const { organization } = useOrganization();
+  const { isStationOnly } = useAdmin();
   const { getToken } = useAuthToken();
 
   const [golfers, setGolfers] = useState<ApiGolfer[]>([]);
@@ -717,79 +719,86 @@ export const OrgCheckInPage: React.FC = () => {
   return (
     <div className="space-y-4 pb-20 lg:pb-0 text-gray-900 overflow-x-hidden" data-static-flow>
       {confirmationDialog}
-      {/* Hero Header */}
-      <section className="overflow-hidden rounded-[28px] shadow-sm">
-        <div className="bg-brand-600 px-4 py-6">
-          <div className="max-w-6xl mx-auto">
-          <div className="flex items-center justify-between mb-4">
-            <Link
-                to={adminEventPath(tournamentSlug || '')}
-                className="flex items-center gap-2 text-white/80 hover:text-white transition"
-            >
-              <ArrowLeft className="w-5 h-5" />
-              <span>Back to Admin</span>
-            </Link>
+      {/* Compact Check-In Header */}
+      <section className="overflow-hidden rounded-2xl sm:rounded-[28px] shadow-sm border border-gray-200">
+        <div className="bg-brand-600 px-3.5 py-3 sm:px-5 sm:py-4">
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {!isStationOnly && (
+                <Link
+                  to={adminEventPath(tournamentSlug || '')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span className="hidden sm:inline">Back to Admin</span>
+                </Link>
+              )}
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-xl font-bold text-white truncate">
+                  {tournamentName || 'Check-In Station'}
+                </h1>
+                <p className="text-xs text-white/80 truncate">
+                  Check-In Station
+                  {revenue > 0 && !isStationOnly && (
+                    <span className="ml-1.5 text-white/90 font-medium">
+                      · Revenue: {formatCurrency(revenue)}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
             <button
+              type="button"
               onClick={fetchData}
-                className="flex items-center gap-2 px-3 py-2 bg-white/15 hover:bg-white/25 text-white rounded-lg transition"
+              className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-2 bg-white/15 hover:bg-white/25 text-white text-sm font-medium rounded-xl transition-colors shrink-0"
             >
               <RefreshCw className="w-4 h-4" />
               <span>Refresh</span>
             </button>
           </div>
-            <h1 className="text-2xl font-bold text-center text-white mb-1">{tournamentName}</h1>
-            <p className="text-white/80 text-center">
-              Check-In Station
-              {revenue > 0 && (
-                <span className="ml-2 text-white/90 font-medium">
-                  &mdash; Total Revenue: {formatCurrency(revenue)}
-                </span>
-              )}
-            </p>
-          </div>
         </div>
 
-      {/* Stats Bar */}
-        <div className="bg-white border-b border-gray-200 px-4 py-4">
-          <div className="max-w-6xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {/* Compact Stats Bar */}
+        <div className="bg-white px-3.5 py-2.5 sm:px-5 sm:py-3">
+          <div className="max-w-6xl mx-auto grid grid-cols-4 gap-2 sm:gap-4">
             <div className="text-center">
-              <div className="flex items-center justify-center gap-2 text-green-600 mb-1">
-                <UserCheck className="w-5 h-5" />
-                <span className="text-2xl font-bold">{stats.checkedIn}</span>
+              <div className="flex items-center justify-center gap-1 text-green-600">
+                <UserCheck className="w-4 h-4 shrink-0" />
+                <span className="text-lg sm:text-xl font-bold tabular-nums">{stats.checkedIn}</span>
               </div>
-              <p className="text-xs text-gray-500">Checked In</p>
+              <p className="text-[11px] sm:text-xs text-gray-500">Checked In</p>
             </div>
             <div className="text-center">
-              <div className="flex items-center justify-center gap-2 text-green-600 mb-1">
-                <CheckCircle className="w-5 h-5" />
-                <span className="text-2xl font-bold">{stats.paid}</span>
+              <div className="flex items-center justify-center gap-1 text-green-600">
+                <CheckCircle className="w-4 h-4 shrink-0" />
+                <span className="text-lg sm:text-xl font-bold tabular-nums">{stats.paid}</span>
               </div>
-              <p className="text-xs text-gray-500">Paid</p>
+              <p className="text-[11px] sm:text-xs text-gray-500">Paid</p>
             </div>
             <div className="text-center">
-              <div className="flex items-center justify-center gap-2 text-amber-600 mb-1">
-                <AlertTriangle className="w-5 h-5" />
-                <span className="text-2xl font-bold">{stats.notPaid}</span>
+              <div className="flex items-center justify-center gap-1 text-amber-600">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span className="text-lg sm:text-xl font-bold tabular-nums">{stats.notPaid}</span>
               </div>
-              <p className="text-xs text-gray-500">Not Paid</p>
+              <p className="text-[11px] sm:text-xs text-gray-500">Not Paid</p>
             </div>
             <div className="text-center">
-              <div className="flex items-center justify-center gap-2 text-gray-600 mb-1">
-                <Users className="w-5 h-5" />
-                <span className="text-2xl font-bold">{stats.total}</span>
+              <div className="flex items-center justify-center gap-1 text-gray-600">
+                <Users className="w-4 h-4 shrink-0" />
+                <span className="text-lg sm:text-xl font-bold tabular-nums">{stats.total}</span>
               </div>
-              <p className="text-xs text-gray-500">All</p>
+              <p className="text-[11px] sm:text-xs text-gray-500">All</p>
             </div>
           </div>
 
-          <div className="max-w-6xl mx-auto mt-4">
-            <div className="h-3 bg-gray-200 rounded-full overflow-hidden">
+          <div className="max-w-6xl mx-auto mt-2.5 flex items-center gap-3">
+            <div className="h-2 flex-1 bg-gray-200 rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-green-500 to-green-400 transition-all duration-500"
+                className="h-full bg-gradient-to-r from-green-500 to-green-400 transition-[width] duration-500"
                 style={{ width: `${stats.total > 0 ? (stats.checkedIn / stats.total) * 100 : 0}%` }}
               />
             </div>
-            <p className="text-center text-sm text-gray-500 mt-2">
+            <p className="text-xs font-medium text-gray-500 shrink-0 tabular-nums">
               {stats.total > 0
                 ? `${Math.round((stats.checkedIn / stats.total) * 100)}% checked in`
                 : 'No golfers registered'}
@@ -968,7 +977,7 @@ export const OrgCheckInPage: React.FC = () => {
                           <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-100 text-brand-700 text-[10px] font-bold shrink-0">
                             {member.position}
                           </span>
-                          <span className="text-sm font-medium text-gray-900 truncate">{member.name}</span>
+                          <span className="text-base font-semibold text-gray-900 truncate">{member.name}</span>
                           {member.is_captain && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-200 text-gray-600 font-medium shrink-0">
                               Captain
@@ -990,9 +999,9 @@ export const OrgCheckInPage: React.FC = () => {
                         type="button"
                         onClick={() => handleTeamMemberCheckIn(reg, member)}
                         disabled={checkingInMemberId === member.id || (!member.checked_in && reg.payment_status !== 'paid')}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition disabled:opacity-50 ${
+                        className={`inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold shrink-0 transition-colors disabled:opacity-50 ${
                           member.checked_in
-                            ? 'border border-gray-300 bg-white text-gray-600 hover:bg-gray-100'
+                            ? 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-100'
                             : 'bg-green-600 hover:bg-green-500 text-white'
                         }`}
                       >
@@ -1032,11 +1041,12 @@ export const OrgCheckInPage: React.FC = () => {
               <div
                 key={golfer.id}
                 onClick={() => setSelectedGolfer(golfer)}
-                className={`flex items-center gap-2.5 sm:gap-4 px-3 py-2.5 sm:p-4 rounded-xl transition cursor-pointer ${getRowStyle(golfer)} ${
+                className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 px-3.5 py-3 sm:p-4 rounded-xl transition-colors cursor-pointer ${getRowStyle(golfer)} ${
                   selectedGolfer?.id === golfer.id ? 'ring-2 ring-brand-500' : ''
                 }`}
               >
-                <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
                     golfer.registration_status === 'waitlist'
                     ? 'bg-purple-100 text-purple-600'
                     : golfer.checked_in_at
@@ -1058,10 +1068,10 @@ export const OrgCheckInPage: React.FC = () => {
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <h3 className="font-semibold text-gray-900 text-sm sm:text-base truncate">
+                    <h3 className="font-semibold text-gray-900 text-base truncate">
                       {golfer.name}
                       {golfer.partner_name && (
-                        <span className="text-gray-400 font-normal"> &amp; {golfer.partner_name}</span>
+                        <span className="text-gray-500 font-normal"> &amp; {golfer.partner_name}</span>
                       )}
                     </h3>
                     {golfer.registration_status === 'waitlist' && (
@@ -1124,37 +1134,47 @@ export const OrgCheckInPage: React.FC = () => {
                     </div>
                   )}
                 </div>
+                </div>
 
-                {golfer.registration_status === 'waitlist' && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); openPromoteModal(golfer); }}
-                    className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-medium text-sm transition flex-shrink-0"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    Promote, Pay &amp; Check In
-                  </button>
-                )}
-                {golfer.registration_status !== 'waitlist' && !golfer.checked_in_at && golfer.payment_status === 'paid' && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); requestCheckIn(golfer); }}
-                    disabled={checkingIn === golfer.id}
-                    className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white font-medium text-sm transition flex-shrink-0"
-                  >
-                    {checkingIn === golfer.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
-                    Check In
-                  </button>
-                )}
-                {golfer.registration_status !== 'waitlist' && !golfer.checked_in_at && golfer.payment_status !== 'paid' && (
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setSelectedGolfer(golfer); setVerifyingPayment(true); }}
-                    className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-medium text-sm transition flex-shrink-0"
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    Verify
-                  </button>
-                )}
-
-                <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0 sm:hidden" />
+                <div className="flex items-center gap-2 shrink-0">
+                  {golfer.registration_status === 'waitlist' && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); openPromoteModal(golfer); }}
+                      className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-sm transition-colors flex-shrink-0"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      Promote, Pay &amp; Check In
+                    </button>
+                  )}
+                  {golfer.registration_status !== 'waitlist' && !golfer.checked_in_at && golfer.payment_status === 'paid' && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); requestCheckIn(golfer); }}
+                      disabled={checkingIn === golfer.id}
+                      className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-semibold text-sm transition-colors flex-shrink-0 disabled:opacity-50"
+                    >
+                      {checkingIn === golfer.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
+                      Check In
+                    </button>
+                  )}
+                  {golfer.registration_status !== 'waitlist' && !golfer.checked_in_at && golfer.payment_status !== 'paid' && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setSelectedGolfer(golfer); setVerifyingPayment(true); }}
+                      className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm transition-colors flex-shrink-0"
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                      Verify Payment
+                    </button>
+                  )}
+                  {golfer.checked_in_at && (
+                    <span className="inline-flex sm:hidden items-center gap-1 text-xs font-medium text-gray-500 ml-auto">
+                      Details
+                      <ChevronRight className="w-4 h-4 text-gray-400" />
+                    </span>
+                  )}
+                </div>
               </div>
             ))
           )}

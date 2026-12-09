@@ -104,7 +104,7 @@ export function PaymentModal({
 
       {/* Modal */}
       <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg transform transition-all">
+        <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg transform transition-[transform,opacity] duration-200">
           {/* Header */}
           <div className="flex items-center justify-between p-6 border-b border-gray-100">
             <div className="flex items-center gap-3">

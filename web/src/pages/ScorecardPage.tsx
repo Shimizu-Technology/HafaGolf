@@ -581,7 +581,7 @@ export const ScorecardPage: React.FC = () => {
                       <button
                         key={value}
                         onClick={() => setTeamScore(currentHole, value)}
-                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                           localScores[`team-${currentHole}`] === value
                             ? getScoreColor(value, currentHoleData.par)
                             : 'bg-white text-gray-600 hover:bg-gray-200 shadow-sm'
@@ -653,7 +653,7 @@ export const ScorecardPage: React.FC = () => {
                             <button
                               key={value}
                               onClick={() => setScore(currentHole, golfer.id, value)}
-                              className={`px-3 py-1 rounded text-sm font-medium transition-all ${
+                              className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
                                 strokes === value
                                   ? getScoreColor(value, par)
                                   : 'bg-white text-gray-600 hover:bg-gray-200 shadow-sm'

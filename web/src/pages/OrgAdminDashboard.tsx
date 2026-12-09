@@ -393,7 +393,7 @@ export const OrgAdminDashboard: React.FC = () => {
                       <div className="mt-2.5">
                         <div className="h-1.5 bg-neutral-200 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${
+                            className={`h-full rounded-full transition-[width] duration-500 ${
                               nextTournament.registration_count >= nextTournament.capacity
                                 ? 'bg-amber-500'
                                 : nextTournament.registration_count / nextTournament.capacity > 0.8

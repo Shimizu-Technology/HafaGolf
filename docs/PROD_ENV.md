@@ -31,7 +31,7 @@ Active Storage uses S3 in production. Do not use local disk for production uploa
 
 ## Netlify (Web — one site with Domain Aliases)
 Required:
-- `VITE_API_URL` (HafaGolf API base URL)
+- `VITE_API_URL` (HafaGolf API base URL — scope to **Builds + Functions** on Netlify so the `tenant-meta` edge function reads it at runtime)
 - `VITE_WS_URL` (HafaGolf ActionCable WebSocket URL)
 - `VITE_ADMIN_HOST=golf.shimizu-technology.com`
 - `VITE_CLERK_PUBLISHABLE_KEY` (loaded only on `golf.shimizu-technology.com`)

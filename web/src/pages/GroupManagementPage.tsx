@@ -262,7 +262,7 @@ const DroppableGroupZone: React.FC<{
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-xl border-2 border-dashed py-3 text-center text-sm transition-all ${
+      className={`rounded-xl border-2 border-dashed py-3 text-center text-sm transition-colors ${
         isOver && canDrop
           ? 'border-brand-400 bg-brand-50 text-brand-600'
           : 'border-neutral-200 text-neutral-400 hover:border-brand-300 hover:text-brand-500'
@@ -285,7 +285,7 @@ const DroppableHoleZone: React.FC<{
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-xl border-2 border-dashed text-center text-sm transition-all ${
+      className={`rounded-xl border-2 border-dashed text-center text-sm transition-colors ${
         compact ? 'px-4 py-3' : 'px-4 py-6'
       } ${
         isOver
@@ -1006,7 +1006,7 @@ export const GroupManagementPage: React.FC = () => {
     return (
       <div
         key={group.id}
-        className={`overflow-hidden rounded-2xl border bg-white transition-all ${
+        className={`overflow-hidden rounded-2xl border bg-white transition-[border-color,box-shadow] ${
           group.is_full ? 'border-green-300' : 'border-neutral-200'
         }`}
       >

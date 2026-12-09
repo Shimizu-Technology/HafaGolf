@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
 import { OrganizationProvider } from '../components/OrganizationProvider';
+import { AdminProvider, useAdmin } from '../contexts';
 import { OrgCheckInPage } from './OrgCheckInPage';
 import { api, type Golfer, type TeamMember } from '../services/api';
 import { useOrganizationStore } from '../stores/organizationStore';
@@ -160,5 +161,52 @@ describe('admin check-in organization and refresh', () => {
       expect(mount.textContent).toContain(`signed for ${name}`);
     }
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('hides Back to Admin link in station mode and keeps Check In action button visible on mobile', async () => {
+    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [golfer])
+    ));
+
+    function StationHarness() {
+      const { setCurrentAdmin } = useAdmin();
+      return (
+        <OrganizationProvider mode="admin">
+          <button
+            type="button"
+            data-testid="seed-station"
+            onClick={() => setCurrentAdmin({
+              id: 7,
+              clerk_id: 'clk_station',
+              email: 'volunteer@example.test',
+              name: 'Station Volunteer',
+              role: 'volunteer',
+              org_role: 'checkin_volunteer',
+              station_mode: 'checkin',
+            } as unknown as import('../services/api').Admin)}
+          >
+            Seed
+          </button>
+          <OrgCheckInPage />
+        </OrganizationProvider>
+      );
+    }
+
+    router = createMemoryRouter([{
+      path: '/admin/events/:tournamentSlug/checkin',
+      element: <AdminProvider><StationHarness /></AdminProvider>,
+    }], { initialEntries: [`${eventPath}?org=org-b`] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    expect(mount.textContent).toContain('Back to Admin');
+
+    const seedBtn = mount.querySelector<HTMLButtonElement>('[data-testid="seed-station"]')!;
+    await act(async () => seedBtn.click());
+    expect(mount.textContent).not.toContain('Back to Admin');
+
+    const checkInBtn = [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Check In');
+    expect(checkInBtn).toBeTruthy();
+    expect(checkInBtn?.className).toContain('min-h-[44px]');
+    expect(checkInBtn?.className).not.toContain('hidden');
   });
 });

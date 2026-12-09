@@ -23,7 +23,7 @@ export const Card: React.FC<CardProps> = ({
   };
 
   const hoverStyles = hover 
-    ? 'transition-all duration-200 hover:-translate-y-1 hover:shadow-elevated cursor-pointer' 
+    ? 'transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-elevated cursor-pointer' 
     : '';
 
   return (

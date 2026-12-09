@@ -96,6 +96,15 @@
   body {
     @apply text-neutral-900 bg-neutral-50;
   }
+
+  /* Native-feeling touch feedback: remove tap flash and double-tap zoom delay */
+  a, button, input, select, textarea, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a, button, [role="button"] {
+    touch-action: manipulation;
+  }
 }
 
 @media print {

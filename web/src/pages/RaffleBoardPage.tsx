@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { RaffleTicketCheck } from '../components/RaffleTicketCheck';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
+import { useClerkAuthBridge } from '../contexts/ClerkAuthBridge';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import {
   applyServerHoldPreference,
@@ -161,6 +162,8 @@ export const RaffleBoardPage: React.FC = () => {
   const focusModeButton = useRef(false);
   const motionOk = useMotionOk();
   const { organization } = useOrganization();
+  const { isClerkAvailable, isLoaded, isSignedIn } = useClerkAuthBridge();
+  const isOperator = Boolean((isClerkAvailable && isLoaded && isSignedIn) || searchParams.get('operator') === '1' || isTvMode);
   const orgSlug = organization?.slug || getDefaultOrgSlug();
   const [data, setData] = useState<RaffleBoardData | null>(null);
   const hasDataRef = useRef(false);
@@ -569,124 +572,166 @@ export const RaffleBoardPage: React.FC = () => {
     const recentWinners = prizes
       .filter((prize) => prize.won && prize.winner)
       .sort((a, b) => (b.winner?.won_at || '').localeCompare(a.winner?.won_at || ''))
-      .slice(0, 6);
+      .slice(0, 4);
+    const maxVisibleUpNext = recentWinners.length > 0 ? 4 : 6;
+    const upNextPrizes = availablePrizes.slice(0, maxVisibleUpNext);
+    const extraAvailableCount = Math.max(0, availablePrizes.length - upNextPrizes.length);
+    const hasSideRail = recentWinners.length > 0 || upNextPrizes.length > 0;
 
     return (
-      <div className="min-h-screen bg-slate-950 text-white">
-        <main className="mx-auto max-w-screen-2xl space-y-8 px-4 py-6 sm:px-8 lg:px-12">
-          <header className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0 flex-1 basis-72">
-              <h1 className="break-words text-3xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+      <div
+        data-testid="raffle-tv-stage"
+        className="min-h-screen lg:h-[100dvh] lg:overflow-hidden bg-slate-950 text-white flex flex-col"
+      >
+        <main className="mx-auto flex w-full max-w-screen-2xl flex-1 min-h-0 flex-col gap-4 px-5 py-4 sm:px-8 lg:px-10 lg:py-5">
+          {/* Compact Top Bar: Title + Inline Stats + Exit */}
+          <header className="flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-slate-800 pb-3">
+            <div className="min-w-0 flex-1 basis-64">
+              <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
                 {tournament.name} Raffle
               </h1>
               {refreshError && (
-                <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-950/70 px-3 py-1 text-sm font-medium text-amber-200">
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <p role="status" className="mt-1 inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-950/70 px-3 py-0.5 text-xs font-medium text-amber-200">
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Reconnecting… showing latest board
                 </p>
               )}
             </div>
+
+            <dl className="flex flex-wrap items-center gap-2 sm:gap-3">
+              {([
+                ['Prizes', stats.total_prizes],
+                ['Won', stats.prizes_won],
+                ['Remaining', stats.prizes_remaining],
+                ['Tickets sold', stats.total_tickets_sold],
+              ] as const).map(([label, count]) => (
+                <div key={label} className="flex items-baseline gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5">
+                  <dt className="text-xs font-medium text-slate-300 sm:text-sm">{label}</dt>
+                  <dd className="text-lg font-bold tabular-nums text-white sm:text-2xl">{count.toLocaleString()}</dd>
+                </div>
+              ))}
+            </dl>
+
             {exitTvButton}
           </header>
 
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-            {([
-              ['Prizes', stats.total_prizes],
-              ['Won', stats.prizes_won],
-              ['Remaining', stats.prizes_remaining],
-              ['Tickets sold', stats.total_tickets_sold],
-            ] as const).map(([label, count]) => (
-              <div key={label} className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-3 sm:px-5">
-                <dt className="text-base font-medium text-slate-300 sm:text-xl">{label}</dt>
-                <dd className="break-words text-3xl font-bold tabular-nums sm:text-5xl">{count.toLocaleString()}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <section aria-label="Live raffle draw spotlight" className="min-w-0 rounded-3xl border border-amber-300/50 bg-slate-900 px-4 py-8 text-center sm:px-10 lg:py-12">
-            {!liveDraw ? (
-              <>
-                <Ticket className="mx-auto h-12 w-12 text-amber-300" aria-hidden="true" />
-                <h2 className="mt-3 text-3xl font-bold sm:text-5xl">Live Raffle Draw</h2>
-                <p className="mt-2 text-lg text-slate-300 sm:text-2xl">
-                  {stats.prizes_remaining > 0 ? 'Waiting for the next draw' : 'All prizes have been drawn'}
-                </p>
-              </>
-            ) : liveDraw.phase === 'spinning' ? (
-              <>
-                <p className="text-xl font-semibold text-amber-200 sm:text-3xl">Drawing now</p>
-                <h2 className="mt-2 break-words text-4xl font-bold sm:text-6xl">{liveDraw.prizeName}</h2>
-                <p className="mt-3 text-lg text-slate-200 sm:text-2xl">
-                  {liveDraw.eligibleTicketCount.toLocaleString()} eligible tickets
-                </p>
-                {liveDraw.previewTicketNumbers.length > 0 && (
-                  <div aria-hidden="true" className="mx-auto mt-6 grid max-w-5xl grid-cols-2 gap-2 sm:grid-cols-4">
-                    {spinningTicketNumbers.slice(0, 8).map((number) => (
-                      <span key={number} className="min-w-0 break-words rounded-lg bg-slate-800 px-1 py-3 font-mono text-base font-semibold text-white motion-safe:animate-pulse sm:text-2xl lg:text-3xl">
-                        {number}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className={`mx-auto grid max-w-6xl items-center gap-6 ${spotlightPrize ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]' : ''}`}>
-                {spotlightPrize && (
-                  <div className="mx-auto h-40 w-full max-w-sm overflow-hidden rounded-2xl sm:h-52 lg:h-72">
-                    <PrizeArtwork key={spotlightPrize.image_url} prize={spotlightPrize} eager />
-                  </div>
-                )}
-                <div className="min-w-0 break-words">
-                  <p className="text-xl font-bold uppercase tracking-widest text-amber-200 sm:text-3xl">Winner</p>
-                  <h2 data-testid="spotlight-winner-name" className="mt-2 text-4xl font-extrabold leading-tight sm:text-6xl lg:text-8xl">
-                    {liveDraw.winnerName || 'Winner Selected'}
-                  </h2>
-                  {liveDraw.winnerTicketNumber && (
-                    <p className="mt-3 font-mono text-2xl font-semibold text-amber-200 sm:text-4xl">#{liveDraw.winnerTicketNumber}</p>
+          {/* Single-Screen Main Stage */}
+          <div className={`grid flex-1 min-h-0 gap-5 ${hasSideRail ? 'grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]' : 'grid-cols-1'}`}>
+            <section
+              aria-label="Live raffle draw spotlight"
+              className="flex min-h-0 flex-col items-center justify-center rounded-3xl border border-amber-300/40 bg-slate-900 px-6 py-6 text-center sm:px-10"
+            >
+              {!liveDraw ? (
+                <>
+                  <Ticket className="mx-auto h-14 w-14 text-amber-300" aria-hidden="true" />
+                  <h2 className="mt-4 text-3xl font-bold sm:text-5xl">Live Raffle Draw</h2>
+                  <p className="mt-2 text-lg text-slate-300 sm:text-2xl">
+                    {stats.prizes_remaining > 0 ? 'Waiting for the next draw' : 'All prizes have been drawn'}
+                  </p>
+                </>
+              ) : liveDraw.phase === 'spinning' ? (
+                <div className="w-full">
+                  <p className="text-xl font-semibold text-amber-200 sm:text-2xl">Drawing now</p>
+                  <h2 className="mt-2 break-words text-3xl font-bold sm:text-5xl">{liveDraw.prizeName}</h2>
+                  <p className="mt-2 text-base text-slate-200 sm:text-xl">
+                    {liveDraw.eligibleTicketCount.toLocaleString()} eligible tickets
+                  </p>
+                  {liveDraw.previewTicketNumbers.length > 0 && (
+                    <div aria-hidden="true" className="mx-auto mt-5 grid max-w-4xl grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      {spinningTicketNumbers.slice(0, 8).map((number) => (
+                        <span key={number} className="min-w-0 break-words rounded-xl bg-slate-800 px-2 py-3 font-mono text-base font-semibold text-white motion-safe:animate-pulse sm:text-xl lg:text-2xl">
+                          {number}
+                        </span>
+                      ))}
+                    </div>
                   )}
-                  <p className="mt-3 text-2xl font-semibold text-slate-200 sm:text-4xl">{liveDraw.prizeName}</p>
                 </div>
-              </div>
-            )}
-          </section>
-
-          {recentWinners.length > 0 && (
-            <section aria-labelledby="tv-winners-title">
-              <h2 id="tv-winners-title" className="mb-4 text-2xl font-bold sm:text-4xl">Recent winners</h2>
-              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {recentWinners.map((prize) => (
-                  <li key={prize.id} className="min-w-0 break-words rounded-xl border border-slate-700 bg-slate-900 p-4">
-                    <p className="text-xl font-bold sm:text-3xl">{prize.winner?.name}</p>
-                    <p className="mt-1 text-lg text-slate-200 sm:text-2xl">{prize.name}</p>
-                    {prize.winner?.ticket_number && (
-                      <p className="mt-1 font-mono text-lg text-amber-200 sm:text-xl">#{prize.winner.ticket_number}</p>
+              ) : (
+                <div className={`mx-auto grid w-full max-w-5xl items-center gap-6 ${spotlightPrize ? 'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.6fr)]' : ''}`}>
+                  {spotlightPrize && (
+                    <div className="mx-auto h-40 w-full max-w-xs overflow-hidden rounded-2xl sm:h-52 lg:h-64">
+                      <PrizeArtwork key={spotlightPrize.image_url} prize={spotlightPrize} eager />
+                    </div>
+                  )}
+                  <div className="min-w-0 break-words">
+                    <p className="text-lg font-bold uppercase tracking-widest text-amber-200 sm:text-2xl">Winner</p>
+                    <h2 data-testid="spotlight-winner-name" className="mt-2 text-4xl font-extrabold leading-tight sm:text-6xl lg:text-7xl">
+                      {liveDraw.winnerName || 'Winner Selected'}
+                    </h2>
+                    {liveDraw.winnerTicketNumber && (
+                      <p className="mt-3 font-mono text-2xl font-semibold text-amber-200 sm:text-4xl">#{liveDraw.winnerTicketNumber}</p>
                     )}
-                  </li>
-                ))}
-              </ul>
+                    <p className="mt-2 text-xl font-semibold text-slate-200 sm:text-3xl">{liveDraw.prizeName}</p>
+                  </div>
+                </div>
+              )}
             </section>
-          )}
 
-          {availablePrizes.length > 0 && (
-            <section aria-labelledby="tv-prizes-title">
-              <h2 id="tv-prizes-title" className="mb-4 text-2xl font-bold sm:text-4xl">Prizes still to draw</h2>
-              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {availablePrizes.map((prize) => (
-                  <li key={prize.id} className="min-w-0 overflow-hidden rounded-xl border border-slate-700 bg-slate-900">
-                    <div className="h-40">
-                      <PrizeArtwork key={prize.image_url} prize={prize} />
+            {hasSideRail && (
+              <aside className="flex min-h-0 flex-col gap-4 overflow-hidden">
+                {recentWinners.length > 0 && (
+                  <section aria-labelledby="tv-winners-title" className="min-h-0 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+                    <h2 id="tv-winners-title" className="mb-3 text-lg font-bold text-amber-200 sm:text-xl">
+                      Recent winners
+                    </h2>
+                    <ul className="space-y-2.5">
+                      {recentWinners.map((prize) => (
+                        <li key={prize.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5">
+                          <div className="min-w-0">
+                            <p className="truncate text-lg font-bold text-white sm:text-xl">{prize.winner?.name}</p>
+                            <p className="truncate text-sm text-slate-300">{prize.name}</p>
+                          </div>
+                          {prize.winner?.ticket_number && (
+                            <span className="shrink-0 rounded-lg bg-amber-400/15 px-2.5 py-1 font-mono text-sm font-semibold text-amber-200">
+                              #{prize.winner.ticket_number}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                {upNextPrizes.length > 0 && (
+                  <section aria-labelledby="tv-prizes-title" className="flex flex-1 min-h-0 flex-col rounded-2xl border border-slate-800 bg-slate-900/80 p-4 overflow-hidden">
+                    <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
+                      <h2 id="tv-prizes-title" className="text-lg font-bold text-white sm:text-xl">
+                        Prizes still to draw
+                      </h2>
+                      <span className="text-xs font-medium text-slate-400">
+                        {availablePrizes.length} left
+                      </span>
                     </div>
-                    <div className="space-y-2 break-words p-4">
-                      <TierBadge prize={prize} large />
-                      <p className="text-xl font-bold sm:text-2xl">{prize.name}</p>
-                      {prize.value_dollars > 0 && <p className="text-xl font-semibold">{formatPrizeValue(prize.value_dollars)}</p>}
-                      {prize.sponsor_name && <p className="text-lg text-slate-200">Sponsored by {prize.sponsor_name}</p>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+                    <ul className="space-y-2 overflow-hidden flex-1">
+                      {upNextPrizes.map((prize) => (
+                        <li key={prize.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <TierBadge prize={prize} />
+                              <p className="truncate text-base font-bold text-white sm:text-lg">{prize.name}</p>
+                            </div>
+                            {prize.sponsor_name && (
+                              <p className="mt-0.5 truncate text-xs text-slate-300">Sponsored by {prize.sponsor_name}</p>
+                            )}
+                          </div>
+                          {prize.value_dollars > 0 && (
+                            <span className="shrink-0 text-base font-semibold tabular-nums text-amber-200">
+                              {formatPrizeValue(prize.value_dollars)}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {extraAvailableCount > 0 && (
+                      <p className="mt-2 shrink-0 text-right text-xs font-medium text-slate-400">
+                        +{extraAvailableCount} more prize{extraAvailableCount === 1 ? '' : 's'} in the draw
+                      </p>
+                    )}
+                  </section>
+                )}
+              </aside>
+            )}
+          </div>
         </main>
       </div>
     );
@@ -716,6 +761,7 @@ export const RaffleBoardPage: React.FC = () => {
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent-300">
                   Live raffle draw
                 </p>
+                {isOperator && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                   {holdWinnerOnScreen ? (
                     <>
@@ -729,6 +775,7 @@ export const RaffleBoardPage: React.FC = () => {
                     </>
                   )}
                 </span>
+                )}
               </div>
               <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{liveDraw.prizeName}</h2>
               <p className="mt-1.5 text-sm text-white/80">
@@ -794,7 +841,8 @@ export const RaffleBoardPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Banquet MC controls */}
+                  {/* Banquet MC controls (operators only; hidden from public attendees) */}
+                  {isOperator && (
                   <div className="mt-8 pt-6 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <button
                       type="button"
@@ -826,6 +874,7 @@ export const RaffleBoardPage: React.FC = () => {
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
+                  )}
                 </div>
               )}
             </div>
@@ -864,43 +913,47 @@ export const RaffleBoardPage: React.FC = () => {
                   </p>
                 </div>
               )}
-              <button
-                ref={modeButtonRef}
-                type="button"
-                onClick={() => changeDisplayMode(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/40 bg-white/15 px-3 text-base font-semibold text-white hover:bg-white/25"
-              >
-                <Monitor className="h-5 w-5 shrink-0" aria-hidden="true" />
-                TV / Projector Mode
-              </button>
-              <button
-                type="button"
-                onClick={toggleHoldWinnerMode}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                  holdWinnerOnScreen
-                    ? 'bg-white/20 text-white hover:bg-white/30'
-                    : 'bg-white/10 text-white/80 hover:bg-white/20'
-                }`}
-                title={
-                  holdWinnerOnScreen
-                    ? 'Banquet Hold Mode ON: winners stay on screen until dismissed or next prize is drawn'
-                    : 'Auto-dismiss ON: winner overlay closes after 9 seconds'
-                }
-              >
-                {holdWinnerOnScreen ? (
-                  <>
-                    <Pin className="w-3.5 h-3.5 text-accent-300" />
-                    <span className="hidden sm:inline">Hold Winner: ON</span>
-                    <span className="sm:hidden">Hold</span>
-                  </>
-                ) : (
-                  <>
-                    <Timer className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Auto-Dismiss (9s)</span>
-                    <span className="sm:hidden">9s</span>
-                  </>
-                )}
-              </button>
+              {isOperator && (
+                <>
+                  <button
+                    ref={modeButtonRef}
+                    type="button"
+                    onClick={() => changeDisplayMode(true)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/40 bg-white/15 px-3 text-base font-semibold text-white hover:bg-white/25"
+                  >
+                    <Monitor className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    TV / Projector Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleHoldWinnerMode}
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                      holdWinnerOnScreen
+                        ? 'bg-white/20 text-white hover:bg-white/30'
+                        : 'bg-white/10 text-white/80 hover:bg-white/20'
+                    }`}
+                    title={
+                      holdWinnerOnScreen
+                        ? 'Banquet Hold Mode ON: winners stay on screen until dismissed or next prize is drawn'
+                        : 'Auto-dismiss ON: winner overlay closes after 9 seconds'
+                    }
+                  >
+                    {holdWinnerOnScreen ? (
+                      <>
+                        <Pin className="w-3.5 h-3.5 text-accent-300" />
+                        <span className="hidden sm:inline">Hold Winner: ON</span>
+                        <span className="sm:hidden">Hold</span>
+                      </>
+                    ) : (
+                      <>
+                        <Timer className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Auto-Dismiss (9s)</span>
+                        <span className="sm:hidden">9s</span>
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
               <button
                 onClick={fetchData}
                 className="grid min-h-[44px] min-w-[44px] place-items-center rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
@@ -1060,7 +1113,7 @@ export const RaffleBoardPage: React.FC = () => {
             {paginatedPrizes.map((prize) => (
               <div
                 key={prize.id}
-                className={`relative flex flex-col bg-white rounded-2xl border border-neutral-200 overflow-hidden transition-all duration-200 ${
+                className={`relative flex flex-col bg-white rounded-2xl border border-neutral-200 overflow-hidden transition-shadow duration-200 ${
                   prize.won ? 'border-neutral-300' : 'hover:shadow-md'
                 }`}
               >

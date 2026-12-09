@@ -430,7 +430,7 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {/* Send Payment Link */}
               <label
-                className={`flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all ${
+                className={`flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition-colors ${
                   formData.payment_option === 'send_link'
                     ? 'border-brand-500 bg-brand-50'
                     : 'border-gray-200 hover:border-gray-300'
@@ -455,7 +455,7 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
 
               {/* Pay Offline Later */}
               <label
-                className={`flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all ${
+                className={`flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition-colors ${
                   formData.payment_option === 'pay_offline_later'
                     ? 'border-brand-500 bg-brand-50'
                     : 'border-gray-200 hover:border-gray-300'
@@ -480,7 +480,7 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
 
               {/* Already Paid */}
               <label
-                className={`flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all ${
+                className={`flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition-colors ${
                   formData.payment_option === 'already_paid'
                     ? 'border-brand-500 bg-brand-50'
                     : 'border-gray-200 hover:border-gray-300'
