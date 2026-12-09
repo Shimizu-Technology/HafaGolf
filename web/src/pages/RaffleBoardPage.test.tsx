@@ -130,12 +130,19 @@ describe('Raffle Board', () => {
     expect(mount.querySelector('[role="status"]')?.textContent).toBe('');
   });
 
-  it('toggles TV mode through the URL and exits with Escape while preserving other query parameters', async () => {
-    await render('?source=banquet');
+  it('hides TV and Hold Winner operator controls from public attendees', async () => {
+    await render();
+    expect(mount.textContent).not.toContain('TV / Projector Mode');
+    expect(mount.textContent).not.toContain('Hold Winner');
+    expect(mount.textContent).not.toContain('Auto-Dismiss');
+  });
+
+  it('toggles TV mode through the URL for operators and exits with Escape while preserving other query parameters', async () => {
+    await render('?source=banquet&operator=1');
     expect(mount.textContent).toContain('Check My Ticket');
     await act(async () => button('TV / Projector Mode').click());
 
-    expect(router.state.location.search).toBe('?source=banquet&display=tv');
+    expect(router.state.location.search).toBe('?source=banquet&operator=1&display=tv');
     expect(mount.textContent).toContain('Spring Open Raffle');
     expect(mount.textContent).toContain('Tickets sold');
     expect(mount.textContent).not.toContain('Check My Ticket');
@@ -145,7 +152,7 @@ describe('Raffle Board', () => {
     expect(document.activeElement).toBe(button('Exit TV Mode'));
 
     await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    expect(router.state.location.search).toBe('?source=banquet');
+    expect(router.state.location.search).toBe('?source=banquet&operator=1');
     expect(mount.textContent).toContain('Check My Ticket');
     expect(document.activeElement).toBe(button('TV / Projector Mode'));
   });

@@ -337,7 +337,7 @@ export const LeaderboardPage: React.FC = () => {
           </p>
           <Link
             to={`/${tournamentSlug}`}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-all shadow-lg shadow-green-600/25"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors shadow-lg shadow-green-600/25"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Tournament

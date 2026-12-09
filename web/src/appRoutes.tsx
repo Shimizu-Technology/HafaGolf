@@ -177,8 +177,10 @@ function RootRoute() {
 }
 
 function AppLayout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const normalizedPath = pathname.toLowerCase();
+  const displayMode = new URLSearchParams(search).get('display')?.toLowerCase();
+  const isRaffleTvMode = normalizedPath.endsWith('/raffle') && (displayMode === 'tv' || displayMode === 'projector');
   const isStaticFlow =
     normalizedPath === '/admin' ||
     normalizedPath.startsWith('/admin/') ||
@@ -190,6 +192,7 @@ function AppLayout() {
       <div data-static-flow={isStaticFlow || undefined} className="min-h-screen flex flex-col">
         <Toaster position="top-right" />
         <Outlet />
+      {!isRaffleTvMode && (
       <footer className="py-4 text-center border-t border-gray-100 bg-white mt-auto">
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-400">
           <a
@@ -210,6 +213,7 @@ function AppLayout() {
           </a>
         </div>
       </footer>
+      )}
       </div>
     </ErrorBoundary>
   );

@@ -582,7 +582,7 @@ export const OrgTournamentAdmin: React.FC = () => {
                       </div>
                       <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
+                          className={`h-full rounded-full transition-[width] duration-500 ${
                             isFull ? 'bg-amber-500' : pct > 80 ? 'bg-yellow-500' : 'bg-green-500'
                           }`}
                           style={{ width: `${pct}%` }}
@@ -637,7 +637,7 @@ export const OrgTournamentAdmin: React.FC = () => {
                           </div>
                           <div className="h-3 bg-gray-200 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-500 ${
+                              className={`h-full rounded-full transition-[width] duration-500 ${
                                 isFull ? 'bg-amber-500' : pct > 80 ? 'bg-yellow-500' : 'bg-green-500'
                               }`}
                               style={{ width: `${pct}%` }}

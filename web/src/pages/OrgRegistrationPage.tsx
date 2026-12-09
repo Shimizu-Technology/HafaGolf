@@ -10,6 +10,7 @@ import {
   Calendar,
   MapPin,
   ChevronLeft,
+  ChevronDown,
   Check,
   DollarSign,
   ChevronRight,
@@ -63,29 +64,52 @@ import {
 
 function StepIndicator({ stepNames, currentStep }: { stepNames: string[]; currentStep: number }) {
   return (
-    <div className="flex items-center justify-between mb-8">
-      {stepNames.map((stepName, index) => (
-        <React.Fragment key={stepName}>
-          <div className="flex flex-col items-center">
-            <div
-              className={`w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm ${
-                currentStep > index + 1
-                  ? 'bg-brand-600 text-brand-foreground'
-                  : currentStep === index + 1
-                    ? 'bg-accent-600 text-accent-foreground'
-                    : 'bg-neutral-200 text-neutral-500'
-              }`}
-            >
-              {currentStep > index + 1 ? <Check className="w-4 h-4" /> : index + 1}
-            </div>
-            <span className="text-xs mt-1.5 font-medium text-neutral-600 hidden sm:block">{stepName}</span>
-          </div>
-          {index < stepNames.length - 1 && (
-            <div className={`flex-1 h-0.5 mx-2 ${currentStep > index + 1 ? 'bg-brand-600' : 'bg-neutral-200'}`} />
-          )}
-        </React.Fragment>
-      ))}
-    </div>
+    <nav aria-label="Registration steps" className="mb-6 sm:mb-8">
+      <ol className="flex items-start justify-between">
+        {stepNames.map((stepName, index) => {
+          const stepNumber = index + 1;
+          const isComplete = currentStep > stepNumber;
+          const isCurrent = currentStep === stepNumber;
+          return (
+            <React.Fragment key={stepName}>
+              <li
+                className="flex flex-col items-center min-w-0 max-w-[82px] sm:max-w-none"
+                aria-current={isCurrent ? 'step' : undefined}
+              >
+                <div
+                  className={`w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 ${
+                    isComplete
+                      ? 'bg-brand-600 text-brand-foreground'
+                      : isCurrent
+                        ? 'bg-accent-600 text-accent-foreground ring-4 ring-accent-600/15'
+                        : 'bg-neutral-200 text-neutral-500'
+                  }`}
+                >
+                  {isComplete ? <Check className="w-4 h-4" /> : stepNumber}
+                </div>
+                <span
+                  className={`text-[11px] sm:text-xs mt-1.5 text-center leading-tight ${
+                    isCurrent
+                      ? 'font-semibold text-neutral-900'
+                      : isComplete
+                        ? 'font-medium text-brand-700'
+                        : 'font-medium text-neutral-500'
+                  }`}
+                >
+                  {stepName}
+                </span>
+              </li>
+              {index < stepNames.length - 1 && (
+                <li
+                  aria-hidden="true"
+                  className={`flex-1 h-0.5 mx-1.5 sm:mx-2 mt-4 ${isComplete ? 'bg-brand-600' : 'bg-neutral-200'}`}
+                />
+              )}
+            </React.Fragment>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 
@@ -100,6 +124,7 @@ export const OrgRegistrationPage: React.FC = () => {
   const orgSlug = organization?.slug || (!orgLoading ? getDefaultOrgSlug() : '');
 
   const [currentStep, setCurrentStep] = useState(1);
+  const [mobileSummaryExpanded, setMobileSummaryExpanded] = useState(true);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -499,8 +524,13 @@ export const OrgRegistrationPage: React.FC = () => {
     }
   };
 
+  // Collapse the mobile summary automatically after step 1 so form fields stay above the fold
+  useEffect(() => {
+    setMobileSummaryExpanded(currentStep === 1);
+  }, [currentStep]);
+
   const inputClass =
-    'w-full rounded-xl border border-neutral-200 px-4 py-3 text-sm text-neutral-900 focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 transition-colors min-h-[44px]';
+    'w-full rounded-xl border border-neutral-200 px-4 py-3 text-base text-neutral-900 focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 transition-colors min-h-[44px]';
 
   if (orgLoading || isLoading) {
     return (
@@ -671,6 +701,8 @@ export const OrgRegistrationPage: React.FC = () => {
                         </label>
                         <input
                           id="captain-name"
+                          name="captainName"
+                          autoComplete="name"
                           value={captain.name}
                           onChange={(e) => updatePlayer(0, 'name', e.target.value)}
                           placeholder="John Smith"
@@ -686,7 +718,10 @@ export const OrgRegistrationPage: React.FC = () => {
                         </label>
                         <input
                           id="captain-email"
+                          name="captainEmail"
                           type="email"
+                          inputMode="email"
+                          autoComplete="email"
                           value={captain.email}
                           onChange={(e) => updatePlayer(0, 'email', e.target.value)}
                           placeholder="john@example.com"
@@ -702,7 +737,10 @@ export const OrgRegistrationPage: React.FC = () => {
                         </label>
                         <input
                           id="captain-phone"
+                          name="captainPhone"
                           type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
                           value={captain.phone}
                           onChange={(e) => updatePlayer(0, 'phone', e.target.value)}
                           placeholder="671-555-0123"
@@ -947,6 +985,7 @@ export const OrgRegistrationPage: React.FC = () => {
                               </label>
                               <input
                                 id={`player-${playerIdx}-name`}
+                                autoComplete={`section-player-${playerIdx + 1} name`}
                                 value={player.name}
                                 onChange={(e) => updatePlayer(playerIdx, 'name', e.target.value)}
                                 placeholder={`Player ${playerIdx + 1} full name`}
@@ -963,6 +1002,8 @@ export const OrgRegistrationPage: React.FC = () => {
                                 <input
                                   id={`player-${playerIdx}-email`}
                                   type="email"
+                                  inputMode="email"
+                                  autoComplete={`section-player-${playerIdx + 1} email`}
                                   value={player.email}
                                   onChange={(e) => updatePlayer(playerIdx, 'email', e.target.value)}
                                   placeholder="player@example.com"
@@ -979,6 +1020,8 @@ export const OrgRegistrationPage: React.FC = () => {
                                 <input
                                   id={`player-${playerIdx}-phone`}
                                   type="tel"
+                                  inputMode="tel"
+                                  autoComplete={`section-player-${playerIdx + 1} tel`}
                                   value={player.phone}
                                   onChange={(e) => updatePlayer(playerIdx, 'phone', e.target.value)}
                                   placeholder="671-555-0123"
@@ -1048,6 +1091,7 @@ export const OrgRegistrationPage: React.FC = () => {
                         </label>
                         <input
                           id="registration-team-name"
+                          autoComplete="organization"
                           value={teamName}
                           onChange={(e) => setTeamName(e.target.value)}
                           placeholder={`Defaults to "${getDisplayTeamName('', players)}"`}
@@ -1406,11 +1450,40 @@ export const OrgRegistrationPage: React.FC = () => {
             </div>
           </div>
 
-          {/* RIGHT — Sticky Summary Card */}
+          {/* RIGHT — Sticky Summary Card (folds automatically on phones after step 1) */}
           <div className="order-first lg:order-last">
             <div className="sticky top-8">
-              <div className="bg-white rounded-2xl shadow-lg border border-neutral-200 p-6">
-                <h3 className="font-bold text-lg text-neutral-900 mb-4">Registration Summary</h3>
+              <div className="bg-white rounded-2xl shadow-lg border border-neutral-200 p-4 sm:p-6">
+                <button
+                  type="button"
+                  onClick={() => setMobileSummaryExpanded((open) => !open)}
+                  aria-expanded={mobileSummaryExpanded}
+                  aria-controls="registration-summary-body"
+                  className="flex lg:hidden w-full min-h-[44px] items-center justify-between gap-3 text-left"
+                >
+                  <div className="min-w-0">
+                    <span className="block font-bold text-base text-neutral-900">Registration Summary</span>
+                    <span className="block text-xs text-neutral-500 truncate">
+                      {selectedAddOnItems.length > 0
+                        ? `Total: ${formatUsdFromCents(grandTotalCents)}`
+                        : isEmployeeValidated
+                          ? formatUsdFromCents(effectiveFeeCents)
+                          : formatEntryFeeDisplay(tournament)}
+                    </span>
+                  </div>
+                  <ChevronDown
+                    className={`w-5 h-5 text-neutral-500 shrink-0 transition-transform duration-200 ${
+                      mobileSummaryExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                <h3 className="hidden lg:block font-bold text-lg text-neutral-900 mb-4">Registration Summary</h3>
+
+                <div
+                  id="registration-summary-body"
+                  data-testid="registration-summary-body"
+                  className={`${mobileSummaryExpanded ? 'block mt-4 lg:mt-0' : 'hidden lg:block'}`}
+                >
 
                 <div className="space-y-3 mb-6">
                   <div className="flex items-start gap-3">
@@ -1526,6 +1599,7 @@ export const OrgRegistrationPage: React.FC = () => {
                     </p>
                   </div>
                 )}
+                </div>
               </div>
             </div>
           </div>

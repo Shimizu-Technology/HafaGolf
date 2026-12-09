@@ -18,7 +18,8 @@ export const Button: React.FC<ButtonProps> = ({
     inline-flex items-center justify-center gap-2 
     font-semibold font-display
     rounded-xl
-    transition-all duration-200 ease-out
+    transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-150 ease-out
+    active:scale-[0.97]
     disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none
     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2
   `;

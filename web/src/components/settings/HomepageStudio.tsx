@@ -177,7 +177,7 @@ export function HomepageStudio({
                     type="button"
                     onClick={() => selectArchetype(item.id)}
                     aria-pressed={selected}
-                    className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-all ${
+                    className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
                       selected
                         ? 'border-brand-600 bg-brand-50/60 ring-2 ring-brand-600/20'
                         : 'border-gray-200 bg-white hover:border-gray-300'
@@ -380,7 +380,7 @@ export function HomepageStudio({
               <div
                 data-testid="homepage-studio-preview"
                 data-preview-device={previewDevice}
-                className={`w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-all ${
+                className={`w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-[max-width] duration-200 ${
                   previewDevice === 'mobile' ? 'max-w-[290px]' : ''
                 }`}
               >

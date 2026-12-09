@@ -333,7 +333,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               <button
                 key={item.path}
                 onClick={() => handleNavigate(item.path)}
-                className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm transition-all ${
+                className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm transition-colors ${
                   isActive
                     ? 'bg-brand-600 text-brand-foreground shadow-sm'
                     : 'text-neutral-700 hover:bg-neutral-100'
@@ -554,7 +554,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         )}
 
         <aside
-          className={`print:hidden fixed inset-y-0 left-0 z-40 w-[88vw] max-w-sm transform border-r border-neutral-200 bg-white px-4 py-4 shadow-xl transition-all duration-200 overflow-y-auto lg:sticky lg:top-[73px] lg:z-auto lg:max-w-none lg:translate-x-0 lg:rounded-3xl lg:border lg:shadow-sm lg:overflow-visible lg:self-start ${
+          className={`print:hidden fixed inset-y-0 left-0 z-40 w-[88vw] max-w-sm transform border-r border-neutral-200 bg-white px-4 py-4 shadow-xl transition-[transform,width] duration-200 overflow-y-auto lg:sticky lg:top-[73px] lg:z-auto lg:max-w-none lg:translate-x-0 lg:rounded-3xl lg:border lg:shadow-sm lg:overflow-visible lg:self-start ${
             sidebarCollapsed ? 'lg:w-16 lg:px-2' : 'lg:w-72'
           } ${
             mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
@@ -605,7 +605,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                   <button
                     key={item.path}
                     onClick={() => handleNavigate(item.path)}
-                    className={`flex w-full items-center justify-center rounded-2xl p-3 transition-all ${
+                    className={`flex w-full items-center justify-center rounded-2xl p-3 transition-colors ${
                       isActive
                         ? 'bg-brand-600 text-brand-foreground shadow-sm'
                         : 'text-neutral-700 hover:bg-neutral-100'
