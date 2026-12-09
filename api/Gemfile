@@ -49,6 +49,10 @@ gem "jwt"
 # Serializers for JSON API responses
 gem "active_model_serializers", "~> 0.10.13"
 
+# Error monitoring (env-driven; no-op when SENTRY_DSN is unset)
+gem "sentry-ruby", "~> 5.0"
+gem "sentry-rails", "~> 5.0"
+
 # Email service
 gem "resend"
 

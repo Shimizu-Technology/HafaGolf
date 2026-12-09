@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { captureException } from '../monitoring';
 import { Button, Card } from './ui';
 
 interface Props {
@@ -28,8 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
     this.setState({ error, errorInfo });
     
-    // Here you could send to error tracking service like Sentry
-    // Sentry.captureException(error, { extra: errorInfo });
+    captureException(error, { componentStack: errorInfo.componentStack });
   }
 
   private handleRetry = () => {

@@ -1,3 +1,7 @@
+> **ARCHIVED (2026-12-09):** This February 2026 audit is superseded and kept for historical reference only. Its original blockers (`rack-attack`, controller authorization guards, API test suite, frontend typecheck, and CI E2E coverage) have since been resolved on `main`. For current hosting, RLS, and production readiness procedures, see [../HOSTING_AND_ACTIVATION.md](../HOSTING_AND_ACTIVATION.md) and [../RLS_OPERATIONS.md](../RLS_OPERATIONS.md).
+
+---
+
 # Go-Live Readiness Audit
 
 **Project:** Pacific Golf  

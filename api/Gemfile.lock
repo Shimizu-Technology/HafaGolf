@@ -367,6 +367,12 @@ GEM
       rubocop-rails (>= 2.30)
     ruby-progressbar (1.13.0)
     securerandom (0.4.1)
+    sentry-rails (5.28.1)
+      railties (>= 5.0)
+      sentry-ruby (~> 5.28.1)
+    sentry-ruby (5.28.1)
+      bigdecimal
+      concurrent-ruby (~> 1.0, >= 1.0.2)
     solid_cable (3.0.12)
       actioncable (>= 7.2)
       activejob (>= 7.2)
@@ -449,6 +455,8 @@ DEPENDENCIES
   rails (~> 8.1.1)
   resend
   rubocop-rails-omakase
+  sentry-rails (~> 5.0)
+  sentry-ruby (~> 5.0)
   solid_cable
   solid_cache
   solid_queue
