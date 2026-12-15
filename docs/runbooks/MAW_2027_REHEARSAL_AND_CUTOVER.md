@@ -139,7 +139,7 @@ Every **Critical** row must be `PASS` by **Feb 22, 2027** to run MAW 2027 on Haf
 | 5 | Resend email delivered & Svix webhook-confirmed | Yes | Leon + Lead | `[ ]` |
 | 6 | Draw rehearsal completed & signed off by Mr. Eric's team (POS, double-entry phone, Needs Attention resend, readiness modal, single-screen TV winner hold) | Yes | Program Lead + Mr. Eric | `[ ]` |
 | 7 | `golfforwishes.com` + `www` live over HTTPS on HafaGolf with correct edge OG tags & `wish.org/guamcnmi` link | Yes | Leon | `[ ]` |
-| 8 | HafaGolf production Sentry DSNs live, RLS verified (`hafagolf_app`), $1 live Stripe charge + refund verified | Yes | Leon + Lead | `[ ]` |
+| 8 | HafaGolf production RLS verified (`hafagolf_app`), $1 live Stripe charge + refund verified | Yes | Leon + Lead | `[ ]` |
 | 9 | Printed Alpha Check-In Backup Sheet + manual paper raffle fallback kit ready | Yes | Event Ops | `[ ]` |
 
 ### Fallback Decision (If Any Critical Gate Fails on Feb 22)
