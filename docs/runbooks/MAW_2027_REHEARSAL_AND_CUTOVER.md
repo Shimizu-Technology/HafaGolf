@@ -130,6 +130,8 @@ If an issue occurs **before** any live 2027 registration or raffle ticket is sol
 
 Every **Critical** row must be `PASS` by **Feb 22, 2027** to run MAW 2027 on HafaGolf.
 
+On Dec 15, Leon removed Sentry from gate 8. The RLS verification and live $1 Stripe charge and refund are still required.
+
 | # | Gate | Critical | Owner | Status |
 |---|---|---|---|---|
 | 1 | Fresh MAW read-only snapshot imported to staging twice with 100% row-count & cent-exact financial match | Yes | HafaGolf Lead | `[ ]` |
@@ -139,7 +141,7 @@ Every **Critical** row must be `PASS` by **Feb 22, 2027** to run MAW 2027 on Haf
 | 5 | Resend email delivered & Svix webhook-confirmed | Yes | Leon + Lead | `[ ]` |
 | 6 | Draw rehearsal completed & signed off by Mr. Eric's team (POS, double-entry phone, Needs Attention resend, readiness modal, single-screen TV winner hold) | Yes | Program Lead + Mr. Eric | `[ ]` |
 | 7 | `golfforwishes.com` + `www` live over HTTPS on HafaGolf with correct edge OG tags & `wish.org/guamcnmi` link | Yes | Leon | `[ ]` |
-| 8 | HafaGolf production Sentry DSNs live, RLS verified (`hafagolf_app`), $1 live Stripe charge + refund verified | Yes | Leon + Lead | `[ ]` |
+| 8 | HafaGolf production RLS verified (`hafagolf_app`), $1 live Stripe charge + refund verified | Yes | Leon + Lead | `[ ]` |
 | 9 | Printed Alpha Check-In Backup Sheet + manual paper raffle fallback kit ready | Yes | Event Ops | `[ ]` |
 
 ### Fallback Decision (If Any Critical Gate Fails on Feb 22)
