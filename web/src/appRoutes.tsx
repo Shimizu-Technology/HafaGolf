@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { createRoutesFromElements, Navigate, Outlet, Route, useLocation } from 'react-router-dom';
+import { createRoutesFromElements, matchPath, Navigate, Outlet, Route, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { ExternalLink } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -179,8 +179,12 @@ function RootRoute() {
 function AppLayout() {
   const { pathname, search } = useLocation();
   const normalizedPath = pathname.toLowerCase();
-  const displayMode = new URLSearchParams(search).get('display')?.toLowerCase();
-  const isRaffleTvMode = normalizedPath.endsWith('/raffle') && (displayMode === 'tv' || displayMode === 'projector');
+  const params = new URLSearchParams(search);
+  const displayMode = params.get('display');
+  const isRaffleBoard = matchPath('/:tournamentSlug/raffle', pathname) ||
+    matchPath('/admin/events/:tournamentSlug/raffle/projector', pathname);
+  const isRaffleTvMode = isRaffleBoard &&
+    (displayMode === 'tv' || displayMode === 'projector' || params.get('operator') === '1');
   const isStaticFlow =
     normalizedPath === '/admin' ||
     normalizedPath.startsWith('/admin/') ||

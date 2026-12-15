@@ -185,7 +185,7 @@ describe('Raffle Board', () => {
     expect(document.activeElement).toBe(button('Exit TV Mode'));
 
     await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    expect(router.state.location.search).toBe('?source=banquet&operator=1');
+    expect(router.state.location.search).toBe('?source=banquet');
     expect(mount.textContent).toContain('Check My Ticket');
     expect(document.activeElement).toBe(button('TV / Projector Mode'));
   });

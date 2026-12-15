@@ -10,6 +10,7 @@ import { appRoutes } from './appRoutes';
 
 vi.mock('./pages/PlatformHomePage', () => ({ PlatformHomePage: () => <h1>Platform homepage</h1> }));
 vi.mock('./pages/OrganizationLandingPage', () => ({ OrganizationLandingPage: () => <h1>Tenant landing page</h1> }));
+vi.mock('./pages/RaffleBoardPage', () => ({ RaffleBoardPage: () => <h1>Raffle board</h1> }));
 vi.mock('./admin/AdminRoutesApp', () => ({ default: () => <h1>Admin console</h1> }));
 vi.mock('./providers/PostHogProvider', () => ({ PostHogPageView: () => null }));
 vi.mock('./components/OrganizationProvider', () => ({
@@ -83,6 +84,20 @@ describe('root and platform routing', () => {
 
   it.each(['/platform', '/about'])('renders the platform homepage at %s on any host', async (path) => {
     expect(await visit(`https://club.example.com${path}`)).toBe('Platform homepage');
+  });
+
+  it.each([
+    'https://club.example.com/spring-open/raffle?display=tv',
+    'https://club.example.com/spring-open/raffle?operator=1',
+    'https://golf.shimizu-technology.com/admin/events/spring-open/raffle/projector?display=tv',
+  ])('hides the site footer on a dedicated raffle display at %s', async (url) => {
+    await visit(url);
+    expect(container.querySelector('footer')).toBeNull();
+  });
+
+  it('keeps the site footer on the regular public raffle board', async () => {
+    await visit('https://club.example.com/spring-open/raffle');
+    expect(container.querySelector('footer')).not.toBeNull();
   });
 
   it('renders legal and contact pages on /privacy, /terms, and /contact', async () => {

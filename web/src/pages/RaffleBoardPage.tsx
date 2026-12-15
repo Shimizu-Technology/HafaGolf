@@ -220,11 +220,11 @@ export const RaffleBoardPage: React.FC = () => {
       if (tv) next.set('display', 'tv');
       else {
         next.delete('display');
-        if (!isOperator) next.delete('operator');
+        next.delete('operator');
       }
       return next;
     }, { replace: true, preventScrollReset: true });
-  }, [isOperator, setSearchParams]);
+  }, [setSearchParams]);
 
   useEffect(() => {
     if (focusModeButton.current && modeButtonRef.current) {
