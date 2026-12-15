@@ -170,6 +170,93 @@ class Api::V1::DeliveryWebhooksControllerTest < ActionDispatch::IntegrationTest
     assert delivery.failed_at.present?
   end
 
+  test "clicksend network handoff stays accepted and absent subscriber is a failure" do
+    delivery = MessageDelivery.create!(
+      provider: "clicksend",
+      channel: "sms",
+      purpose: "raffle_ticket_confirmation",
+      recipient: "+16715550123",
+      status: "accepted",
+      provider_message_id: "sms_subscriber_absent"
+    )
+    timestamp = Time.current.to_i
+    post "/api/v1/webhooks/clicksend",
+         params: {
+           message_id: delivery.provider_message_id,
+           status_code: "200",
+           status: "Delivered",
+           status_text: "Message sent to the network for delivery",
+           timestamp: timestamp
+         },
+         headers: webhook_headers,
+         as: :json
+
+    assert_response :ok
+    assert_equal "accepted", delivery.reload.status
+    assert_nil delivery.delivered_at
+
+    post "/api/v1/webhooks/clicksend",
+         params: {
+           message_id: delivery.provider_message_id,
+           status_code: "301",
+           status: "Undelivered",
+           status_text: "Absent Subscriber. Phone is out of range or switched off.",
+           error_code: "12",
+           error_text: "Absent Subscriber",
+           timestamp: timestamp
+         },
+         headers: webhook_headers,
+         as: :json
+
+    assert_response :ok
+    assert_equal "failed", JSON.parse(response.body).fetch("status")
+    assert_equal "failed", delivery.reload.status
+    assert_equal "301", delivery.provider_status_code
+    assert_equal "12", delivery.error_code
+    assert_equal "Absent Subscriber", delivery.error_text
+    assert_equal Time.zone.at(timestamp), delivery.failed_at
+    assert_nil delivery.delivered_at
+  end
+
+  test "clicksend retries a temporary network failure and confirms handset delivery by code" do
+    delivery = MessageDelivery.create!(
+      provider: "clicksend",
+      channel: "sms",
+      purpose: "raffle_ticket_confirmation",
+      recipient: "+16715550123",
+      status: "accepted",
+      provider_message_id: "sms_network_retry"
+    )
+    timestamp = Time.current.to_i
+    post "/api/v1/webhooks/clicksend",
+         params: {
+           message_id: delivery.provider_message_id,
+           status_code: 300,
+           status: "Undelivered",
+           status_text: "Temporary network error",
+           timestamp: timestamp
+         },
+         headers: webhook_headers,
+         as: :json
+
+    assert_response :ok
+    assert_equal "delayed", delivery.reload.status
+    assert_nil delivery.failed_at
+
+    post "/api/v1/webhooks/clicksend",
+         params: {
+           message_id: delivery.provider_message_id,
+           status_code: 201,
+           timestamp: timestamp + 1
+         },
+         headers: webhook_headers,
+         as: :json
+
+    assert_response :ok
+    assert_equal "delivered", delivery.reload.status
+    assert_equal Time.zone.at(timestamp + 1), delivery.delivered_at
+  end
+
   test "webhooks append intermediate events instead of replacing history" do
     delivery = MessageDelivery.create!(
       provider: "resend",

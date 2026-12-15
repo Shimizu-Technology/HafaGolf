@@ -72,7 +72,7 @@ module Api
           status_text = payload["status_text"].presence || payload["status"].presence
           delivery.with_lock do
             delivery.apply_provider_event!(
-              status: status_text.presence || payload["status_code"],
+              status: clicksend_status(payload["status_code"], status_text),
               provider_status_code: payload["status_code"],
               provider_status_text: status_text,
               error_code: payload["error_code"],
@@ -89,6 +89,17 @@ module Api
       end
 
       private
+
+      def clicksend_status(code, text)
+        # ClickSend can label a network handoff "Delivered" before handset confirmation.
+        case code.to_s
+        when "200" then "accepted"
+        when "201" then "delivered"
+        when "300" then "delayed"
+        when "301" then "failed"
+        else text.presence || code
+        end
+      end
 
       def webhook_payload
         request.request_parameters.presence || JSON.parse(request.raw_post.presence || "{}")
