@@ -288,30 +288,44 @@ class Api::V1::DeliveryWebhooksControllerTest < ActionDispatch::IntegrationTest
     assert_empty delivery.response_payload
   end
 
-  test "resend webhook verifies valid Svix HMAC-SHA256 signature" do
+  test "a signed Resend email.delivered payload confirms the matching raffle receipt" do
     ENV["RESEND_WEBHOOK_SECRET"] = svix_secret_env
     ENV["DELIVERY_WEBHOOK_TOKEN"] = nil
 
+    email_id = "b1920c94-f1f0-45e1-8ea6-946dd287acce"
     delivery = MessageDelivery.create!(
       provider: "resend",
       channel: "email",
       purpose: "raffle_ticket_confirmation",
       recipient: "buyer@example.com",
       status: "accepted",
-      provider_message_id: "email_svix_ok"
+      provider_message_id: email_id
     )
-    raw_body = {
-      type: "email.delivered",
-      created_at: "2026-05-12T10:05:00Z",
-      data: { email_id: "email_svix_ok" }
-    }.to_json
+    raw_body = <<~JSON
+      {
+        "type": "email.delivered",
+        "created_at": "2026-05-12T10:05:00.126Z",
+        "data": {
+          "created_at": "2026-05-12T10:04:58.894719Z",
+          "email_id": "#{email_id}",
+          "message_id": "<receipt-001@example.com>",
+          "from": "Golf Sandbox <noreply@example.com>",
+          "to": ["buyer@example.com"],
+          "subject": "Sandbox raffle receipt",
+          "tags": {"delivery_id": "#{delivery.id}"}
+        }
+      }
+    JSON
 
     post "/api/v1/webhooks/resend",
          params: raw_body,
          headers: svix_headers(raw_body: raw_body)
 
-    assert_response :success
+    assert_response :ok
+    assert_equal delivery.id, JSON.parse(response.body).fetch("delivery_id")
     assert_equal "delivered", delivery.reload.status
+    assert_equal "email.delivered", delivery.provider_status_text
+    assert_equal Time.iso8601("2026-05-12T10:05:00.126Z"), delivery.delivered_at
   end
 
   test "resend webhook accepts multi-signature Svix header when any v1 signature matches" do
