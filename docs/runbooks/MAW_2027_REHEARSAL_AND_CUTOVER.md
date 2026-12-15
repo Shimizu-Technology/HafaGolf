@@ -130,6 +130,8 @@ If an issue occurs **before** any live 2027 registration or raffle ticket is sol
 
 Every **Critical** row must be `PASS` by **Feb 22, 2027** to run MAW 2027 on HafaGolf.
 
+On Dec 15, Leon removed Sentry from gate 8. The RLS verification and live $1 Stripe charge and refund are still required.
+
 | # | Gate | Critical | Owner | Status |
 |---|---|---|---|---|
 | 1 | Fresh MAW read-only snapshot imported to staging twice with 100% row-count & cent-exact financial match | Yes | HafaGolf Lead | `[ ]` |
