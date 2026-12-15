@@ -3,14 +3,17 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClerkAuthBridgeContext, defaultClerkAuthBridge } from '../contexts/ClerkAuthBridge';
 import { RaffleBoardPage } from './RaffleBoardPage';
 
 const cable = vi.hoisted(() => ({ subscribe: vi.fn() }));
+const isLocalDevHost = vi.hoisted(() => vi.fn(() => true));
+vi.mock('../utils/adminHost', () => ({ isLocalDevHost }));
 vi.mock('@rails/actioncable', () => ({
   createConsumer: () => ({ subscriptions: { create: cable.subscribe }, disconnect: vi.fn() }),
 }));
 vi.mock('../components/OrganizationProvider', () => ({
-  useOrganization: () => ({ organization: { slug: 'test-org' } }),
+  useOrganization: () => ({ organization: { slug: 'test-org', primary_host: 'golf.example.test' } }),
 }));
 vi.mock('../components/SignedInAdminBar', () => ({ SignedInAdminBar: () => <p>Admin tools</p> }));
 vi.mock('../hooks/useVisibilityPolling', () => ({ useVisibilityPolling: () => {} }));
@@ -31,6 +34,7 @@ describe('Raffle Board', () => {
   let root: ReturnType<typeof createRoot>;
   let router: ReturnType<typeof createMemoryRouter>;
   let holdOnScreen: boolean;
+  let drawAccessStatus: number;
   let lookup: ReturnType<typeof vi.fn<(url: string, options?: RequestInit) => Promise<Response>>>;
 
   beforeEach(() => {
@@ -40,8 +44,13 @@ describe('Raffle Board', () => {
     document.body.append(mount);
     root = createRoot(mount);
     holdOnScreen = true;
+    drawAccessStatus = 200;
+    isLocalDevHost.mockReturnValue(true);
     lookup = vi.fn();
     vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/raffle/draw_readiness') && options?.method === 'HEAD') {
+        return new Response(null, { status: drawAccessStatus });
+      }
       if (url.includes('/raffle/check_ticket?')) return lookup(url, options);
       if (url.endsWith('/raffle/board')) return Response.json({ ...board, tournament: { ...tournament, raffle_hold_winner_on_screen: holdOnScreen } });
       if (url.endsWith('/tournaments/spring-open')) return Response.json(tournament);
@@ -58,9 +67,17 @@ describe('Raffle Board', () => {
     vi.unstubAllGlobals();
   });
 
-  async function render(search = '') {
-    router = createMemoryRouter([{ path: '/:tournamentSlug/raffle', element: <RaffleBoardPage /> }], {
-      initialEntries: [`/spring-open/raffle${search}`],
+  async function render(search = '', signedIn = false, fromAdminProjector = false) {
+    const auth = signedIn ? {
+      isClerkAvailable: true, isLoaded: true, isSignedIn: true, getToken: async () => 'synthetic-token',
+    } : defaultClerkAuthBridge;
+    const route = fromAdminProjector ? '/admin/events/:tournamentSlug/raffle/projector' : '/:tournamentSlug/raffle';
+    router = createMemoryRouter([{ path: route, element: (
+      <ClerkAuthBridgeContext.Provider value={auth}>
+        <RaffleBoardPage fromAdminProjector={fromAdminProjector} />
+      </ClerkAuthBridgeContext.Provider>
+    ) }], {
+      initialEntries: [`${route.replace(':tournamentSlug', 'spring-open')}${search}`],
     });
     await act(async () => root.render(<RouterProvider router={router} />));
   }
@@ -137,8 +154,30 @@ describe('Raffle Board', () => {
     expect(mount.textContent).not.toContain('Auto-Dismiss');
   });
 
-  it('toggles TV mode through the URL for operators and exits with Escape while preserving other query parameters', async () => {
-    await render('?source=banquet&operator=1');
+  it.each([false, true])('falls back to public TV for operator links without draw access (signed in: %s)', async (signedIn) => {
+    drawAccessStatus = 403;
+    await render('?source=shared&operator=1', signedIn);
+
+    expect(mount.querySelector('[data-testid="raffle-tv-stage"]')).not.toBeNull();
+    expect(mount.textContent).not.toContain('TV / Projector Mode');
+    expect(mount.textContent).not.toContain('Hold Winner');
+    const accessRequests = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/raffle/draw_readiness'));
+    expect(accessRequests).toHaveLength(signedIn ? 1 : 0);
+
+    await act(async () => button('Exit TV Mode').click());
+    expect(router.state.location.search).toBe('?source=shared');
+    expect(mount.textContent).toContain('Check My Ticket');
+  });
+
+  it('toggles TV mode for a signed-in user with event draw access', async () => {
+    await render('?source=banquet&operator=1', true);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/tournaments\/42\/raffle\/draw_readiness$/),
+      expect.objectContaining({
+        method: 'HEAD',
+        headers: { Authorization: 'Bearer synthetic-token' },
+      }),
+    );
     expect(mount.textContent).toContain('Check My Ticket');
     await act(async () => button('TV / Projector Mode').click());
 
@@ -152,9 +191,20 @@ describe('Raffle Board', () => {
     expect(document.activeElement).toBe(button('Exit TV Mode'));
 
     await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    expect(router.state.location.search).toBe('?source=banquet&operator=1');
+    expect(router.state.location.search).toBe('?source=banquet');
     expect(mount.textContent).toContain('Check My Ticket');
     expect(document.activeElement).toBe(button('TV / Projector Mode'));
+  });
+
+  it.each([
+    [false, 'https://golf.example.test/spring-open'],
+    [true, '/spring-open?org=test-org'],
+  ])('links back to the selected tournament after leaving the admin projector (local: %s)', async (local, href) => {
+    isLocalDevHost.mockReturnValue(local);
+    await render('?org=test-org&display=tv&operator=1', true, true);
+    await act(async () => button('Exit TV Mode').click());
+    const backLink = Array.from(mount.querySelectorAll('a')).find((link) => link.textContent?.trim() === 'Back to Tournament');
+    expect(backLink?.getAttribute('href')).toBe(href);
   });
 
   it('opens the projector alias and shows a live draw, held winner and cleared spotlight', async () => {

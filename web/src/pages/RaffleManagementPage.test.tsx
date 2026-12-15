@@ -35,6 +35,8 @@ describe('Raffle Management', () => {
   let root: ReturnType<typeof createRoot>;
   let router: ReturnType<typeof createMemoryRouter>;
   let mutation: ReturnType<typeof vi.fn<(url: string, options: RequestInit) => Promise<Response>>>;
+  let ticketResponse: ReturnType<typeof vi.fn<(params: URLSearchParams) => Promise<Response>>>;
+  let ticketRows: Record<string, unknown>[];
 
   beforeEach(async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -42,14 +44,16 @@ describe('Raffle Management', () => {
     document.body.append(mount);
     root = createRoot(mount);
     mutation = vi.fn();
+    ticketRows = [{
+      id: 11, ticket_number: 'TIX-0011', purchaser_name: 'Demo Buyer', payment_status: 'paid',
+      price_cents: 500, is_winner: false,
+    }];
+    ticketResponse = vi.fn(async () => Response.json({ tickets: ticketRows }));
     vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit = {}) => {
-      if (options.method === 'POST') return mutation(url, options);
+      if (options.method === 'POST' || options.method === 'PATCH') return mutation(url, options);
       if (url.endsWith('/tournaments/spring-open')) return Response.json({ tournament });
       if (url.endsWith('/raffle/prizes')) return Response.json({ prizes: [prize, { ...prize, id: 2, name: 'Golf Clubs' }] });
-      if (url.includes('/raffle/admin/tickets')) return Response.json({ tickets: [{
-        id: 11, ticket_number: 'TIX-0011', purchaser_name: 'Demo Buyer', payment_status: 'paid',
-        price_cents: 500, is_winner: false,
-      }] });
+      if (url.includes('/raffle/admin/tickets')) return ticketResponse(new URL(url, window.location.origin).searchParams);
       throw new Error(`Unexpected fetch: ${url}`);
     }));
     router = createMemoryRouter([{ path: '/admin/events/:tournamentSlug/raffle', element: <RaffleManagementPage /> }], {
@@ -60,6 +64,7 @@ describe('Raffle Management', () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    vi.useRealTimers();
     router.dispose();
     mount.remove();
     vi.clearAllMocks();
@@ -218,6 +223,123 @@ describe('Raffle Management', () => {
     await act(async () => button('Void Ticket', dialog).click());
     expect(mutation.mock.calls[0][0]).toMatch(/\/raffle\/tickets\/11\/void$/);
     expect(JSON.parse(mutation.mock.calls[0][1].body as string)).toEqual({ reason: 'Duplicate sale' });
+  });
+
+  it('refreshes the current filter when a void completes after switching filters', async () => {
+    const pendingVoid = deferredResponse();
+    mutation.mockReturnValueOnce(pendingVoid.promise);
+    await act(async () => button('Tickets (0)').click());
+    act(() => mount.querySelector<HTMLButtonElement>('button[title="Void ticket"]')!.click());
+    await act(async () => button('Void Ticket', document.querySelector('dialog[open]')!).click());
+    await act(async () => button('Purchased').click());
+    expect(mount.querySelector('table')?.textContent).toContain('TIX-0011');
+
+    ticketRows = [];
+    ticketResponse.mockClear();
+    await act(async () => pendingVoid.resolve(Response.json({ message: 'Ticket voided' })));
+    expect(ticketResponse).toHaveBeenCalledTimes(1);
+    expect(ticketResponse.mock.calls[0][0].get('type')).toBe('purchased');
+    expect(mount.querySelector('table')?.textContent).not.toContain('TIX-0011');
+  });
+
+  it('shows a retry when a changed filter fails instead of showing tickets from the old filter', async () => {
+    await act(async () => button('Tickets (0)').click());
+    expect(mount.querySelector('table')?.textContent).toContain('TIX-0011');
+    ticketResponse.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await act(async () => button('Voided').click());
+    expect(mount.querySelector('table [role="alert"]')?.textContent).toBe('Could not load tickets.');
+    expect(mount.querySelector('table')?.textContent).not.toContain('TIX-0011');
+    ticketRows = [];
+    await act(async () => button('Retry').click());
+    expect(ticketResponse.mock.lastCall?.[0].get('type')).toBe('voided');
+    expect(mount.querySelector('table')?.textContent).toContain('No tickets match your search or filter.');
+  });
+
+  it('updates delivery badges from the receipt after a resend without reloading the page', async () => {
+    vi.useFakeTimers();
+    const delivery = (status: string) => ({
+      sms: { status, error_text: status === 'failed' ? 'Invalid recipient' : null },
+      needs_attention: status !== 'delivered',
+    });
+    const failed = {
+      ...ticketRows[0], purchaser_phone: '+12025550131', raffle_sale_batch_id: 3,
+      delivery_status: delivery('failed'),
+    };
+    ticketRows = [failed, { ...failed, id: 12, ticket_number: 'TIX-0012' }];
+    await act(async () => button('Tickets (0)').click());
+    fill('input[placeholder^="Search"]', 'Demo Buyer');
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+
+    const table = mount.querySelector('table')!;
+    expect(table.textContent).toContain('SMS: Failed');
+    const edit = Array.from(mount.querySelectorAll('button')).find((item) => item.textContent?.trim() === 'Edit & Resend')!;
+    await act(async () => edit.click());
+    fill('#edit-contact-phone', '2025550132');
+    fill('#edit-contact-phone-confirm', '2025550132');
+
+    const accepted = ticketRows.map((ticket) => ({
+      ...ticket, purchaser_phone: '+12025550132', delivery_status: delivery('accepted'),
+    }));
+    mutation.mockImplementationOnce(async () => {
+      ticketRows = accepted;
+      return Response.json({ resent: true, tickets: accepted, delivery: { sms: { success: true } } });
+    });
+    await act(async () => button('Save & Resend').click());
+    expect(table.textContent).not.toContain('SMS: Failed');
+    expect(table.textContent?.match(/SMS: Pending/g)).toHaveLength(2);
+
+    ticketRows = accepted.map((ticket) => ({ ...ticket, delivery_status: delivery('delivered') }));
+    await act(async () => vi.advanceTimersByTimeAsync(2500));
+    expect(table.textContent?.match(/SMS: Delivered/g)).toHaveLength(2);
+    expect(mutation).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns to the remaining Needs Attention tickets when a receipt clears the last page', async () => {
+    vi.useFakeTimers();
+    const failed = {
+      ...ticketRows[0], purchaser_phone: '+12025550131',
+      delivery_status: { sms: { status: 'failed' }, needs_attention: true },
+    };
+    const accepted = { ...failed, delivery_status: { sms: { status: 'accepted' }, needs_attention: true } };
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      ...failed, id: 100 + index, ticket_number: `OTHER-${100 + index}`,
+    }));
+    let remaining = 51;
+    let lastTicket = failed;
+    ticketResponse.mockImplementation(async (params) => {
+      const page = Number(params.get('page'));
+      return Response.json({
+        tickets: page === 1 ? firstPage : remaining === 51 ? [lastTicket] : [],
+        pagination: { page, total: remaining, total_pages: Math.ceil(remaining / 50), per_page: 50 },
+      });
+    });
+    await act(async () => button('Tickets (0)').click());
+    await act(async () => button('Needs Attention').click());
+    await act(async () => mount.querySelector<HTMLButtonElement>('[aria-label="Next ticket page"]')!.click());
+    expect(mount.querySelector('tbody')?.textContent).toContain('TIX-0011');
+    await act(async () => button('Edit & Resend').click());
+    fill('#edit-contact-phone', '2025550132');
+    fill('#edit-contact-phone-confirm', '2025550132');
+    mutation.mockImplementationOnce(async () => {
+      lastTicket = accepted;
+      return Response.json({ resent: true, tickets: [accepted], delivery: { sms: { success: true } } });
+    });
+    await act(async () => button('Save & Resend').click());
+    remaining = 50;
+    ticketResponse.mockClear();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(ticketResponse.mock.calls.map(([params]) => params.get('page'))).toEqual(['2', '1']);
+    expect(mount.querySelector('tbody')?.textContent).toContain('OTHER-100');
+    expect(mount.querySelector('tbody')?.textContent).not.toContain('All active raffle tickets have confirmed deliveries.');
+    expect(mutation).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes tickets when the browser becomes visible again', async () => {
+    await act(async () => button('Tickets (0)').click());
+    expect(mount.querySelector('table')?.textContent).toContain('TIX-0011');
+    ticketRows = [];
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(mount.querySelector('table')?.textContent).not.toContain('TIX-0011');
   });
 
   it('locks only the selected prize during a request and toggles using the returned claim state', async () => {

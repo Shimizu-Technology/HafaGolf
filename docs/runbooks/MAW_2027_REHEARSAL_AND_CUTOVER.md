@@ -53,7 +53,7 @@ Never send test messages to real donors or past buyers. Coordinate real test pho
 | **ClickSend SMS — IT&E** | Leon / approved IT&E test line | SMS received cleanly; ClickSend webhook updates `message_deliveries.status` to `delivered` | Delivery log ID + timestamp |
 | **ClickSend SMS — Docomo Pacific** | Approved Docomo test line | SMS received cleanly; webhook transitions to `delivered` | Delivery log ID + timestamp |
 | **ClickSend SMS — GTA** | Approved GTA test line | SMS received cleanly; webhook transitions to `delivered` | Delivery log ID + timestamp |
-| **Resend Email** | Approved test inbox | Receipt + raffle ticket numbers delivered; Svix HMAC webhook transitions delivery to `delivered` | Resend message ID + webhook log |
+| **Resend Email** | Approved test inbox | Receipt and raffle ticket numbers arrive. Verify the genuine provider callback in the approved pre-sales test under gate 5. | Resend message ID + webhook log |
 | **Bad-number recovery** | Intentional invalid test number | Batch surfaces under **Needs Attention**; one-tap **Edit Contact & Resend** fixes and delivers | Admin screenshot / log |
 
 Compare alphanumeric vs numeric ClickSend sender ID across all three Guam carriers during this test and lock the winning sender ID before rehearsal.
@@ -69,7 +69,7 @@ Compare alphanumeric vs numeric ClickSend sender ID across all three Guam carrie
 
 1. **Setup (5 min):**
    - Open `golf.shimizu-technology.com/admin/events/<maw-2027-slug>/raffle?org=make-a-wish-guam` on operator laptop.
-   - Click **Open TV Screen** (opens `?display=tv&operator=1`) on the projector display and confirm the single-screen board fits `1600×900` / `1440×900` with zero scroll and zero public operator clutter on attendee phones.
+   - Click **Open TV Screen** from the signed-in raffle admin page. Confirm the board fits `1600×900` and `1440×900` with zero scroll. The operator can exit TV mode to adjust the display with event draw access. A signed-out or unauthorized viewer opening an operator link sees the public TV board.
 2. **POS Ticket Sales & Double-Entry Phone Check (10 min):**
    - Sell quick-bundle and custom-quantity raffle tickets on a volunteer phone.
    - Confirm buyer name is required, mismatched phone confirmation blocks submission, bare `+1671` prefixes are rejected, and read-back formatting is clear.
@@ -138,11 +138,18 @@ On Dec 15, Leon removed Sentry from gate 8. The RLS verification and live $1 Str
 | 2 | S3 media copied with HafaGolf-scoped IAM user; all logos/prize images return `HTTP 200` | Yes | HafaGolf Lead | `[ ]` |
 | 3 | 2026 → 2027 clone verified (`draft`, clean deadlines, `MAWG27-` ticket prefix) | Yes | HafaGolf Lead | `[ ]` |
 | 4 | ClickSend SMS delivered & webhook-confirmed on real IT&E, Docomo Pacific, and GTA phones | Yes | Leon + Lead | `[ ]` |
-| 5 | Resend email delivered & Svix webhook-confirmed | Yes | Leon + Lead | `[ ]` |
+| 5 | Pre-sales production receipt reached the approved test inbox and its genuine Resend webhook passed Svix verification | Yes | Leon + Lead | `[ ]` |
 | 6 | Draw rehearsal completed & signed off by Mr. Eric's team (POS, double-entry phone, Needs Attention resend, readiness modal, single-screen TV winner hold) | Yes | Program Lead + Mr. Eric | `[ ]` |
 | 7 | `golfforwishes.com` + `www` live over HTTPS on HafaGolf with correct edge OG tags & `wish.org/guamcnmi` link | Yes | Leon | `[ ]` |
 | 8 | HafaGolf production RLS verified (`hafagolf_app`), $1 live Stripe charge + refund verified | Yes | Leon + Lead | `[ ]` |
 | 9 | Printed Alpha Check-In Backup Sheet + manual paper raffle fallback kit ready | Yes | Event Ops | `[ ]` |
+
+### Gate 5 — Production receipt check before sales open
+
+1. Get Leon’s approval for the production test window, the isolated synthetic event, and cleanup of the exact test records. Keep live MAW sales closed. Use the existing production HafaGolf Resend sender and webhook. In Resend, confirm the existing callback points to `/api/v1/webhooks/resend` on the approved production API and subscribes to `email.delivered`. In HafaGolf, confirm `RESEND_WEBHOOK_SECRET` is configured by checking presence only. Stop if either preflight fails and send the configuration gap to Leon.
+2. Use a clearly marked synthetic draft event with raffle enabled and public registration closed. A production-authorized operator confirms the exact organization ID, event ID, database and host before writing. Read the approved receipts destination from the private QA record. Create one synthetic raffle ticket in that draft event with a demo buyer name, no phone, `price_cents: 0`, `payment_status: "paid"` and `payment_method: "comp"`. Keep its ID. From the scoped HafaGolf API console, call `RaffleMailer.purchase_confirmation_email(tickets: [ticket], buyer_email: approved_inbox, buyer_name: ticket.purchaser_name, tournament: event)` once. This uses the raffle receipt template and records a delivery without creating a sale batch or charging anyone.
+3. Record the `MessageDelivery` ID and Resend message ID from that ticket’s `raffle_ticket_confirmation` row. Check the approved inbox read-only for the exact receipt and ticket number. In Resend’s webhook attempt history, find `email.delivered` for that same message ID. Verify an HTTP 200 from HafaGolf and confirm the response refers to the local delivery ID. Read that exact production row and check `status = delivered`, `provider_status_text = email.delivered`, and a non-null `delivered_at`. Record those results and timestamps. A receipt alone leaves this gate open.
+4. In the approved production window, clean up in one transaction scoped to the synthetic tenant and event. Match the exact delivery ID to that ticket, its Resend message ID and purpose. Delete that one delivery row and its one synthetic ticket. Verify both are absent and the event has zero paid raffle tickets. If the draft event was created just for this check, delete the empty draft under the same approval. Stop on any mismatch and report it to the program lead. Preserve the sanitized evidence of the send, callback and cleanup.
 
 ### Fallback Decision (If Any Critical Gate Fails on Feb 22)
 

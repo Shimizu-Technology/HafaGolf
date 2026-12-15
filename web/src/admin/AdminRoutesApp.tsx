@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ClerkProvider, useAuth, useUser } from '@clerk/react';
 import { usePostHog } from 'posthog-js/react';
 import { AlertTriangle } from 'lucide-react';
@@ -20,6 +20,7 @@ import { PaymentReconciliationPage } from '../pages/PaymentReconciliationPage';
 import { OrgCheckInPage } from '../pages/OrgCheckInPage';
 import { GroupManagementPage } from '../pages/GroupManagementPage';
 import { RaffleManagementPage } from '../pages/RaffleManagementPage';
+import { RaffleBoardPage } from '../pages/RaffleBoardPage';
 import { SponsorManagementPage } from '../pages/SponsorManagementPage';
 import { EmployeeNumbersPage } from '../pages/EmployeeNumbersPage';
 import { OrgSettingsPage } from '../pages/OrgSettingsPage';
@@ -111,6 +112,18 @@ function LegacyTournamentRedirect({ suffix = '', fallbackPath = '/admin/events' 
   return <Navigate to={{ pathname: tournamentSlug ? `/admin/events/${tournamentSlug}${suffix}` : fallbackPath, search }} replace />;
 }
 
+function RaffleProjectorPage() {
+  const { tournamentSlug } = useParams();
+  const [params] = useSearchParams();
+  const orgSlug = params.get('org') || undefined;
+
+  return (
+    <OrganizationProvider orgSlug={orgSlug} fallbackPath="">
+      <RaffleBoardPage key={JSON.stringify([orgSlug, tournamentSlug])} fromAdminProjector />
+    </OrganizationProvider>
+  );
+}
+
 export default function AdminRoutesApp() {
   if (!PUBLISHABLE_KEY) {
     return (
@@ -134,6 +147,7 @@ export default function AdminRoutesApp() {
         <PostHogClerkIdentitySync />
         <Routes>
           <Route path="login" element={<AdminLoginPage />} />
+          <Route path="events/:tournamentSlug/raffle/projector" element={<RaffleProjectorPage />} />
           <Route element={<AdminShellPage />}>
             <Route index element={<OrgAdminDashboard />} />
             <Route path="platform" element={<AdminOnlyRoute superAdminOnly><PlatformConsolePage /></AdminOnlyRoute>} />

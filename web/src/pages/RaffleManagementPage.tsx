@@ -1,6 +1,7 @@
 import { useLatestRequest } from '../hooks/useLatestRequest';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useVisibilityPolling } from '../hooks/useVisibilityPolling';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '@clerk/react';
 import { useOrganization } from '../components/OrganizationProvider';
@@ -45,6 +46,7 @@ import {
 import toast from 'react-hot-toast';
 import type { ActivityLog } from '../services/api';
 import { adminEventPath } from '../utils/adminRoutes';
+import { isLocalDevHost } from '../utils/adminHost';
 import { formatDate, formatDateTime } from '../utils/dates';
 import { formatPhoneReadback, validateRafflePhonePair } from '../utils/rafflePhone';
 import {
@@ -55,6 +57,8 @@ import {
 import { RaffleConfirmSaleModal, type RaffleSaleDetails } from '../components/RaffleConfirmSaleModal';
 import { RaffleEditContactModal } from '../components/RaffleEditContactModal';
 import { RafflePreDrawModal, type PreDrawTarget } from '../components/RafflePreDrawModal';
+
+const DELIVERY_RECHECK_MS = [1000, 3000, 8000, 20000, 45000, 60000];
 
 interface Prize {
   id: number;
@@ -626,9 +630,11 @@ export const RaffleManagementPage: React.FC = () => {
 
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [prizes, setPrizes] = useState<Prize[]>([]);
-  const [tickets, setTickets] = useState<RaffleTicket[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [pagination, setPagination] = useState<Pagination | null>(null);
+  const [ticketList, setTicketList] = useState<{
+    query: string;
+    result: { tickets: RaffleTicket[]; pagination: Pagination | null } | null;
+  } | null>(null);
   const [ticketSearchInput, setTicketSearchInput] = useState('');
   const [ticketSearch, setTicketSearch] = useState('');
   const [ticketFilter, setTicketFilter] = useState<'' | 'needs_attention' | 'purchased' | 'complimentary' | 'winners' | 'voided'>('');
@@ -664,6 +670,7 @@ export const RaffleManagementPage: React.FC = () => {
   // Ticket detail expand & contact edit modal
   const [expandedTicketId, setExpandedTicketId] = useState<number | null>(null);
   const [editingContactTicket, setEditingContactTicket] = useState<RaffleTicket | null>(null);
+  const [deliveryRefresh, setDeliveryRefresh] = useState<{ scope: string; startedAt: number } | null>(null);
 
   // Activity log
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
@@ -724,33 +731,60 @@ export const RaffleManagementPage: React.FC = () => {
     if (prizePage > prizeTotalPages) setPrizePage(prizeTotalPages);
   }, [prizePage, prizeTotalPages]);
 
-  const fetchTickets = useCallback(async (tournamentId?: string, search?: string, filter?: string, page?: number) => {
-    const tid = tournamentId || tournament?.id;
-    if (!tid) return;
+  const raffleScope = `${organization?.slug}/${tournamentSlug}`;
+  const startRefresh = useLatestRequest(raffleScope);
+  const ticketQuery = JSON.stringify([raffleScope, tournament?.id, ticketSearch, ticketFilter, ticketPage]);
+  const startTicketRefresh = useLatestRequest(ticketQuery);
+  const currentList = ticketList?.query === ticketQuery ? ticketList : null;
+  const tickets = currentList?.result?.tickets ?? [];
+  const pagination = currentList?.result?.pagination;
+
+  const fetchTickets = useCallback(async () => {
+    if (!tournament?.id) return;
+    const isCurrent = startTicketRefresh();
+    if (!isCurrent()) return;
 
     try {
       const token = await getToken();
+      if (!isCurrent()) return;
+
       const params = new URLSearchParams();
-      if (search) params.set('search', search);
-      if (filter) params.set('type', filter);
-      params.set('page', String(page || 1));
+      if (ticketSearch) params.set('search', ticketSearch);
+      if (ticketFilter) params.set('type', ticketFilter);
+      params.set('page', String(ticketPage));
       params.set('per_page', '50');
 
       const ticketsRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/v1/tournaments/${tid}/raffle/admin/tickets?${params}`,
-        { headers: { 'Authorization': `Bearer ${token}` } }
+        `${import.meta.env.VITE_API_URL}/api/v1/tournaments/${tournament.id}/raffle/admin/tickets?${params}`,
+        { cache: 'no-store', headers: { 'Authorization': `Bearer ${token}` } }
       );
+      if (!ticketsRes.ok) throw new Error('Failed to load tickets');
       const ticketsData = await ticketsRes.json();
-      setTickets(ticketsData.tickets || []);
+      if (!isCurrent()) return;
       setStats(ticketsData.stats || null);
-      setPagination(ticketsData.pagination || null);
+      const lastPage = Math.max(1, ticketsData.pagination?.total_pages ?? ticketPage);
+      if (ticketPage > lastPage) {
+        setTicketPage(lastPage);
+        return;
+      }
+      setTicketList({
+        query: ticketQuery,
+        result: { tickets: ticketsData.tickets || [], pagination: ticketsData.pagination || null },
+      });
     } catch {
-      // stats/tickets fail silently - main data already loaded
+      if (isCurrent()) setTicketList({ query: ticketQuery, result: null });
     }
-  }, [tournament?.id, getToken]);
+  }, [tournament?.id, ticketSearch, ticketFilter, ticketPage, ticketQuery, getToken, startTicketRefresh]);
 
-  const raffleScope = `${organization?.slug}/${tournamentSlug}`;
-  const startRefresh = useLatestRequest(raffleScope);
+  const currentTicketRequest = useRef<{
+    scope: string;
+    tournamentId: Tournament['id'] | undefined;
+    fetch: typeof fetchTickets;
+  } | null>(null);
+  useLayoutEffect(() => {
+    currentTicketRequest.current = { scope: raffleScope, tournamentId: tournament?.id, fetch: fetchTickets };
+    return () => { currentTicketRequest.current = null; };
+  }, [raffleScope, tournament?.id, fetchTickets]);
 
   useEffect(() => {
     setPendingSale(null);
@@ -809,9 +843,34 @@ export const RaffleManagementPage: React.FC = () => {
   useEffect(() => {
     if (tournament?.id) {
       setExpandedTicketId(null);
-      void fetchTickets(tournament.id, ticketSearch, ticketFilter, ticketPage);
+      void fetchTickets();
     }
-  }, [tournament?.id, ticketSearch, ticketFilter, ticketPage, fetchTickets]);
+  }, [tournament?.id, fetchTickets]);
+
+  useVisibilityPolling(fetchTickets, 0, { enabled: activeTab === 'tickets' });
+
+  useEffect(() => {
+    if (activeTab !== 'tickets' || deliveryRefresh?.scope !== raffleScope) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    let stopped = false;
+
+    // A resend can be accepted before the provider callback updates its status.
+    const schedule = () => {
+      const elapsed = Date.now() - deliveryRefresh.startedAt;
+      const next = DELIVERY_RECHECK_MS.find((delay) => delay > elapsed);
+      if (next === undefined) return;
+      timeout = setTimeout(async () => {
+        if (!document.hidden) await fetchTickets();
+        if (!stopped) schedule();
+      }, next - elapsed);
+    };
+
+    schedule();
+    return () => {
+      stopped = true;
+      clearTimeout(timeout);
+    };
+  }, [activeTab, deliveryRefresh, fetchTickets, raffleScope]);
 
   const fetchActivityLogs = useCallback(async () => {
     if (!tournament?.id) return;
@@ -835,13 +894,11 @@ export const RaffleManagementPage: React.FC = () => {
 
   const refreshRaffle = useCallback(async () => {
     await fetchData();
-    if (tournament?.id) {
-      await fetchTickets(tournament.id, ticketSearch, ticketFilter, ticketPage);
-    }
+    await fetchTickets();
     if (activeTab === 'activity') {
       await fetchActivityLogs();
     }
-  }, [activeTab, fetchActivityLogs, fetchData, fetchTickets, ticketFilter, ticketPage, ticketSearch, tournament?.id]);
+  }, [activeTab, fetchActivityLogs, fetchData, fetchTickets]);
 
   useEffect(() => {
     if (activeTab === 'activity') {
@@ -1304,7 +1361,8 @@ export const RaffleManagementPage: React.FC = () => {
       }
       const data = await res.json();
       toast.success(data.message);
-      await fetchTickets(tournament.id, ticketSearch, ticketFilter, ticketPage);
+      const request = currentTicketRequest.current;
+      if (request?.scope === raffleScope && request.tournamentId === tournament.id) await request.fetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to void ticket');
     } finally {
@@ -1323,6 +1381,18 @@ export const RaffleManagementPage: React.FC = () => {
       </div>
     );
   }
+
+  const orgQuery = new URLSearchParams(organization?.slug ? { org: organization.slug } : {});
+  const publicHost = !isLocalDevHost(window.location.hostname) && organization?.primary_host;
+  const publicBoard = `${publicHost ? `https://${publicHost}` : ''}/${tournamentSlug}/raffle`;
+  const boardQuery = publicHost ? new URLSearchParams() : new URLSearchParams(orgQuery);
+  const publicBoardLink = boardQuery.size ? `${publicBoard}?${boardQuery}` : publicBoard;
+  boardQuery.set('display', 'tv');
+  orgQuery.set('display', 'tv');
+  orgQuery.set('operator', '1');
+  const projectorLink = canDraw
+    ? `${adminEventPath(tournamentSlug || '', 'raffle')}/projector?${orgQuery}`
+    : `${publicBoard}?${boardQuery}`;
 
   return (
     <div className="space-y-6 pb-20 lg:pb-0">
@@ -1348,14 +1418,14 @@ export const RaffleManagementPage: React.FC = () => {
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <Link
-                to={`/${tournamentSlug}/raffle?display=tv&operator=1`}
+                to={projectorLink}
                 className="px-3 sm:px-4 py-2 bg-white/20 rounded-lg hover:bg-white/30 text-sm font-medium whitespace-nowrap"
                 target="_blank"
               >
                 Open TV Screen
               </Link>
               <Link
-                to={`/${tournamentSlug}/raffle?operator=1`}
+                to={publicBoardLink}
                 className="px-3 sm:px-4 py-2 bg-white/10 rounded-lg hover:bg-white/20 text-sm whitespace-nowrap"
                 target="_blank"
               >
@@ -2270,10 +2340,27 @@ export const RaffleManagementPage: React.FC = () => {
                     </React.Fragment>
                     );
                   })}
-                  {tickets.length === 0 && (
+                  {!currentList && (
+                    <tr>
+                      <td colSpan={8} role="status" className="px-4 py-12 text-center text-slate-500">
+                        Loading tickets…
+                      </td>
+                    </tr>
+                  )}
+                  {currentList && !currentList.result && (
                     <tr>
                       <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
-                        {ticketFilter === 'needs_attention'
+                        <span role="alert">Could not load tickets.</span>{' '}
+                        <button type="button" onClick={fetchTickets} className="font-semibold text-brand-700 underline">
+                          Retry
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                  {currentList?.result && tickets.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
+                        {ticketFilter === 'needs_attention' && !ticketSearch
                           ? 'All active raffle tickets have confirmed deliveries.'
                           : ticketSearchInput || ticketFilter
                             ? 'No tickets match your search or filter.'
@@ -2296,6 +2383,7 @@ export const RaffleManagementPage: React.FC = () => {
                     <button
                       onClick={() => setTicketPage(p => Math.max(1, p - 1))}
                       disabled={pagination.page <= 1}
+                      aria-label="Previous ticket page"
                       className="p-1.5 rounded-lg border border-gray-300 text-gray-600 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <ChevronLeft className="w-4 h-4" />
@@ -2306,6 +2394,7 @@ export const RaffleManagementPage: React.FC = () => {
                     <button
                       onClick={() => setTicketPage(p => Math.min(pagination.total_pages, p + 1))}
                       disabled={pagination.page >= pagination.total_pages}
+                      aria-label="Next ticket page"
                       className="p-1.5 rounded-lg border border-gray-300 text-gray-600 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -2431,9 +2520,23 @@ export const RaffleManagementPage: React.FC = () => {
           tournamentId={tournament.id}
           getToken={getToken}
           onClose={() => setEditingContactTicket(null)}
-          onSuccess={() => {
+          onSuccess={(updatedTickets, sent) => {
+            const request = currentTicketRequest.current;
+            if (request?.scope !== raffleScope || request.tournamentId !== tournament.id) return;
             setEditingContactTicket(null);
-            void fetchTickets(tournament.id, ticketSearch, ticketFilter, ticketPage);
+            const updatedById = new Map(updatedTickets.map((ticket) => [ticket.id, ticket]));
+            setTicketList((current) => current?.result ? {
+              ...current,
+              result: {
+                ...current.result,
+                tickets: current.result.tickets.map((ticket) => {
+                  const updated = updatedById.get(ticket.id);
+                  return updated ? { ...ticket, ...updated } : ticket;
+                }),
+              },
+            } : current);
+            void request.fetch();
+            if (sent) setDeliveryRefresh({ scope: raffleScope, startedAt: Date.now() });
             if (activeTab === 'activity') {
               void fetchActivityLogs();
             }

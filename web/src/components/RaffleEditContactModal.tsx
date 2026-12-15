@@ -46,7 +46,7 @@ interface RaffleEditContactModalProps {
   tournamentId: string;
   getToken: () => Promise<string | null>;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (tickets: EditableRaffleTicket[], sent: boolean) => void;
 }
 
 const deliveryFailureMessage = (delivery?: DeliveryResults | null) => {
@@ -151,8 +151,8 @@ export const RaffleEditContactModal: React.FC<RaffleEditContactModalProps> = ({
         throw new Error(data.error || 'Failed to update contact');
       }
 
+      const channels = resend ? deliverySuccessLabels(data.delivery) : [];
       if (resend) {
-        const channels = deliverySuccessLabels(data.delivery);
         const ticketCount = data.ticket_count || 1;
         const ticketWord = ticketCount === 1 ? 'ticket' : 'tickets';
 
@@ -174,7 +174,7 @@ export const RaffleEditContactModal: React.FC<RaffleEditContactModalProps> = ({
         toast.success(data.message || 'Contact updated');
       }
 
-      onSuccess();
+      onSuccess(data.tickets || [], channels.length > 0);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update contact');
     } finally {
