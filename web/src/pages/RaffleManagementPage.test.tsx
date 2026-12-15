@@ -35,6 +35,7 @@ describe('Raffle Management', () => {
   let root: ReturnType<typeof createRoot>;
   let router: ReturnType<typeof createMemoryRouter>;
   let mutation: ReturnType<typeof vi.fn<(url: string, options: RequestInit) => Promise<Response>>>;
+  let ticketRows: Record<string, unknown>[];
 
   beforeEach(async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -42,14 +43,15 @@ describe('Raffle Management', () => {
     document.body.append(mount);
     root = createRoot(mount);
     mutation = vi.fn();
+    ticketRows = [{
+      id: 11, ticket_number: 'TIX-0011', purchaser_name: 'Demo Buyer', payment_status: 'paid',
+      price_cents: 500, is_winner: false,
+    }];
     vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit = {}) => {
-      if (options.method === 'POST') return mutation(url, options);
+      if (options.method === 'POST' || options.method === 'PATCH') return mutation(url, options);
       if (url.endsWith('/tournaments/spring-open')) return Response.json({ tournament });
       if (url.endsWith('/raffle/prizes')) return Response.json({ prizes: [prize, { ...prize, id: 2, name: 'Golf Clubs' }] });
-      if (url.includes('/raffle/admin/tickets')) return Response.json({ tickets: [{
-        id: 11, ticket_number: 'TIX-0011', purchaser_name: 'Demo Buyer', payment_status: 'paid',
-        price_cents: 500, is_winner: false,
-      }] });
+      if (url.includes('/raffle/admin/tickets')) return Response.json({ tickets: ticketRows });
       throw new Error(`Unexpected fetch: ${url}`);
     }));
     router = createMemoryRouter([{ path: '/admin/events/:tournamentSlug/raffle', element: <RaffleManagementPage /> }], {
@@ -60,6 +62,7 @@ describe('Raffle Management', () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    vi.useRealTimers();
     router.dispose();
     mount.remove();
     vi.clearAllMocks();
@@ -218,6 +221,45 @@ describe('Raffle Management', () => {
     await act(async () => button('Void Ticket', dialog).click());
     expect(mutation.mock.calls[0][0]).toMatch(/\/raffle\/tickets\/11\/void$/);
     expect(JSON.parse(mutation.mock.calls[0][1].body as string)).toEqual({ reason: 'Duplicate sale' });
+  });
+
+  it('updates delivery badges from the receipt after a resend without reloading the page', async () => {
+    vi.useFakeTimers();
+    const delivery = (status: string) => ({
+      sms: { status, error_text: status === 'failed' ? 'Invalid recipient' : null },
+      needs_attention: status !== 'delivered',
+    });
+    const failed = {
+      ...ticketRows[0], purchaser_phone: '+12025550131', raffle_sale_batch_id: 3,
+      delivery_status: delivery('failed'),
+    };
+    ticketRows = [failed, { ...failed, id: 12, ticket_number: 'TIX-0012' }];
+    await act(async () => button('Tickets (0)').click());
+    fill('input[placeholder^="Search"]', 'Demo Buyer');
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+
+    const table = mount.querySelector('table')!;
+    expect(table.textContent).toContain('SMS: Failed');
+    const edit = Array.from(mount.querySelectorAll('button')).find((item) => item.textContent?.trim() === 'Edit & Resend')!;
+    await act(async () => edit.click());
+    fill('#edit-contact-phone', '2025550132');
+    fill('#edit-contact-phone-confirm', '2025550132');
+
+    const accepted = ticketRows.map((ticket) => ({
+      ...ticket, purchaser_phone: '+12025550132', delivery_status: delivery('accepted'),
+    }));
+    mutation.mockImplementationOnce(async () => {
+      ticketRows = accepted;
+      return Response.json({ resent: true, tickets: accepted, delivery: { sms: { success: true } } });
+    });
+    await act(async () => button('Save & Resend').click());
+    expect(table.textContent).not.toContain('SMS: Failed');
+    expect(table.textContent?.match(/SMS: Pending/g)).toHaveLength(2);
+
+    ticketRows = accepted.map((ticket) => ({ ...ticket, delivery_status: delivery('delivered') }));
+    await act(async () => vi.advanceTimersByTimeAsync(2500));
+    expect(table.textContent?.match(/SMS: Delivered/g)).toHaveLength(2);
+    expect(mutation).toHaveBeenCalledTimes(1);
   });
 
   it('locks only the selected prize during a request and toggles using the returned claim state', async () => {

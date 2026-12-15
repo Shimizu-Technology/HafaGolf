@@ -157,15 +157,19 @@ export const RaffleBoardPage: React.FC = () => {
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const displayMode = searchParams.get('display');
-  const isTvMode = displayMode === 'tv' || displayMode === 'projector';
   const modeButtonRef = useRef<HTMLButtonElement>(null);
   const focusModeButton = useRef(false);
   const motionOk = useMotionOk();
   const { organization } = useOrganization();
-  const { isClerkAvailable, isLoaded, isSignedIn } = useClerkAuthBridge();
-  const isOperator = Boolean((isClerkAvailable && isLoaded && isSignedIn) || searchParams.get('operator') === '1' || isTvMode);
+  const { isClerkAvailable, isLoaded, isSignedIn, getToken } = useClerkAuthBridge();
   const orgSlug = organization?.slug || getDefaultOrgSlug();
   const [data, setData] = useState<RaffleBoardData | null>(null);
+  const [operatorScope, setOperatorScope] = useState<string | null>(null);
+  const tournamentId = data?.tournament.id;
+  const boardScope = JSON.stringify([orgSlug, tournamentSlug, tournamentId]);
+  const isOperator = isClerkAvailable && isLoaded && isSignedIn && operatorScope === boardScope;
+  const isTvMode = displayMode === 'tv' || displayMode === 'projector' ||
+    (searchParams.get('operator') === '1' && !isOperator);
   const hasDataRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -186,15 +190,41 @@ export const RaffleBoardPage: React.FC = () => {
   const drawSafetyTimeoutRef = useRef<number | null>(null);
   const drawStartRef = useRef<{ drawId: string; startedAt: number } | null>(null);
 
+  useEffect(() => {
+    setOperatorScope(null);
+    if (!isClerkAvailable || !isLoaded || !isSignedIn || !tournamentId) return;
+
+    const request = new AbortController();
+    async function checkDrawAccess() {
+      try {
+        const token = await getToken();
+        if (!token || request.signal.aborted) return;
+        const response = await fetch(
+          `${import.meta.env.VITE_API_URL}/api/v1/tournaments/${tournamentId}/raffle/draw_readiness`,
+          { method: 'HEAD', cache: 'no-store', headers: { Authorization: `Bearer ${token}` }, signal: request.signal },
+        );
+        if (response.ok && !request.signal.aborted) setOperatorScope(boardScope);
+      } catch {
+        // Keep the public display available if the permission check is unavailable.
+      }
+    }
+
+    void checkDrawAccess();
+    return () => request.abort();
+  }, [boardScope, getToken, isClerkAvailable, isLoaded, isSignedIn, tournamentId]);
+
   const changeDisplayMode = useCallback((tv: boolean) => {
     focusModeButton.current = true;
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       if (tv) next.set('display', 'tv');
-      else next.delete('display');
+      else {
+        next.delete('display');
+        if (!isOperator) next.delete('operator');
+      }
       return next;
     }, { replace: true, preventScrollReset: true });
-  }, [setSearchParams]);
+  }, [isOperator, setSearchParams]);
 
   useEffect(() => {
     if (focusModeButton.current && modeButtonRef.current) {
@@ -847,6 +877,7 @@ export const RaffleBoardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={toggleHoldWinnerMode}
+                      aria-pressed={holdWinnerOnScreen}
                       className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors w-full sm:w-auto ${
                         holdWinnerOnScreen
                           ? 'border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100'
@@ -927,6 +958,7 @@ export const RaffleBoardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={toggleHoldWinnerMode}
+                    aria-pressed={holdWinnerOnScreen}
                     className={`inline-flex min-h-[44px] items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                       holdWinnerOnScreen
                         ? 'bg-white/20 text-white hover:bg-white/30'

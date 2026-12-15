@@ -69,7 +69,7 @@ Compare alphanumeric vs numeric ClickSend sender ID across all three Guam carrie
 
 1. **Setup (5 min):**
    - Open `golf.shimizu-technology.com/admin/events/<maw-2027-slug>/raffle?org=make-a-wish-guam` on operator laptop.
-   - Click **Open TV Screen** (opens `?display=tv&operator=1`) on the projector display and confirm the single-screen board fits `1600×900` / `1440×900` with zero scroll and zero public operator clutter on attendee phones.
+   - Click **Open TV Screen** from the signed-in raffle admin page. Confirm the board fits `1600×900` and `1440×900` with zero scroll. The operator can exit TV mode to adjust the display with event draw access. A signed-out or unauthorized viewer opening an operator link sees the public TV board.
 2. **POS Ticket Sales & Double-Entry Phone Check (10 min):**
    - Sell quick-bundle and custom-quantity raffle tickets on a volunteer phone.
    - Confirm buyer name is required, mismatched phone confirmation blocks submission, bare `+1671` prefixes are rejected, and read-back formatting is clear.
