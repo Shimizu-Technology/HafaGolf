@@ -28,6 +28,8 @@ import { RaffleTicketCheck } from '../components/RaffleTicketCheck';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { useClerkAuthBridge } from '../contexts/ClerkAuthBridge';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { isLocalDevHost } from '../utils/adminHost';
+import { adminEventPath } from '../utils/adminRoutes';
 import {
   applyServerHoldPreference,
   AUTO_DISMISS_DELAY_MS,
@@ -153,7 +155,7 @@ function SponsorLogo({ url }: { url: string }) {
   );
 }
 
-export const RaffleBoardPage: React.FC = () => {
+export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fromAdminProjector }) => {
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const displayMode = searchParams.get('display');
@@ -163,6 +165,17 @@ export const RaffleBoardPage: React.FC = () => {
   const { organization } = useOrganization();
   const { isClerkAvailable, isLoaded, isSignedIn, getToken } = useClerkAuthBridge();
   const orgSlug = organization?.slug || getDefaultOrgSlug();
+  const tournamentPath = `/${tournamentSlug}`;
+  const isLocal = isLocalDevHost(window.location.hostname);
+  const localOrg = searchParams.get('org');
+  const tournamentLink = isLocal && localOrg
+    ? `${tournamentPath}?${new URLSearchParams({ org: localOrg })}`
+    : tournamentPath;
+  const backToTournament = fromAdminProjector && !isLocal
+    ? organization?.primary_host
+      ? `https://${organization.primary_host}${tournamentPath}`
+      : `${adminEventPath(tournamentSlug || '')}?${new URLSearchParams({ org: orgSlug })}`
+    : tournamentLink;
   const [data, setData] = useState<RaffleBoardData | null>(null);
   const [operatorScope, setOperatorScope] = useState<string | null>(null);
   const tournamentId = data?.tournament.id;
@@ -554,7 +567,7 @@ export const RaffleBoardPage: React.FC = () => {
           <p className="mt-3 text-neutral-500 leading-relaxed">{error}</p>
           {isTvMode ? <div className="mt-6">{exitTvButton}</div> : (
           <Link
-            to={`/${tournamentSlug}`}
+            to={backToTournament}
             className="inline-flex items-center gap-2 mt-6 px-6 py-2.5 text-sm font-semibold text-brand-foreground bg-brand-600 rounded-full transition-colors hover:bg-brand-700"
           >
             Back to Tournament
@@ -581,7 +594,7 @@ export const RaffleBoardPage: React.FC = () => {
           </p>
           {isTvMode ? <div className="mt-6">{exitTvButton}</div> : (
           <Link
-            to={`/${tournamentSlug}`}
+            to={backToTournament}
             className="inline-flex items-center gap-2 mt-6 px-6 py-2.5 text-sm font-semibold text-brand-foreground bg-brand-600 rounded-full transition-colors hover:bg-brand-700"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -920,7 +933,7 @@ export const RaffleBoardPage: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1 basis-64">
               <Link
-                to={`/${tournamentSlug}`}
+                to={backToTournament}
                 className="inline-flex items-center gap-1 text-white/70 hover:text-white text-sm transition-colors mb-2"
               >
                 <ChevronLeft className="w-4 h-4" />

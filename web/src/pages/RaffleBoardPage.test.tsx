@@ -7,11 +7,13 @@ import { ClerkAuthBridgeContext, defaultClerkAuthBridge } from '../contexts/Cler
 import { RaffleBoardPage } from './RaffleBoardPage';
 
 const cable = vi.hoisted(() => ({ subscribe: vi.fn() }));
+const isLocalDevHost = vi.hoisted(() => vi.fn(() => true));
+vi.mock('../utils/adminHost', () => ({ isLocalDevHost }));
 vi.mock('@rails/actioncable', () => ({
   createConsumer: () => ({ subscriptions: { create: cable.subscribe }, disconnect: vi.fn() }),
 }));
 vi.mock('../components/OrganizationProvider', () => ({
-  useOrganization: () => ({ organization: { slug: 'test-org' } }),
+  useOrganization: () => ({ organization: { slug: 'test-org', primary_host: 'golf.example.test' } }),
 }));
 vi.mock('../components/SignedInAdminBar', () => ({ SignedInAdminBar: () => <p>Admin tools</p> }));
 vi.mock('../hooks/useVisibilityPolling', () => ({ useVisibilityPolling: () => {} }));
@@ -43,6 +45,7 @@ describe('Raffle Board', () => {
     root = createRoot(mount);
     holdOnScreen = true;
     drawAccessStatus = 200;
+    isLocalDevHost.mockReturnValue(true);
     lookup = vi.fn();
     vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
       if (url.endsWith('/raffle/draw_readiness') && options?.method === 'HEAD') {
@@ -64,14 +67,17 @@ describe('Raffle Board', () => {
     vi.unstubAllGlobals();
   });
 
-  async function render(search = '', signedIn = false) {
+  async function render(search = '', signedIn = false, fromAdminProjector = false) {
     const auth = signedIn ? {
       isClerkAvailable: true, isLoaded: true, isSignedIn: true, getToken: async () => 'synthetic-token',
     } : defaultClerkAuthBridge;
-    router = createMemoryRouter([{ path: '/:tournamentSlug/raffle', element: (
-      <ClerkAuthBridgeContext.Provider value={auth}><RaffleBoardPage /></ClerkAuthBridgeContext.Provider>
+    const route = fromAdminProjector ? '/admin/events/:tournamentSlug/raffle/projector' : '/:tournamentSlug/raffle';
+    router = createMemoryRouter([{ path: route, element: (
+      <ClerkAuthBridgeContext.Provider value={auth}>
+        <RaffleBoardPage fromAdminProjector={fromAdminProjector} />
+      </ClerkAuthBridgeContext.Provider>
     ) }], {
-      initialEntries: [`/spring-open/raffle${search}`],
+      initialEntries: [`${route.replace(':tournamentSlug', 'spring-open')}${search}`],
     });
     await act(async () => root.render(<RouterProvider router={router} />));
   }
@@ -188,6 +194,17 @@ describe('Raffle Board', () => {
     expect(router.state.location.search).toBe('?source=banquet');
     expect(mount.textContent).toContain('Check My Ticket');
     expect(document.activeElement).toBe(button('TV / Projector Mode'));
+  });
+
+  it.each([
+    [false, 'https://golf.example.test/spring-open'],
+    [true, '/spring-open?org=test-org'],
+  ])('links back to the selected tournament after leaving the admin projector (local: %s)', async (local, href) => {
+    isLocalDevHost.mockReturnValue(local);
+    await render('?org=test-org&display=tv&operator=1', true, true);
+    await act(async () => button('Exit TV Mode').click());
+    const backLink = Array.from(mount.querySelectorAll('a')).find((link) => link.textContent?.trim() === 'Back to Tournament');
+    expect(backLink?.getAttribute('href')).toBe(href);
   });
 
   it('opens the projector alias and shows a live draw, held winner and cleared spotlight', async () => {

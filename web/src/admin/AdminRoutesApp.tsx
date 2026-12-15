@@ -119,7 +119,7 @@ function RaffleProjectorPage() {
 
   return (
     <OrganizationProvider orgSlug={orgSlug} fallbackPath="">
-      <RaffleBoardPage key={JSON.stringify([orgSlug, tournamentSlug])} />
+      <RaffleBoardPage key={JSON.stringify([orgSlug, tournamentSlug])} fromAdminProjector />
     </OrganizationProvider>
   );
 }
