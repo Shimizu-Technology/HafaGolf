@@ -295,15 +295,30 @@ module Api
           payment_config = organization.effective_payment_config
         end
 
+        client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
+        if client_key.present? && (prior_op = Payments::StripeReconciler.recorded_operation(donation, client_key))
+          render json: {
+            donation: donation.admin_json,
+            refund: {
+              id: prior_op["refund_id"],
+              amount_cents: prior_op["amount_cents"].to_i,
+              status: prior_op["status"] || "succeeded",
+              full_refund: donation.payment_status == "refunded"
+            },
+            message: donation.payment_status == "refunded" ? "Donation refunded" : "Partial refund processed"
+          }
+          return
+        end
+
         unless donation.payment_status == "paid" && donation.refundable_cents.positive?
           render json: { error: "Only paid donations with a remaining balance can be refunded." }, status: :unprocessable_entity
           return
         end
 
-        requested_cents = params[:amount_cents].present? ? params[:amount_cents].to_i : donation.refundable_cents
-        if requested_cents <= 0 || requested_cents > donation.refundable_cents
+        requested_cents = parse_refund_amount_cents(default_cents: donation.refundable_cents)
+        if requested_cents == :invalid || requested_cents <= 0 || requested_cents > donation.refundable_cents
           render json: {
-            error: "Refund amount must be between 1 and #{donation.refundable_cents} cents."
+            error: "Refund amount must be an integer between 1 and #{donation.refundable_cents} cents."
           }, status: :unprocessable_entity
           return
         end
@@ -335,7 +350,6 @@ module Api
               return
             end
 
-            client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
             idempotency_key = client_key ? "donation-refund-#{donation.id}-#{client_key}" : "donation-refund-#{donation.id}-#{SecureRandom.uuid}"
 
             begin
@@ -366,7 +380,8 @@ module Api
             admin: current_admin,
             refund_id: stripe_refund&.id,
             refund_status: stripe_refund&.status || "succeeded",
-            reason: reason
+            reason: reason,
+            operation_key: client_key
           )
         rescue Payments::StripeReconciler::InvalidRefundError => e
           render json: { error: e.message }, status: :unprocessable_entity

@@ -928,24 +928,12 @@ module Api
 
           old_group = golfer.group
 
-          # Process refund first; only detach group after successful refund
+          # Process refund first; only detach group after successful refund (golfer_refunded is logged once by StripeReconciler)
           stripe_refund = golfer.process_refund!(
             admin: current_admin,
             reason: reason,
             clear_group_assignment: old_group.present?
           )
-
-          begin
-            ActivityLog.log(
-              admin: current_admin,
-              action: 'golfer_refunded',
-              target: golfer,
-              details: "Refunded #{golfer.name} - $#{'%.2f' % (stripe_refund.amount / 100.0)}",
-              metadata: { reason: reason, refund_id: stripe_refund.id, amount_cents: stripe_refund.amount }
-            )
-          rescue StandardError => e
-            Rails.logger.error("Failed to log refund activity: #{e.message}")
-          end
 
           begin
             ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {

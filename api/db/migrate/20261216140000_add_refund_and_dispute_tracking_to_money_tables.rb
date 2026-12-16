@@ -44,10 +44,11 @@ class AddRefundAndDisputeTrackingToMoneyTables < ActiveRecord::Migration[8.1]
     add_check_constraint :sponsors, "dispute_amount_cents >= 0", name: "sponsors_dispute_amount_non_negative"
     add_check_constraint :sponsors, "jsonb_typeof(stripe_refund_ids) = 'object'", name: "sponsors_stripe_refund_ids_object"
 
-    # Raffle tickets: add cent-exact refund tracking, refund idempotency map, and dispute tracking
+    # Raffle tickets: add cent-exact refund tracking, refund idempotency map, origin, and dispute tracking
     add_column :raffle_tickets, :refund_amount_cents, :integer, default: 0, null: false
     add_column :raffle_tickets, :refunded_at, :datetime
     add_column :raffle_tickets, :stripe_refund_id, :string
+    add_column :raffle_tickets, :stripe_account_origin, :string
     add_column :raffle_tickets, :stripe_refund_ids, :jsonb, default: {}, null: false
     add_column :raffle_tickets, :dispute_id, :string
     add_column :raffle_tickets, :dispute_status, :string

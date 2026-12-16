@@ -331,6 +331,13 @@ module Api
 
         Rails.logger.info("Golfer #{golfer.id} marked as paid via webhook (#{origin_tag})")
 
+        begin
+          golfer.create_raffle_tickets!
+          golfer.create_purchased_raffle_tickets!
+        rescue StandardError => e
+          Rails.logger.warn("Failed to create raffle tickets for golfer #{golfer.id} (webhook): #{e.message}")
+        end
+
         GolferMailer.payment_confirmation_email(golfer).deliver_later
         AdminMailer.notify_payment_received(golfer).deliver_later(wait: 2.seconds)
 

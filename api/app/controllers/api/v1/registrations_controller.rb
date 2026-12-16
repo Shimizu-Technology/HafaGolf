@@ -396,6 +396,22 @@ module Api
           payment_config = organization.effective_payment_config
         end
 
+        client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
+        if client_key.present? && (prior_op = Payments::StripeReconciler.recorded_operation(@registration, client_key))
+          serialized = with_user_rls_context { RegistrationSerializer.new(@registration.reload).as_json }
+          render json: {
+            registration: serialized,
+            refund: {
+              id: prior_op["refund_id"],
+              amount_cents: prior_op["amount_cents"].to_i,
+              status: prior_op["status"] || "succeeded",
+              full_refund: @registration.payment_status == "refunded"
+            },
+            message: @registration.payment_status == "refunded" ? "Registration refunded" : "Partial refund processed"
+          }
+          return
+        end
+
         gross = @registration.payment_amount_cents.to_i
         gross = @registration.expected_entry_fee_cents + @registration.add_ons_total_cents if gross <= 0
         remaining = [gross - @registration.refund_amount_cents.to_i, 0].max
@@ -405,9 +421,9 @@ module Api
           return
         end
 
-        requested_cents = params[:amount_cents].present? ? params[:amount_cents].to_i : remaining
-        if requested_cents <= 0 || requested_cents > remaining
-          render json: { error: "Refund amount must be between 1 and #{remaining} cents." }, status: :unprocessable_entity
+        requested_cents = parse_refund_amount_cents(default_cents: remaining)
+        if requested_cents == :invalid || requested_cents <= 0 || requested_cents > remaining
+          render json: { error: "Refund amount must be an integer between 1 and #{remaining} cents." }, status: :unprocessable_entity
           return
         end
 
@@ -438,7 +454,6 @@ module Api
               return
             end
 
-            client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
             idempotency_key = client_key ? "registration-refund-#{@registration.id}-#{client_key}" : "registration-refund-#{@registration.id}-#{SecureRandom.uuid}"
 
             begin
@@ -469,7 +484,8 @@ module Api
             admin: current_user,
             refund_id: stripe_refund&.id,
             refund_status: stripe_refund&.status || "succeeded",
-            reason: reason
+            reason: reason,
+            operation_key: client_key
           )
         rescue Payments::StripeReconciler::InvalidRefundError => e
           render json: { error: e.message }, status: :unprocessable_entity

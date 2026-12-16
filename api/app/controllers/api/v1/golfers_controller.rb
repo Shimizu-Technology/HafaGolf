@@ -429,9 +429,9 @@ module Api
             message: "Refund processed successfully"
           }
 
-          # NON-CRITICAL: Log group removal & refund inside short RLS context (wrapped in rescue)
-          with_user_rls_context do
-            if old_group.present?
+          # NON-CRITICAL: Log group removal inside short RLS context (golfer_refunded is logged once by StripeReconciler)
+          if old_group.present?
+            with_user_rls_context do
               begin
                 ActivityLog.log(
                   admin: current_admin,
@@ -442,22 +442,6 @@ module Api
               rescue StandardError => e
                 Rails.logger.error("Failed to log group removal: #{e.message}")
               end
-            end
-
-            begin
-              ActivityLog.log(
-                admin: current_admin,
-                action: 'golfer_refunded',
-                target: golfer,
-                details: "Refunded #{golfer.name} - $#{'%.2f' % (stripe_refund.amount / 100.0)}",
-                metadata: {
-                  reason: reason,
-                  refund_id: stripe_refund.id,
-                  amount_cents: stripe_refund.amount
-                }
-              )
-            rescue StandardError => e
-              Rails.logger.error("Failed to log refund activity: #{e.message}")
             end
           end
 

@@ -211,6 +211,13 @@ module Settlements
         end
       end
 
+      # Preserve partial refund cents already recorded on disputed platform raffle tickets so opening a dispute never drops refunded cents.
+      disputed_raffle_refunds = raffle_tickets.sum do |ticket|
+        next 0 unless ticket.payment_status == "disputed" && @payment_config.platform_collect? && ticket.stripe_payment_intent_id.present?
+
+        [ticket.refund_amount_cents.to_i, ticket.price_cents.to_i].min
+      end
+
       raffle_by_intent.each do |intent_id, tickets|
         batch_gross = tickets.sum { |t| t.price_cents.to_i }
         batch_refund = tickets.sum do |t|
@@ -378,7 +385,7 @@ module Settlements
       reg_refunds = platform_reg_charges.sum { |c| c[:refund_cents] }
       reg_fees = platform_reg_charges.sum { |c| c[:fee_cents] }
       raffle_gross = platform_raffle_charges.sum { |c| c[:amount_cents] }
-      raffle_refunds = platform_raffle_charges.sum { |c| c[:refund_cents] }
+      raffle_refunds = platform_raffle_charges.sum { |c| c[:refund_cents] } + disputed_raffle_refunds
       raffle_fees = platform_raffle_charges.sum { |c| c[:fee_cents] }
       sponsor_gross = platform_sponsor_charges.sum { |c| c[:amount_cents] }
       sponsor_refunds = platform_sponsor_charges.sum { |c| c[:refund_cents] }

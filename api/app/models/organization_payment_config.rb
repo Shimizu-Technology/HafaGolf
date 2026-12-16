@@ -58,7 +58,8 @@ class OrganizationPaymentConfig < ApplicationRecord
 
   def expected_stripe_account_origin
     if platform_collect?
-      if effective_test_mode? || StripeConfig.platform_secret_key.to_s.start_with?("sk_test_")
+      key = StripeConfig.platform_secret_key.to_s
+      if effective_test_mode? || key.start_with?("sk_test_", "rk_test_")
         "platform_test"
       else
         "platform_live"

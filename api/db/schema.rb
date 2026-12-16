@@ -456,6 +456,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140100) do
     t.integer "refund_amount_cents", default: 0, null: false
     t.datetime "refunded_at"
     t.string "stripe_refund_id"
+    t.string "stripe_account_origin"
     t.jsonb "stripe_refund_ids", default: {}, null: false
     t.string "dispute_id"
     t.string "dispute_status"
