@@ -3,6 +3,13 @@ import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 import { captureException } from '../monitoring';
 import { Button, Card } from './ui';
 
+export class PageChunkLoadError extends Error {
+  constructor(readonly cause: unknown) {
+    super('The page module could not load.');
+    this.name = 'PageChunkLoadError';
+  }
+}
+
 interface Props {
   children: ReactNode;
   fallback?: ReactNode;
@@ -33,6 +40,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private handleRetry = () => {
+    if (this.state.error instanceof PageChunkLoadError) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null });
   };
 
@@ -46,6 +57,8 @@ export class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback;
       }
 
+      const chunkLoadFailed = this.state.error instanceof PageChunkLoadError;
+
       return (
         <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
           <Card className="max-w-md w-full p-8 text-center">
@@ -54,11 +67,13 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             
             <h1 className="text-2xl font-bold text-gray-900 mb-2">
-              Something went wrong
+              {chunkLoadFailed ? 'This page couldn’t load' : 'Something went wrong'}
             </h1>
             
             <p className="text-gray-600 mb-6">
-              We're sorry, but something unexpected happened. Please try again or return to the home page.
+              {chunkLoadFailed
+                ? 'Reload this page to try again.'
+                : "We're sorry, but something unexpected happened. Please try again or return to the home page."}
             </p>
 
             {process.env.NODE_ENV === 'development' && this.state.error && (
@@ -86,7 +101,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 className="flex items-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />
-                Try Again
+                {chunkLoadFailed ? 'Reload page' : 'Try Again'}
               </Button>
               <Button
                 onClick={this.handleGoHome}

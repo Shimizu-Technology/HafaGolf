@@ -355,6 +355,7 @@ export interface Tournament {
   shotgun_start?: boolean;
   tee_times_enabled?: boolean;
   tee_time_interval_minutes?: number;
+  total_holes?: number | null;
   
   // Sponsors (public display)
   sponsors?: Sponsor[];

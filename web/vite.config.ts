@@ -72,6 +72,12 @@ export default defineConfig({
     })
   ],
   build: {
+    // Serve the crest hero face with the CSS so the heading needs no request
+    // after the app resolves the tenant and the event.
+    assetsInlineLimit(file) {
+      if (file.endsWith('/assets/fonts/crest/barlow-condensed-700.woff2')) return true;
+      return undefined;
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {

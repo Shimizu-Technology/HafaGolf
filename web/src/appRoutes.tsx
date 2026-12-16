@@ -1,8 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
 import { createRoutesFromElements, matchPath, Navigate, Outlet, Route, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { ExternalLink } from 'lucide-react';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
 import { OrganizationProvider } from './components/OrganizationProvider';
 import { GolferAuthProvider } from './contexts/GolferAuthContext';
 import { PostHogPageView } from './providers/PostHogProvider';
@@ -26,11 +26,25 @@ import { GolferVerifyPage } from './pages/GolferVerifyPage';
 import { GolferDashboardPage } from './pages/GolferDashboardPage';
 import { ScorecardPage } from './pages/ScorecardPage';
 import { OrgTournamentPage } from './pages/OrgTournamentPage';
-import { OrgRegistrationPage } from './pages/OrgRegistrationPage';
 import { OrgRegistrationSuccessPage } from './pages/OrgRegistrationSuccessPage';
 import { RaffleBoardPage } from './pages/RaffleBoardPage';
-import { SponsorCheckoutPage } from './pages/SponsorCheckoutPage';
-import { DonationsPage } from './pages/DonationsPage';
+
+function lazyPublicPage(load: () => Promise<{ default: ComponentType }>) {
+  return lazy(() => load().catch((cause: unknown) => {
+    throw new PageChunkLoadError(cause);
+  }));
+}
+
+// Keep the registration and giving flows off the tournament's initial route bundle.
+const OrgRegistrationPage = lazyPublicPage(() =>
+  import('./pages/OrgRegistrationPage').then((module) => ({ default: module.OrgRegistrationPage }))
+);
+const SponsorCheckoutPage = lazyPublicPage(() =>
+  import('./pages/SponsorCheckoutPage').then((module) => ({ default: module.SponsorCheckoutPage }))
+);
+const DonationsPage = lazyPublicPage(() =>
+  import('./pages/DonationsPage').then((module) => ({ default: module.DonationsPage }))
+);
 
 const LazyAdminRoutesApp = lazy(() => import('./admin/AdminRoutesApp'));
 const LazyLeaderboardPage = lazy(() =>
@@ -62,6 +76,24 @@ function TenantPublicWrapper({ children }: { children: React.ReactNode }) {
     <OrganizationProvider isPublicRoute fallbackPath="" orgSlug={localOrgOverride}>
       {children}
     </OrganizationProvider>
+  );
+}
+
+function DeferredPublicPage({ children }: { children: React.ReactNode }) {
+  return (
+    <TenantPublicWrapper>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-brand-50 px-6 pt-16 text-brand-900">
+            <p role="status" className="mx-auto max-w-lg border-t border-accent-600/50 pt-4 font-theme-heading text-sm font-semibold uppercase tracking-widest">
+              Loading page…
+            </p>
+          </div>
+        }
+      >
+        {children}
+      </Suspense>
+    </TenantPublicWrapper>
   );
 }
 
@@ -197,7 +229,7 @@ function AppLayout() {
         <Toaster position="top-right" />
         <Outlet />
       {!isRaffleTvMode && (
-      <footer className="py-4 text-center border-t border-gray-100 bg-white mt-auto">
+      <footer data-public-shell-footer className="py-4 text-center border-t border-gray-100 bg-white mt-auto">
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-600">
           <a
             href="https://shimizu-technology.com"
@@ -266,13 +298,13 @@ export const appRoutes = createRoutesFromElements(
     <Route path="/golfer/dashboard" element={<GolferAuthProvider><GolferDashboardPage /></GolferAuthProvider>} />
     <Route path="/golfer/scorecard" element={<GolferAuthProvider><ScorecardPage /></GolferAuthProvider>} />
 
-    <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<TenantPublicWrapper><SponsorCheckoutPage /></TenantPublicWrapper>} />
-    <Route path="/:orgSlug/sponsor" element={<TenantPublicWrapper><SponsorCheckoutPage /></TenantPublicWrapper>} />
-    <Route path="/:orgSlug/tournaments/:tournamentSlug/donate" element={<TenantPublicWrapper><DonationsPage /></TenantPublicWrapper>} />
-    <Route path="/:orgSlug/donate" element={<TenantPublicWrapper><DonationsPage /></TenantPublicWrapper>} />
+    <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<DeferredPublicPage><SponsorCheckoutPage /></DeferredPublicPage>} />
+    <Route path="/:orgSlug/sponsor" element={<DeferredPublicPage><SponsorCheckoutPage /></DeferredPublicPage>} />
+    <Route path="/:orgSlug/tournaments/:tournamentSlug/donate" element={<DeferredPublicPage><DonationsPage /></DeferredPublicPage>} />
+    <Route path="/:orgSlug/donate" element={<DeferredPublicPage><DonationsPage /></DeferredPublicPage>} />
 
     <Route path="/:tournamentSlug" element={<TenantPublicWrapper><OrgTournamentPage /></TenantPublicWrapper>} />
-    <Route path="/:tournamentSlug/register" element={<TenantPublicWrapper><OrgRegistrationPage /></TenantPublicWrapper>} />
+    <Route path="/:tournamentSlug/register" element={<DeferredPublicPage><OrgRegistrationPage /></DeferredPublicPage>} />
     <Route path="/:tournamentSlug/success" element={<TenantPublicWrapper><OrgRegistrationSuccessPage /></TenantPublicWrapper>} />
     <Route
       path="/:tournamentSlug/leaderboard"

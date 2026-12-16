@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -26,9 +26,14 @@ import {
   SponsorTiersListResponse,
   Tournament,
 } from '../services/api';
-import { useApplyBranding } from '../utils/branding';
+import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { formatEventDate } from '../utils/dates';
+import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { CrestFooter, CrestPageHeader } from '../components/themes/crest/CrestPrimitives';
+import { crestNavLinks, findHoleTier, holeTierCaption } from '../components/themes/crest/crestContent';
+import { CrestTierTable } from '../components/themes/crest/CrestTierTable';
+import { HoleCard } from '../components/themes/crest/Scorecard';
 
 function formatCurrency(cents: number): string {
   const dollars = cents / 100;
@@ -46,6 +51,7 @@ export function SponsorCheckoutPage() {
     tournamentSlug?: string;
   }>();
   const [searchParams] = useSearchParams();
+  const { search } = useLocation();
   const { organization, isLoading: orgLoading } = useOrganization();
   const orgSlug = paramOrgSlug || organization?.slug || (!orgLoading ? getDefaultOrgSlug() : '');
 
@@ -262,10 +268,46 @@ export function SponsorCheckoutPage() {
   const taxEnabled = Boolean(tiersData?.tax_receipt_enabled);
   const fmvPerPlayer = tiersData?.fmv_per_player_cents ?? 0;
   const canSelfReserve = !isOfflineMode || allowCheckInvoice;
+  const isCrest = pack.id === 'crest-classic';
+  const crestLinks = {
+    hub: withPreservedOrgParam('/', search),
+    event: withPreservedOrgParam(backHref, search),
+    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
+    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
+  };
+  const crestLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const crestHoleTier = isCrest ? findHoleTier(tiers) : null;
+  const tierActionLabel = (tier: PricedSponsorTier) =>
+    tier.sold_out
+      ? 'Sold Out'
+      : !canSelfReserve
+        ? 'Contact Organizer to Sponsor'
+        : isOfflineMode
+          ? 'Reserve & Generate Invoice'
+          : 'Sponsor This Tier';
 
   return (
-    <div className={`min-h-screen ${pack.surfaces.pageClass} print:bg-white`} data-theme-pack={pack.id}>
-      <div className="print:hidden">
+    <div
+      data-crest-page={isCrest ? 'sponsor' : undefined}
+      className={`min-h-screen ${isCrest ? 'crest-root' : pack.surfaces.pageClass} print:bg-white`}
+      data-theme-pack={pack.id}
+    >
+      {isCrest && (
+        <div className="print:hidden">
+          <CrestPageHeader
+            orgName={organization?.name || tournament.name}
+            logoUrl={crestLogoUrl}
+            homeTo={crestLinks.hub}
+            links={crestNavLinks(tournament, crestLinks)}
+            backTo={crestLinks.event}
+            backLabel={tournament.name}
+            eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
+            title="Become a Sponsor"
+            subtitle={`Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
+          />
+        </div>
+      )}
+      <div className={isCrest ? 'hidden' : 'print:hidden'}>
         <PublicHero
           imageUrl={branding.bannerUrl}
           imageAlt={`${tournament.name} sponsorship banner`}
@@ -291,12 +333,14 @@ export function SponsorCheckoutPage() {
         </PublicHero>
       </div>
 
-      <main className="max-w-5xl mx-auto px-6 lg:px-8 py-12 print:py-0 print:px-0 print:max-w-none">
+      <main
+        className={`${isCrest ? 'max-w-6xl px-5 sm:px-8 py-12 sm:py-16' : 'max-w-5xl px-6 lg:px-8 py-12'} mx-auto print:py-0 print:px-0 print:max-w-none`}
+      >
         {/* Printable Itemized Check Invoice */}
         {generatedInvoice && (
           <section
             data-testid="sponsor-check-invoice"
-            className="mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none"
+            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none${isCrest ? ' crest-on-paper' : ''}`}
           >
             <div className="bg-emerald-50 border-b border-emerald-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
               <div className="flex items-start gap-2.5 text-sm text-emerald-900">
@@ -514,7 +558,40 @@ export function SponsorCheckoutPage() {
             </div>
           )}
 
-          {tiers.length === 0 ? (
+          {isCrest && tiers.length > 0 ? (
+            <div className="crest-on-paper">
+              <CrestTierTable
+                tiers={tiers}
+                renderAction={(tier) => (
+                  <button
+                    type="button"
+                    disabled={tier.sold_out || !canSelfReserve}
+                    onClick={() => openTierModal(tier)}
+                    className={`crest-btn w-full ${tier.sold_out || !canSelfReserve ? 'crest-btn--ghost' : 'crest-btn--outline'}`}
+                  >
+                    {tierActionLabel(tier)}
+                  </button>
+                )}
+              />
+              {crestHoleTier && (
+                <div className="mt-14">
+                  <h2 className="crest-heading text-3xl text-[color:var(--crest-maroon)] sm:text-4xl">The hole card</h2>
+                  <div className="mt-6">
+                    <HoleCard
+                      totalHoles={tournament.total_holes}
+                      caption={holeTierCaption(crestHoleTier, tournament.total_holes)}
+                    />
+                  </div>
+                </div>
+              )}
+              {allowCheckInvoice && tiersData?.checks_payable_to && (
+                <p className="mt-10 max-w-2xl border-l-2 border-[color:var(--crest-maroon)] pl-4 crest-muted">
+                  Paying by check? Reserve a tier and we'll create an invoice. Checks are payable to{' '}
+                  <strong className="font-semibold text-[color:var(--crest-ink)]">{tiersData.checks_payable_to}</strong>.
+                </p>
+              )}
+            </div>
+          ) : tiers.length === 0 ? (
             <div className={`${pack.surfaces.cardClass} p-12 text-center`}>
               <Building2 className="w-10 h-10 text-neutral-300 mx-auto mb-3" />
               <h2 className="text-lg font-semibold text-neutral-900">No Online Tiers Available Yet</h2>
@@ -606,13 +683,25 @@ export function SponsorCheckoutPage() {
         </div>
       </main>
 
+      {isCrest && (
+        <div className="print:hidden">
+          <CrestFooter
+            orgName={organization?.name || tournament.name}
+            logoUrl={crestLogoUrl}
+            description={organization?.description}
+            homeTo={crestLinks.hub}
+            links={crestNavLinks(tournament, crestLinks)}
+          />
+        </div>
+      )}
+
       {selectedTier && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 print:hidden"
           onClick={() => !submitting && setSelectedTier(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto"
+            className={`bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto${isCrest ? ' crest-on-paper' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 mb-4">
