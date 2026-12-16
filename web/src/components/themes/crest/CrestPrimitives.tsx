@@ -245,7 +245,7 @@ export function CrestFooter({ orgName, logoUrl, homeTo, links = [] }: CrestFoote
           ))}
           <Link
             to="/admin"
-            className="crest-label inline-flex min-h-[44px] items-center text-white/45 transition-colors duration-200 hover:text-white/80"
+            className="crest-label inline-flex min-h-[44px] items-center text-white/70 transition-colors duration-200 hover:text-white"
           >
             Admin
           </Link>
