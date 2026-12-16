@@ -130,6 +130,14 @@ module Api
               tournament_id: tournament.id.to_s,
               item_type: "registration",
               payment_token: params[:token]
+            },
+            payment_intent_data: {
+              metadata: {
+                organization_id: organization.id.to_s,
+                golfer_id: golfer.id.to_s,
+                tournament_id: tournament.id.to_s,
+                item_type: "registration"
+              }
             }
           })
 

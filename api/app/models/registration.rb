@@ -4,7 +4,7 @@ class Registration < ApplicationRecord
   SOURCES = %w[public admin sponsor walk_in].freeze
   STATUSES = %w[confirmed waitlist pending cancelled].freeze
   PAYMENT_TYPES = %w[stripe pay_on_day swipe_simple walk_in sponsor offline comp].freeze
-  PAYMENT_STATUSES = %w[unpaid pending paid refunded].freeze
+  PAYMENT_STATUSES = %w[unpaid pending paid refunded disputed].freeze
 
   # Associations
   belongs_to :organization

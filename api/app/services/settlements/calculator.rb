@@ -235,7 +235,7 @@ module Settlements
           processing_fee_cents: batch_fee,
           fee_source: "estimated",
           paid_at: tickets.first.purchased_at&.iso8601,
-          refunded_at: nil
+          refunded_at: tickets.filter_map(&:refunded_at).max&.iso8601
         }
         tickets.each do |t|
           digest_rows << ["raffle_ticket", t.id, t.payment_status, t.price_cents.to_i, t.stripe_payment_intent_id]
@@ -436,6 +436,41 @@ module Settlements
           end
       end
 
+      disputed_count = 0
+      disputed_amount_cents = 0
+      registrations.each do |r|
+        next if r.payment_type == "sponsor"
+        next if r.golfer_id.present? && golfer_ids.include?(r.golfer_id)
+        next unless r.payment_status == "disputed"
+
+        disputed_count += 1
+        disputed_amount_cents += registration_charge_cents(r)
+      end
+      golfers.each do |g|
+        next if g.payment_type == "sponsor"
+        next unless g.payment_status == "disputed"
+
+        disputed_count += 1
+        disputed_amount_cents += registration_charge_cents(g)
+      end
+      sponsors.each do |s|
+        next unless s.payment_status == "disputed"
+
+        disputed_count += 1
+        disputed_amount_cents += s.payment_amount_cents.to_i
+      end
+      donations.each do |d|
+        next unless d.payment_status == "disputed"
+
+        disputed_count += 1
+        disputed_amount_cents += d.amount_cents.to_i
+      end
+      disputed_raffle_tickets = raffle_tickets.select { |t| t.payment_status == "disputed" && t.price_cents.to_i.positive? }
+      if disputed_raffle_tickets.any?
+        disputed_count += disputed_raffle_tickets.group_by(&:stripe_payment_intent_id).size
+        disputed_amount_cents += disputed_raffle_tickets.sum { |t| t.price_cents.to_i }
+      end
+
       all_fee_tracked = platform_reg_charges + platform_sponsor_charges + platform_donation_charges
       actual_fee_count = all_fee_tracked.count { |c| c[:fee_source] == "actual" }
       estimated_fee_count = all_fee_tracked.count { |c| c[:fee_source] == "estimated" } + platform_raffle_charges.size
@@ -453,6 +488,7 @@ module Settlements
         "raffle" => {
           "charge_count" => platform_raffle_charges.size,
           "gross_cents" => raffle_gross,
+          "refund_cents" => raffle_refunds,
           "processing_fee_cents" => raffle_fees
         },
         "sponsorships" => {
@@ -485,6 +521,10 @@ module Settlements
           "raffle" => direct_raffle_totals.transform_keys(&:to_s),
           "sponsorships" => direct_sponsor_totals.transform_keys(&:to_s),
           "donations" => direct_donation_totals.transform_keys(&:to_s)
+        },
+        "disputes" => {
+          "count" => disputed_count,
+          "amount_cents" => disputed_amount_cents
         }
       }
 

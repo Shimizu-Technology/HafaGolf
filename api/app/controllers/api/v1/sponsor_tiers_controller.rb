@@ -225,6 +225,15 @@ module Api
               sponsor_id: sponsor.id.to_s,
               sponsor_tier_id: tier.id.to_s,
               item_type: "sponsorship"
+            },
+            payment_intent_data: {
+              metadata: {
+                organization_id: organization.id.to_s,
+                tournament_id: @tournament.id.to_s,
+                sponsor_id: sponsor.id.to_s,
+                sponsor_tier_id: tier.id.to_s,
+                item_type: "sponsorship"
+              }
             }
           })
 

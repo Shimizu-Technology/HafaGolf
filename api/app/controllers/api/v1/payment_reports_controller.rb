@@ -292,7 +292,7 @@ module Api
         ]
 
         refund_amount_cents = row[:refund_amount_cents].to_i
-        return rows unless row[:payment_status] == "refunded" && refund_amount_cents.positive?
+        return rows unless refund_amount_cents.positive?
 
         rows << {
           type: "registration_refund",

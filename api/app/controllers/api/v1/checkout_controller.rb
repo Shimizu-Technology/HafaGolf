@@ -113,6 +113,7 @@ module Api
             success_url: OrgUrlBuilder.public_url(organization, "/payment/success?session_id={CHECKOUT_SESSION_ID}"),
             cancel_url: OrgUrlBuilder.public_url(organization, "/payment/cancel?#{cancel_param}"),
             metadata: metadata,
+            payment_intent_data: { metadata: metadata },
             billing_address_collection: "required",
           }
           session_payload[:customer_email] = customer_email if customer_email.present?

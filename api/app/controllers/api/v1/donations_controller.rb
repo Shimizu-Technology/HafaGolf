@@ -7,10 +7,11 @@ module Api
       OFFLINE_ADMIN_PAYMENT_TYPES = %w[check cash offline].freeze
 
       skip_before_action :authenticate_user!, only: [:summary, :checkout]
-      skip_around_action :with_tenant_rls_context, only: [:summary, :checkout]
+      skip_around_action :with_tenant_rls_context, only: [:summary, :checkout, :refund]
       before_action :set_tournament
       before_action :authorize_public_tournament_access!, only: [:summary, :checkout]
       before_action :authorize_tournament_admin!, only: [:index, :create]
+      before_action :authorize_org_admin!, only: [:refund]
       before_action -> { require_feature!(:donations) }
 
       # GET /api/v1/tournaments/:tournament_id/donations/summary
@@ -174,6 +175,14 @@ module Api
               tournament_id: @tournament.id.to_s,
               donation_id: donation.id.to_s,
               item_type: "donation"
+            },
+            payment_intent_data: {
+              metadata: {
+                organization_id: organization.id.to_s,
+                tournament_id: @tournament.id.to_s,
+                donation_id: donation.id.to_s,
+                item_type: "donation"
+              }
             }
           }
           session_payload[:customer_email] = donation.donor_email if donation.donor_email.present?
@@ -206,6 +215,7 @@ module Api
         donations = @tournament.donations.recent.to_a
         paid = donations.select { |d| d.payment_status == "paid" }
         pending = donations.select { |d| d.payment_status == "pending" }
+        disputed = donations.select { |d| d.payment_status == "disputed" }
         stripe_paid = paid.select { |d| d.payment_method == "stripe" || d.payment_type == "stripe" }
         offline_paid = paid - stripe_paid
 
@@ -215,6 +225,7 @@ module Api
             total_raised_cents: paid.sum(&:tax_deductible_cents),
             paid_count: paid.size,
             pending_count: pending.size,
+            disputed_count: disputed.size,
             refunded_cents: donations.sum { |d| d.refund_amount_cents.to_i },
             stripe_cents: stripe_paid.sum(&:tax_deductible_cents),
             offline_cents: offline_paid.sum(&:tax_deductible_cents)
@@ -270,6 +281,101 @@ module Api
         end
       end
 
+      # POST /api/v1/tournaments/:tournament_id/donations/:id/refund
+      # Org-admin only. Runs Stripe refund OUTSIDE any DB transaction and persists via
+      # Payments::StripeReconciler.apply_admin_refund! so webhook replays never double-count.
+      def refund
+        donation = nil
+        organization = nil
+        payment_config = nil
+
+        with_user_rls_context do
+          donation = @tournament.donations.find(params[:id])
+          organization = @tournament.organization
+          payment_config = organization.effective_payment_config
+        end
+
+        unless donation.payment_status == "paid" && donation.refundable_cents.positive?
+          render json: { error: "Only paid donations with a remaining balance can be refunded." }, status: :unprocessable_entity
+          return
+        end
+
+        requested_cents = params[:amount_cents].present? ? params[:amount_cents].to_i : donation.refundable_cents
+        if requested_cents <= 0 || requested_cents > donation.refundable_cents
+          render json: {
+            error: "Refund amount must be between 1 and #{donation.refundable_cents} cents."
+          }, status: :unprocessable_entity
+          return
+        end
+
+        reason = params[:reason].to_s.strip.presence
+        stripe_refund = nil
+
+        if donation.payment_type == "stripe"
+          if donation.stripe_payment_intent_id.blank?
+            render json: { error: "Cannot refund Stripe donation without a recorded payment intent." }, status: :unprocessable_entity
+            return
+          end
+
+          adapter = Payments::Resolver.for(organization, config: payment_config)
+
+          if adapter.test_mode? && donation.stripe_payment_intent_id.start_with?("test_")
+            stripe_refund = Struct.new(:id, :amount, :status).new("re_test_#{SecureRandom.hex(8)}", requested_cents, "succeeded")
+          else
+            unless payment_config&.stripe_mode? && adapter.configured?
+              render json: { error: "Stripe is not configured for this organization." }, status: :unprocessable_entity
+              return
+            end
+
+            if donation.stripe_account_origin.present? && adapter.account_origin.present? &&
+               donation.stripe_account_origin != adapter.account_origin
+              render json: {
+                error: "Cannot process automated refund: payment originated on Stripe account '#{donation.stripe_account_origin}', which does not match this organization's active Stripe account ('#{adapter.account_origin}')."
+              }, status: :unprocessable_entity
+              return
+            end
+
+            begin
+              stripe_refund = adapter.create_refund(
+                payment_intent: donation.stripe_payment_intent_id,
+                amount: requested_cents,
+                reason: reason || "requested_by_customer",
+                metadata: {
+                  organization_id: organization.id.to_s,
+                  tournament_id: @tournament.id.to_s,
+                  donation_id: donation.id.to_s,
+                  item_type: "donation"
+                },
+                idempotency_key: "donation-refund-#{donation.id}-#{donation.refund_amount_cents}-#{requested_cents}"
+              )
+            rescue Stripe::StripeError => e
+              Rails.logger.error("Stripe donation refund error for donation #{donation.id}: #{e.message}")
+              render json: { error: "Stripe refund failed: #{e.message}" }, status: :unprocessable_entity
+              return
+            end
+          end
+        end
+
+        updated = Payments::StripeReconciler.apply_admin_refund!(
+          record: donation,
+          amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+          admin: current_admin,
+          refund_id: stripe_refund&.id,
+          reason: reason
+        )
+
+        render json: {
+          donation: updated.admin_json,
+          refund: {
+            id: stripe_refund&.id,
+            amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+            status: stripe_refund&.status || "succeeded",
+            full_refund: updated.payment_status == "refunded"
+          },
+          message: updated.payment_status == "refunded" ? "Donation refunded" : "Partial refund processed"
+        }
+      end
+
       private
 
       def set_tournament
@@ -283,6 +389,10 @@ module Api
                             Tournament.includes(:organization).find(params[:tournament_id])
                           end
                         end
+        elsif action_name == "refund"
+          with_user_rls_context do
+            @tournament = Tournament.includes(:organization).find(params[:tournament_id])
+          end
         else
           @tournament = Tournament.includes(:organization).find(params[:tournament_id])
         end
@@ -298,6 +408,10 @@ module Api
 
       def authorize_tournament_admin!
         require_tournament_admin!(@tournament)
+      end
+
+      def authorize_org_admin!
+        require_org_admin!(@tournament.organization)
       end
 
       def donation_checkout_params

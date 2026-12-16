@@ -2174,6 +2174,24 @@ export class ApiClient {
       body: JSON.stringify({ donation: payload }),
     });
   }
+
+  async refundDonation(
+    tournamentId: number,
+    donationId: number,
+    payload?: {
+      amount_cents?: number;
+      reason?: string;
+    }
+  ): Promise<{
+    donation: AdminDonationRecord;
+    refund: { id: string | null; amount_cents: number; status: string; full_refund: boolean };
+    message: string;
+  }> {
+    return this.request(`/api/v1/tournaments/${tournamentId}/donations/${donationId}/refund`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    });
+  }
 }
 
 export interface TaxReceiptPayload {
@@ -2378,13 +2396,22 @@ export interface AdminDonationRecord {
   donor_phone: string | null;
   amount_cents: number;
   tax_deductible_cents: number;
+  refundable_cents?: number;
+  partially_refunded?: boolean;
   payment_type: string;
   payment_status: string;
   payment_method: string | null;
+  stripe_payment_intent_id?: string | null;
+  stripe_refund_id?: string | null;
   stripe_account_origin: string | null;
   stripe_fee_cents: number | null;
   refund_amount_cents: number;
+  refund_reason?: string | null;
   refunded_at: string | null;
+  refunded_by_id?: number | null;
+  dispute_id?: string | null;
+  dispute_status?: string | null;
+  disputed_at?: string | null;
   anonymous: boolean;
   message: string | null;
   paid_at: string | null;
@@ -2399,6 +2426,7 @@ export interface AdminDonationsResponse {
     total_raised_cents: number;
     paid_count: number;
     pending_count: number;
+    disputed_count?: number;
     refunded_cents: number;
     stripe_cents: number;
     offline_cents: number;

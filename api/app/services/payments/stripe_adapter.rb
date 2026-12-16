@@ -53,12 +53,20 @@ module Payments
       Stripe::PaymentMethod.retrieve(payment_method_id, request_opts)
     end
 
-    def create_refund(payment_intent:, reason: "requested_by_customer")
+    VALID_REFUND_REASONS = %w[duplicate fraudulent requested_by_customer].freeze
+
+    def create_refund(payment_intent:, amount: nil, reason: "requested_by_customer", metadata: nil, idempotency_key: nil)
       require_secret_key!
-      Stripe::Refund.create(
-        { payment_intent: payment_intent, reason: reason },
-        request_opts
-      )
+      payload = { payment_intent: payment_intent }
+      payload[:amount] = amount.to_i if amount.present?
+      stripe_reason = reason.to_s.strip
+      payload[:reason] = VALID_REFUND_REASONS.include?(stripe_reason) ? stripe_reason : "requested_by_customer"
+      payload[:metadata] = metadata if metadata.present?
+
+      opts = request_opts
+      opts = opts.merge(idempotency_key: idempotency_key) if idempotency_key.present?
+
+      Stripe::Refund.create(payload, opts)
     end
 
     def construct_webhook_event(payload:, sig_header:)

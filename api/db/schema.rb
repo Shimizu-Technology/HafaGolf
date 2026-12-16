@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -111,8 +111,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
     t.datetime "tax_receipt_sent_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "stripe_refund_id"
+    t.text "refund_reason"
+    t.bigint "refunded_by_id"
+    t.jsonb "stripe_refund_ids", default: {}, null: false
+    t.string "dispute_id"
+    t.string "dispute_status"
+    t.datetime "disputed_at"
+    t.index ["dispute_id"], name: "index_donations_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["organization_id"], name: "index_donations_on_organization_id"
     t.index ["stripe_checkout_session_id"], name: "index_donations_on_stripe_checkout_session_id", unique: true, where: "(stripe_checkout_session_id IS NOT NULL)"
+    t.index ["stripe_payment_intent_id"], name: "index_donations_on_stripe_payment_intent_id", where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["tournament_id"], name: "index_donations_on_tournament_id"
     t.check_constraint "amount_cents > 0", name: "chk_donations_amount_positive"
     t.check_constraint "refund_amount_cents >= 0", name: "chk_donations_refund_non_negative"
@@ -219,6 +228,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
     t.string "stripe_account_origin"
     t.integer "stripe_fee_cents"
     t.bigint "employee_number_record_id"
+    t.jsonb "stripe_refund_ids", default: {}, null: false
+    t.string "dispute_id"
+    t.string "dispute_status"
+    t.datetime "disputed_at"
+    t.index ["dispute_id"], name: "index_golfers_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["employee_number_record_id"], name: "index_golfers_on_employee_number_record_id"
     t.index ["group_id"], name: "index_golfers_on_group_id"
     t.index ["magic_link_token"], name: "index_golfers_on_magic_link_token", unique: true, where: "(magic_link_token IS NOT NULL)"
@@ -227,6 +241,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
     t.index ["payment_verified_at"], name: "index_golfers_on_payment_verified_at"
     t.index ["sponsor_id"], name: "index_golfers_on_sponsor_id"
     t.index ["stripe_checkout_session_id"], name: "index_golfers_on_stripe_checkout_session_id", unique: true, where: "(stripe_checkout_session_id IS NOT NULL)"
+    t.index ["stripe_payment_intent_id"], name: "index_golfers_on_stripe_payment_intent_id", where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["stripe_refund_id"], name: "index_golfers_on_stripe_refund_id", unique: true, where: "(stripe_refund_id IS NOT NULL)"
     t.index ["tournament_id", "email"], name: "index_golfers_on_tournament_id_and_email"
     t.index ["tournament_id", "email"], name: "index_golfers_on_tournament_id_and_email_public_unique", unique: true, where: "(((COALESCE(registration_source, 'public'::character varying))::text <> 'admin'::text) AND ((registration_status)::text IS DISTINCT FROM 'cancelled'::text))"
@@ -432,12 +447,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
     t.datetime "voided_at"
     t.bigint "registration_id"
     t.bigint "team_member_id"
+    t.datetime "refunded_at"
+    t.string "stripe_refund_id"
+    t.string "dispute_id"
+    t.string "dispute_status"
+    t.datetime "disputed_at"
+    t.index ["dispute_id"], name: "index_raffle_tickets_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["golfer_id"], name: "index_raffle_tickets_on_golfer_id"
     t.index ["raffle_prize_id"], name: "index_raffle_tickets_on_raffle_prize_id"
     t.index ["raffle_sale_batch_id"], name: "index_raffle_tickets_on_raffle_sale_batch_id"
     t.index ["registration_id", "team_member_id"], name: "index_raffle_tickets_on_registration_and_team_member"
     t.index ["registration_id"], name: "index_raffle_tickets_on_registration_id"
     t.index ["sold_by_user_id"], name: "index_raffle_tickets_on_sold_by_user_id"
+    t.index ["stripe_payment_intent_id"], name: "index_raffle_tickets_on_stripe_payment_intent_id", where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["team_member_id"], name: "index_raffle_tickets_on_team_member_id"
     t.index ["tournament_id", "is_winner"], name: "index_raffle_tickets_on_tournament_id_and_is_winner"
     t.index ["tournament_id", "payment_status"], name: "index_raffle_tickets_on_tournament_id_and_payment_status"
@@ -488,7 +510,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
     t.string "legacy_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "stripe_refund_ids", default: {}, null: false
+    t.string "dispute_id"
+    t.string "dispute_status"
+    t.datetime "disputed_at"
     t.index "tournament_id, lower((contact_email)::text)", name: "index_registrations_on_tournament_lower_email_public_unique", unique: true, where: "((contact_email IS NOT NULL) AND ((COALESCE(registration_source, 'public'::character varying))::text <> 'admin'::text) AND ((registration_status)::text IS DISTINCT FROM 'cancelled'::text))"
+    t.index ["dispute_id"], name: "index_registrations_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["golfer_id"], name: "index_registrations_on_golfer_id_unique", unique: true, where: "(golfer_id IS NOT NULL)"
     t.index ["group_id"], name: "index_registrations_on_group_id"
     t.index ["legacy_source", "legacy_id"], name: "index_registrations_on_legacy_source_and_id_unique", unique: true, where: "(legacy_source IS NOT NULL)"
@@ -496,6 +523,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
     t.index ["payment_token"], name: "index_registrations_on_payment_token_unique", unique: true, where: "(payment_token IS NOT NULL)"
     t.index ["sponsor_id"], name: "index_registrations_on_sponsor_id"
     t.index ["stripe_checkout_session_id"], name: "index_registrations_on_stripe_checkout_session_id_unique", unique: true, where: "(stripe_checkout_session_id IS NOT NULL)"
+    t.index ["stripe_payment_intent_id"], name: "index_registrations_on_stripe_payment_intent_id", where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["stripe_refund_id"], name: "index_registrations_on_stripe_refund_id_unique", unique: true, where: "(stripe_refund_id IS NOT NULL)"
     t.index ["tournament_id", "registration_status"], name: "index_registrations_on_tournament_id_and_status"
     t.index ["tournament_id"], name: "index_registrations_on_tournament_id"
@@ -605,10 +633,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_002500) do
     t.string "check_number"
     t.text "check_notes"
     t.datetime "invoiced_at"
+    t.string "stripe_refund_id"
+    t.text "refund_reason"
+    t.bigint "refunded_by_id"
+    t.jsonb "stripe_refund_ids", default: {}, null: false
+    t.string "dispute_id"
+    t.string "dispute_status"
+    t.datetime "disputed_at"
     t.index ["access_token"], name: "index_sponsors_on_access_token", unique: true, where: "(access_token IS NOT NULL)"
+    t.index ["dispute_id"], name: "index_sponsors_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["invoice_number"], name: "index_sponsors_on_invoice_number", unique: true, where: "(invoice_number IS NOT NULL)"
     t.index ["sponsor_tier_id"], name: "index_sponsors_on_sponsor_tier_id"
     t.index ["stripe_checkout_session_id"], name: "index_sponsors_on_stripe_checkout_session_id", unique: true, where: "(stripe_checkout_session_id IS NOT NULL)"
+    t.index ["stripe_payment_intent_id"], name: "index_sponsors_on_stripe_payment_intent_id", where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["tournament_id", "course_key", "hole_number"], name: "index_sponsors_on_tournament_id_and_course_key_and_hole_number"
     t.index ["tournament_id", "hole_number"], name: "index_sponsors_on_tournament_id_and_hole_number"
     t.index ["tournament_id", "legacy_source", "legacy_id"], name: "idx_sponsors_tournament_legacy", unique: true, where: "((legacy_source IS NOT NULL) AND (legacy_id IS NOT NULL))"

@@ -21,7 +21,7 @@ class Golfer < ApplicationRecord
   validate :email_unique_for_active_registration
   validates :phone, presence: true, unless: :sponsored?
   validates :payment_type, presence: true, inclusion: { in: %w[stripe pay_on_day swipe_simple walk_in sponsor] }
-  validates :payment_status, inclusion: { in: %w[paid unpaid pending refunded], allow_nil: true }
+  validates :payment_status, inclusion: { in: %w[paid unpaid pending refunded disputed], allow_nil: true }
   validates :registration_status, inclusion: { in: %w[confirmed waitlist cancelled pending], allow_nil: true }
   validates :waiver_accepted_at, presence: true,
             if: -> { !historical_import && !sponsored? && tournament&.waiver_enabled != false && (new_record? || will_save_change_to_waiver_accepted_at?) }
@@ -427,18 +427,30 @@ class Golfer < ApplicationRecord
 
     persist_refund = lambda do
       ActiveRecord::Base.transaction(requires_new: true) do
+        lock!
         clear_group_assignment! if clear_group_assignment && group_id.present?
         release_employee_number!
 
-        update!(
+        merged_refund_ids = (stripe_refund_ids || {}).merge(refund.id.to_s => refund.amount.to_i)
+        refund_attrs = {
           registration_status: "cancelled",
           payment_status: "refunded",
           stripe_refund_id: refund.id,
+          stripe_refund_ids: merged_refund_ids,
           refund_amount_cents: refund.amount,
           refund_reason: reason,
           refunded_at: Time.current,
           refunded_by: admin
-        )
+        }
+        update!(refund_attrs)
+        raffle_tickets.where(price_cents: [0, nil]).find_each do |ticket|
+          ticket.refund! unless ticket.is_winner? || ticket.payment_status == "refunded"
+        end
+        if registration.present?
+          reg_attrs = refund_attrs.merge(refunded_by_id: admin&.id).except(:refunded_by)
+          reg_attrs[:group_id] = nil if clear_group_assignment
+          registration.update!(reg_attrs)
+        end
       end
     end
 

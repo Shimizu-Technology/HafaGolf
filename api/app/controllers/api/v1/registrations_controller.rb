@@ -6,14 +6,15 @@ module Api
       PUBLIC_PAYMENT_TYPES = %w[stripe pay_on_day swipe_simple walk_in offline].freeze
 
       skip_before_action :authenticate_user!, only: [:create]
-      skip_around_action :with_tenant_rls_context, only: [:create]
+      skip_around_action :with_tenant_rls_context, only: [:create, :refund]
 
       before_action :set_tournament_for_index, only: [:index]
       before_action :authorize_tournament_volunteer_or_admin!, only: [:index]
 
-      before_action :set_registration, only: [:show, :update, :verify_payment, :assign_group, :sync_raffle_tickets]
+      before_action :set_registration, only: [:show, :update, :verify_payment, :assign_group, :sync_raffle_tickets, :refund]
       before_action :authorize_registration_volunteer_or_admin!, only: [:show, :verify_payment]
       before_action :authorize_registration_admin!, only: [:update, :assign_group, :sync_raffle_tickets]
+      before_action :authorize_registration_org_admin!, only: [:refund]
 
       # GET /api/v1/tournaments/:tournament_id/registrations
       def index
@@ -385,6 +386,100 @@ module Api
         }
       end
 
+      # POST /api/v1/registrations/:id/refund
+      # Org-admin only. Processes full or partial Stripe/offline refund and reconciles with webhooks.
+      def refund
+        organization = nil
+        payment_config = nil
+        with_user_rls_context do
+          organization = @registration.organization
+          payment_config = organization.effective_payment_config
+        end
+
+        gross = @registration.payment_amount_cents.to_i
+        gross = @registration.expected_entry_fee_cents + @registration.add_ons_total_cents if gross <= 0
+        remaining = [gross - @registration.refund_amount_cents.to_i, 0].max
+
+        unless @registration.payment_status == "paid" && remaining.positive?
+          render json: { error: "Only paid registrations with a remaining balance can be refunded." }, status: :unprocessable_entity
+          return
+        end
+
+        requested_cents = params[:amount_cents].present? ? params[:amount_cents].to_i : remaining
+        if requested_cents <= 0 || requested_cents > remaining
+          render json: { error: "Refund amount must be between 1 and #{remaining} cents." }, status: :unprocessable_entity
+          return
+        end
+
+        reason = params[:reason].to_s.strip.presence
+        stripe_refund = nil
+
+        if @registration.payment_type == "stripe"
+          if @registration.stripe_payment_intent_id.blank?
+            render json: { error: "Cannot refund Stripe registration without a recorded payment intent." }, status: :unprocessable_entity
+            return
+          end
+
+          adapter = Payments::Resolver.for(organization, config: payment_config)
+
+          if adapter.test_mode? && @registration.stripe_payment_intent_id.start_with?("test_")
+            stripe_refund = Struct.new(:id, :amount, :status).new("re_test_#{SecureRandom.hex(8)}", requested_cents, "succeeded")
+          else
+            unless payment_config&.stripe_mode? && adapter.configured?
+              render json: { error: "Stripe is not configured for this organization." }, status: :unprocessable_entity
+              return
+            end
+
+            if @registration.stripe_account_origin.present? && adapter.account_origin.present? &&
+               @registration.stripe_account_origin != adapter.account_origin
+              render json: {
+                error: "Cannot process automated refund: payment originated on Stripe account '#{@registration.stripe_account_origin}', which does not match this organization's active Stripe account ('#{adapter.account_origin}')."
+              }, status: :unprocessable_entity
+              return
+            end
+
+            begin
+              stripe_refund = adapter.create_refund(
+                payment_intent: @registration.stripe_payment_intent_id,
+                amount: requested_cents,
+                reason: reason || "requested_by_customer",
+                metadata: {
+                  organization_id: organization.id.to_s,
+                  tournament_id: @registration.tournament_id.to_s,
+                  registration_id: @registration.id.to_s,
+                  item_type: "registration"
+                },
+                idempotency_key: "registration-refund-#{@registration.id}-#{@registration.refund_amount_cents.to_i}-#{requested_cents}"
+              )
+            rescue Stripe::StripeError => e
+              Rails.logger.error("Stripe registration refund error for registration #{@registration.id}: #{e.message}")
+              render json: { error: "Stripe refund failed: #{e.message}" }, status: :unprocessable_entity
+              return
+            end
+          end
+        end
+
+        updated = Payments::StripeReconciler.apply_admin_refund!(
+          record: @registration,
+          amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+          admin: current_user,
+          refund_id: stripe_refund&.id,
+          reason: reason
+        )
+
+        serialized = with_user_rls_context { RegistrationSerializer.new(updated.reload).as_json }
+        render json: {
+          registration: serialized,
+          refund: {
+            id: stripe_refund&.id,
+            amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+            status: stripe_refund&.status || "succeeded",
+            full_refund: updated.payment_status == "refunded"
+          },
+          message: updated.payment_status == "refunded" ? "Registration refunded" : "Partial refund processed"
+        }
+      end
+
       # POST /api/v1/registrations/:id/sync_raffle_tickets
       def sync_raffle_tickets
         return unless require_feature!(:raffle, tournament: @registration.tournament)
@@ -425,7 +520,13 @@ module Api
       end
 
       def set_registration
-        @registration = Registration.includes(:tournament, :group, :sponsor, :team_members, golfer_add_ons: :tournament_add_on).find(params[:id])
+        if action_name == "refund"
+          with_user_rls_context do
+            @registration = Registration.includes(:organization, :tournament, :group, :sponsor, :team_members, golfer_add_ons: :tournament_add_on).find(params[:id])
+          end
+        else
+          @registration = Registration.includes(:tournament, :group, :sponsor, :team_members, golfer_add_ons: :tournament_add_on).find(params[:id])
+        end
       end
 
       def authorize_tournament_volunteer_or_admin!
@@ -444,6 +545,13 @@ module Api
 
       def authorize_registration_admin!
         require_tournament_admin!(@registration.tournament)
+        return if performed?
+
+        verify_tenant_match!(@registration.organization_id, status: :forbidden, message: "Forbidden: Cross-organization access denied")
+      end
+
+      def authorize_registration_org_admin!
+        require_org_admin!(@registration.organization)
         return if performed?
 
         verify_tenant_match!(@registration.organization_id, status: :forbidden, message: "Forbidden: Cross-organization access denied")

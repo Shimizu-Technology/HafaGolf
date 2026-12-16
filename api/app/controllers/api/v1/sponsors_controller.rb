@@ -4,14 +4,15 @@ module Api
   module V1
     class SponsorsController < BaseController
       skip_before_action :authenticate_user!, only: [:index, :show, :by_hole]
+      skip_around_action :with_tenant_rls_context, only: [:refund]
       before_action :set_tournament
       before_action :authorize_public_tournament_access!, only: [:index, :show, :by_hole]
       before_action :authorize_sponsors_read!, only: [:manage]
       before_action :authorize_tournament_admin!, only: [:create, :update, :destroy, :reorder, :slots, :update_slot]
       before_action :authorize_mark_check_paid!, only: [:mark_check_paid]
-      before_action :authorize_org_admin!, only: [:portal_link, :send_portal_invite]
+      before_action :authorize_org_admin!, only: [:portal_link, :send_portal_invite, :refund]
       before_action -> { require_feature!(:sponsors) }
-      before_action :set_sponsor, only: [:show, :update, :destroy, :slots, :update_slot, :portal_link, :send_portal_invite, :mark_check_paid]
+      before_action :set_sponsor, only: [:show, :update, :destroy, :slots, :update_slot, :portal_link, :send_portal_invite, :mark_check_paid, :refund]
       before_action :require_portal_ready!, only: [:portal_link, :send_portal_invite]
 
       # GET /api/v1/tournaments/:tournament_id/sponsors
@@ -261,6 +262,100 @@ module Api
         render json: { error: "Could not save player: #{e.record.errors.full_messages.to_sentence}" }, status: :unprocessable_entity
       end
 
+      # POST /api/v1/tournaments/:tournament_id/sponsors/:id/refund
+      # Org-admin only. Processes full or partial Stripe/offline refund and reconciles with webhooks.
+      def refund
+        organization = nil
+        payment_config = nil
+        with_user_rls_context do
+          organization = @tournament.organization
+          payment_config = organization.effective_payment_config
+        end
+
+        gross = @sponsor.payment_amount_cents.to_i
+        gross = @sponsor.sponsor_tier&.price_cents.to_i if gross <= 0
+        remaining = [gross - @sponsor.refund_amount_cents.to_i, 0].max
+
+        unless @sponsor.payment_status == "paid" && remaining.positive?
+          render json: { error: "Only paid sponsorships with a remaining balance can be refunded." }, status: :unprocessable_entity
+          return
+        end
+
+        requested_cents = params[:amount_cents].present? ? params[:amount_cents].to_i : remaining
+        if requested_cents <= 0 || requested_cents > remaining
+          render json: { error: "Refund amount must be between 1 and #{remaining} cents." }, status: :unprocessable_entity
+          return
+        end
+
+        reason = params[:reason].to_s.strip.presence
+        stripe_refund = nil
+
+        if @sponsor.payment_type == "stripe"
+          if @sponsor.stripe_payment_intent_id.blank?
+            render json: { error: "Cannot refund Stripe sponsorship without a recorded payment intent." }, status: :unprocessable_entity
+            return
+          end
+
+          adapter = Payments::Resolver.for(organization, config: payment_config)
+
+          if adapter.test_mode? && @sponsor.stripe_payment_intent_id.start_with?("test_")
+            stripe_refund = Struct.new(:id, :amount, :status).new("re_test_#{SecureRandom.hex(8)}", requested_cents, "succeeded")
+          else
+            unless payment_config&.stripe_mode? && adapter.configured?
+              render json: { error: "Stripe is not configured for this organization." }, status: :unprocessable_entity
+              return
+            end
+
+            if @sponsor.stripe_account_origin.present? && adapter.account_origin.present? &&
+               @sponsor.stripe_account_origin != adapter.account_origin
+              render json: {
+                error: "Cannot process automated refund: payment originated on Stripe account '#{@sponsor.stripe_account_origin}', which does not match this organization's active Stripe account ('#{adapter.account_origin}')."
+              }, status: :unprocessable_entity
+              return
+            end
+
+            begin
+              stripe_refund = adapter.create_refund(
+                payment_intent: @sponsor.stripe_payment_intent_id,
+                amount: requested_cents,
+                reason: reason || "requested_by_customer",
+                metadata: {
+                  organization_id: organization.id.to_s,
+                  tournament_id: @tournament.id.to_s,
+                  sponsor_id: @sponsor.id.to_s,
+                  item_type: "sponsorship"
+                },
+                idempotency_key: "sponsor-refund-#{@sponsor.id}-#{@sponsor.refund_amount_cents.to_i}-#{requested_cents}"
+              )
+            rescue Stripe::StripeError => e
+              Rails.logger.error("Stripe sponsor refund error for sponsor #{@sponsor.id}: #{e.message}")
+              render json: { error: "Stripe refund failed: #{e.message}" }, status: :unprocessable_entity
+              return
+            end
+          end
+        end
+
+        updated = Payments::StripeReconciler.apply_admin_refund!(
+          record: @sponsor,
+          amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+          admin: current_user,
+          refund_id: stripe_refund&.id,
+          reason: reason
+        )
+
+        serialized = with_user_rls_context { admin_sponsor_response(updated.reload) }
+        render json: {
+          sponsor: serialized,
+          refund: {
+            id: stripe_refund&.id,
+            amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+            status: stripe_refund&.status || "succeeded",
+            full_refund: updated.payment_status == "refunded"
+          },
+          message: updated.payment_status == "refunded" ? "Sponsorship refunded" : "Partial refund processed"
+        }
+      end
+
       # POST /api/v1/tournaments/:tournament_id/sponsors/reorder
       # Admin - reorder sponsors within a tier
       def reorder
@@ -280,7 +375,13 @@ module Api
       private
 
       def set_tournament
-        @tournament = Tournament.find(params[:tournament_id])
+        if action_name == "refund"
+          with_user_rls_context do
+            @tournament = Tournament.includes(:organization).find(params[:tournament_id])
+          end
+        else
+          @tournament = Tournament.find(params[:tournament_id])
+        end
       end
 
       def authorize_public_tournament_access!
@@ -314,7 +415,13 @@ module Api
       end
 
       def set_sponsor
-        @sponsor = @tournament.sponsors.find(params[:id])
+        if action_name == "refund"
+          with_user_rls_context do
+            @sponsor = @tournament.sponsors.find(params[:id])
+          end
+        else
+          @sponsor = @tournament.sponsors.find(params[:id])
+        end
       end
 
       def require_portal_ready!
@@ -400,6 +507,12 @@ module Api
           payment_status: sponsor.payment_status,
           payment_method: sponsor.payment_method,
           payment_amount_cents: sponsor.payment_amount_cents,
+          refund_amount_cents: sponsor.refund_amount_cents,
+          refunded_at: sponsor.refunded_at&.iso8601,
+          stripe_refund_id: sponsor.stripe_refund_id,
+          dispute_id: sponsor.dispute_id,
+          dispute_status: sponsor.dispute_status,
+          disputed_at: sponsor.disputed_at&.iso8601,
           invoice_number: sponsor.invoice_number,
           check_number: sponsor.check_number,
           check_notes: sponsor.check_notes,
