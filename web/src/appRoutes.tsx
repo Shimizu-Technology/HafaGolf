@@ -229,7 +229,7 @@ function AppLayout() {
         <Toaster position="top-right" />
         <Outlet />
       {!isRaffleTvMode && (
-      <footer className="py-4 text-center border-t border-gray-100 bg-white mt-auto">
+      <footer data-public-shell-footer className="py-4 text-center border-t border-gray-100 bg-white mt-auto">
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-600">
           <a
             href="https://shimizu-technology.com"

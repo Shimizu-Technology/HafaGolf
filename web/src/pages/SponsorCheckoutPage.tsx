@@ -288,6 +288,7 @@ export function SponsorCheckoutPage() {
 
   return (
     <div
+      data-crest-page={isCrest ? 'sponsor' : undefined}
       className={`min-h-screen ${isCrest ? 'crest-root' : pack.surfaces.pageClass} print:bg-white`}
       data-theme-pack={pack.id}
     >
@@ -339,7 +340,7 @@ export function SponsorCheckoutPage() {
         {generatedInvoice && (
           <section
             data-testid="sponsor-check-invoice"
-            className="mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none"
+            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none${isCrest ? ' crest-on-paper' : ''}`}
           >
             <div className="bg-emerald-50 border-b border-emerald-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
               <div className="flex items-start gap-2.5 text-sm text-emerald-900">
@@ -700,7 +701,7 @@ export function SponsorCheckoutPage() {
           onClick={() => !submitting && setSelectedTier(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto"
+            className={`bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto${isCrest ? ' crest-on-paper' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 mb-4">

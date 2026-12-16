@@ -81,14 +81,14 @@
 }
 
 /* The app shell's "Built by" strip sits under crest pages: continue the footer ground. */
-div:has(> * .crest-root, > .crest-root) > footer {
+div:has(> [data-crest-page]) > [data-public-shell-footer] {
   border-top-color: rgb(255 255 255 / 0.08);
   background: rgb(var(--brand-950-rgb));
 }
-div:has(> * .crest-root, > .crest-root) > footer div {
+div:has(> [data-crest-page]) > [data-public-shell-footer] div {
   color: rgb(255 255 255 / 0.62);
 }
-div:has(> * .crest-root, > .crest-root) > footer a:hover {
+div:has(> [data-crest-page]) > [data-public-shell-footer] a:hover {
   color: #fff;
 }
 
