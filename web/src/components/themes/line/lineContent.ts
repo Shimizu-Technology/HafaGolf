@@ -2,7 +2,7 @@ import type { PricedSponsorTier, Tournament } from '../../../services/api';
 import { formatEntryFeeDisplay } from '../../../utils/teamRegistration';
 import type { ScorecardFact } from './Scorecard';
 
-export interface CrestNavLink {
+export interface LineNavLink {
   label: string;
   to: string;
 }
@@ -20,7 +20,7 @@ function parseIsoDate(dateStr?: string | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export interface CrestDateParts {
+export interface LineDateParts {
   weekday: string;
   month: string;
   day: string;
@@ -29,7 +29,7 @@ export interface CrestDateParts {
   long: string;
 }
 
-export function crestDateParts(dateStr?: string | null): CrestDateParts | null {
+export function lineDateParts(dateStr?: string | null): LineDateParts | null {
   const date = parseIsoDate(dateStr);
   if (!date) return null;
   return {
@@ -85,7 +85,7 @@ export function startLabel(tournament: Tournament): { value: string; detail?: st
 /** The day's facts, each once: date, format, start, field, entry. */
 export function buildEventFacts(tournament: Tournament): ScorecardFact[] {
   const facts: ScorecardFact[] = [];
-  const date = crestDateParts(tournament.event_date);
+  const date = lineDateParts(tournament.event_date);
   if (date) facts.push({ label: 'Date', value: date.short, detail: `${date.weekday}, ${date.year}` });
   if (tournament.format_name) {
     facts.push({ label: 'Format', value: tournament.format_name, detail: teamLabel(tournament.team_size) });
@@ -119,7 +119,7 @@ export function formatExplainer(tournament: Tournament): string[] {
   return lines;
 }
 
-export interface CrestFaqItem {
+export interface LineFaqItem {
   question: string;
   answer: string;
 }
@@ -140,8 +140,8 @@ export function buildFaq(
     organizationPaymentMode?: Tournament['payment_mode'] | null;
     showContact?: boolean;
   } = {},
-): CrestFaqItem[] {
-  const faq: CrestFaqItem[] = [];
+): LineFaqItem[] {
+  const faq: LineFaqItem[] = [];
   const size = tournament.team_size ?? 0;
 
   if (registrationOpensLabel) {
@@ -210,9 +210,7 @@ export function buildFaq(
 }
 
 export function findHoleTier(tiers: PricedSponsorTier[]): PricedSponsorTier | null {
-  return tiers.find((tier) => tier.key === 'hole')
-    ?? tiers.find((tier) => /\bhole\b/i.test(tier.label) && !/\bhole[\s-]+in[\s-]+one\b/i.test(tier.label))
-    ?? null;
+  return tiers.find((tier) => tier.key === 'hole') ?? null;
 }
 
 export function holeTierCaption(tier: PricedSponsorTier | null, totalHoles?: number | null): string | undefined {
@@ -225,17 +223,17 @@ export function holeTierCaption(tier: PricedSponsorTier | null, totalHoles?: num
   return `${tier.label}: ${formatCurrencyCents(tier.price_cents)}.`;
 }
 
-export function crestNavLinks(
+export function lineNavLinks(
   tournament: Pick<Tournament, 'features'>,
   links: { event: string; sponsor: string; donate: string }
-): CrestNavLink[] {
-  const nav: CrestNavLink[] = [{ label: 'The event', to: links.event }];
+): LineNavLink[] {
+  const nav: LineNavLink[] = [{ label: 'The event', to: links.event }];
   if (tournament.features?.sponsor_checkout) nav.push({ label: 'Sponsor', to: links.sponsor });
   if (tournament.features?.donations) nav.push({ label: 'Donate', to: links.donate });
   return nav;
 }
 
-export function crestInitials(name?: string | null): string {
+export function lineInitials(name?: string | null): string {
   const words = (name || '').trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return '';
   if (words[0].length <= 3 && words[0] === words[0].toUpperCase()) return words[0];

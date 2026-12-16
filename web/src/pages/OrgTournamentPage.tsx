@@ -3,7 +3,8 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { useOrganization } from '../components/OrganizationProvider';
 import { PublicTournamentHero } from '../components/PublicHero';
 import { CharityStoryStrip } from '../components/themes/CharityStoryStrip';
-import { CrestEventPage } from '../components/themes/crest/CrestEventPage';
+import { LineLoading, LineUnavailable } from '../components/themes/line/LinePageState';
+import { LineEventPage } from '../components/themes/line/LineEventPage';
 import { PublicSponsors } from '../components/PublicSponsors';
 import { ActionButton, ActionCard, StatusPill, type StatusTone } from '../components/ui/PublicPrimitives';
 import { api, Tournament } from '../services/api';
@@ -14,7 +15,6 @@ import {
   DollarSign,
   Clock,
   Trophy,
-  AlertCircle,
   Check,
   Flag,
   Gift,
@@ -89,30 +89,16 @@ export function OrgTournamentPage() {
   }, [orgLoading, orgSlug, tournamentSlug]);
 
   if (orgLoading || isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-10 w-10 border-2 border-brand-600/20 border-t-brand-600 mx-auto" />
-          <p className="mt-5 text-sm text-neutral-500 tracking-wide uppercase">Loading tournament</p>
-        </div>
-      </div>
-    );
+    return <LineLoading label="Loading tournament" />;
   }
 
   if (error || !tournament) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <div className="text-center max-w-md px-6">
-          <AlertCircle className="w-12 h-12 text-neutral-300 mx-auto mb-6" strokeWidth={1.5} />
-          <h1 className="text-2xl font-semibold text-neutral-900 tracking-tight">Tournament Not Found</h1>
-          <p className="mt-3 text-neutral-500 leading-relaxed">{error || 'The tournament does not exist.'}</p>
-          <div className="mt-6">
-            <ActionButton to={withPreservedOrgParam('/', location.search)} variant="primary" pack={pack} showArrow={false}>
-              Back to Tournaments
-            </ActionButton>
-          </div>
-        </div>
-      </div>
+      <LineUnavailable title="Tournament Not Found" message={error || 'The tournament does not exist.'}>
+        <ActionButton to={withPreservedOrgParam('/', location.search)} variant="primary" pack={pack} showArrow={false}>
+          Back to Tournaments
+        </ActionButton>
+      </LineUnavailable>
     );
   }
 
@@ -745,11 +731,11 @@ export function OrgTournamentPage() {
 
   const showBackLink = homepageConfig.landing_mode !== 'direct_to_active_event';
 
-  if (pack.id === 'crest-classic') {
+  if (pack.line) {
     return (
       <>
         <SignedInAdminBar />
-        <CrestEventPage
+        <LineEventPage
           tournament={tournament}
           organization={organization}
           pack={pack}

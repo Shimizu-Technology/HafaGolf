@@ -99,3 +99,17 @@ Energetic, direct, action-oriented.
 3. Collect assets/copy approvals
 4. Implement org branding
 5. Run role-based QA + release gate
+
+## Adding a pack to the line system
+
+The line layout is opt-in. Add a descriptor to a pack in `web/src/utils/themePacks.ts`, for example:
+
+```ts
+line: { skin: 'crest-classic', signature: 'shotgun-line' },
+```
+
+The public home, event, sponsorship, giving and registration entry use the line layout when the resolved pack has this descriptor. The other routes keep their existing pack behavior. Use `signature: 'none'` for a still page. The shotgun signature already has a complete reduced-motion state.
+
+Define the skin in its own stylesheet scoped to `[data-line-skin="<skin>"]`, and import it alongside the existing skin in `LinePrimitives.tsx`. Start from the Crest skin. Provide the paper and alternate paper, ink and muted ink, brand ground and deeper grounds, accent, subtle rules, and action foreground pairs. Provide display and body font stacks, case and tracking, rule width, emblem-frame border style, and optional marker prefix. The line primitives consume these roles. Colors can reference the tenant's existing Brand Kit variables. Check text and focus contrast on both dark and light surfaces. Keep self-hosted font faces and their metric-matched fallbacks in the skin.
+
+Put the tenant assets and text in Brand Kit or tournament data. Keep actions and availability on their existing feature flags. Identify hole tiers by key. Verify the five public routes on both viewports, slow and failed loads, and screenshot parity for tenants whose packs did not opt in.

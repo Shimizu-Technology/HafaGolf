@@ -59,7 +59,13 @@ export interface ThemePackSurfaceStyles {
   ctaSecondaryClass: string;
 }
 
+export interface LineTheme {
+  skin: string;
+  signature: 'shotgun-line' | 'none';
+}
+
 export interface ThemePackDefinition {
+  line?: LineTheme;
   id: ThemePackId;
   name: string;
   shortTagline: string;
@@ -270,6 +276,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
 
   'crest-classic': {
     id: 'crest-classic',
+    line: { skin: 'crest-classic', signature: 'shotgun-line' },
     name: 'Crest Classic',
     shortTagline: 'Collegiate crest framing & high-contrast borders',
     description:

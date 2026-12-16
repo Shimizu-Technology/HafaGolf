@@ -1,0 +1,73 @@
+@font-face {
+  font-family: 'Crest Display';
+  src: url('../../../assets/fonts/crest/barlow-condensed-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Crest Display';
+  src: url('../../../assets/fonts/crest/barlow-condensed-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Crest Text';
+  src: url('../../../assets/fonts/crest/plus-jakarta-sans-var.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+/* Metric-matched fallbacks keep the swap from shifting layout. */
+@font-face {
+  font-family: 'Crest Display Fallback';
+  src: local('Arial Narrow'), local('Arial'), local('Helvetica Neue'), local('Roboto');
+  size-adjust: 82%;
+  ascent-override: 110%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+/* The semibold figures need a wider fallback to match scorecard line breaks. */
+@font-face {
+  font-family: 'Crest Display Fallback';
+  src: local('Arial Narrow'), local('Arial'), local('Helvetica Neue'), local('Roboto');
+  font-weight: 600;
+  size-adjust: 87%;
+  ascent-override: 104%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Crest Text Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Roboto');
+  size-adjust: 104%;
+  ascent-override: 98%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+[data-line-skin="crest-classic"] {
+  --line-paper: #f6efe8;
+  --line-paper-alt: #efe5db;
+  --line-ink: #1c1417;
+  --line-muted: #6a5f63;
+  --line-rule: rgb(28 20 23 / 0.14);
+  --line-rule-strong: rgb(28 20 23 / 0.28);
+  --line-brand: rgb(var(--brand-600-rgb));
+  --line-deep: rgb(var(--brand-900-rgb));
+  --line-deepest: rgb(var(--brand-950-rgb));
+  --line-accent: rgb(var(--accent-600-rgb));
+  --line-accent-soft: rgb(var(--accent-600-rgb) / 0.45);
+  --line-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --line-display: 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  --line-text: 'Crest Text', 'Crest Text Fallback', Arial, sans-serif;
+
+  --line-display-case: uppercase;
+  --line-display-tracking: 0.005em;
+  --line-rule-weight: 1px;
+  --line-emblem-frame: solid;
+  --line-marker: '';
+  --line-on-brand: #fff;
+  --line-on-accent: var(--line-deepest);
+}

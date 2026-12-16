@@ -18,8 +18,8 @@ import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { formatDate, formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
-import { CrestFooter, CrestPageHeader, CrestTextLink } from '../components/themes/crest/CrestPrimitives';
-import { crestNavLinks } from '../components/themes/crest/crestContent';
+import { LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
+import { lineNavLinks } from '../components/themes/line/lineContent';
 
 const PRESET_AMOUNTS_CENTS = [2500, 5000, 10000, 25000, 50000];
 
@@ -210,58 +210,58 @@ export function DonationsPage() {
     );
   }
 
-  if (pack.id === 'crest-classic') {
+  if (pack.line) {
     const orgName = organization?.name || tournament.name;
-    const crestLinks = {
+    const lineLinks = {
       hub: withPreservedOrgParam('/', search),
       event: withPreservedOrgParam(backHref, search),
       sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
       donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
     };
-    const crestNav = crestNavLinks(tournament, crestLinks);
-    const crestLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+    const crestNav = lineNavLinks(tournament, lineLinks);
+    const lineLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
     const isOffline = summary.payment_mode === 'offline';
     const hasGifts = summary.total_raised_cents > 0 && summary.donor_count > 0;
-    const labelClass = 'block text-sm font-semibold text-[color:var(--crest-ink)] mb-1.5';
-    const noteClass = 'font-normal crest-muted';
+    const labelClass = 'block text-sm font-semibold text-[color:var(--line-ink)] mb-1.5';
+    const noteClass = 'font-normal line-muted';
 
     return (
-      <div className="crest-root min-h-screen" data-theme-pack={pack.id} data-crest-page="donate">
-        <CrestPageHeader
+      <div data-line-skin={pack.line?.skin} className="line-root min-h-screen" data-theme-pack={pack.id} data-line-page="donate">
+        <LinePageHeader
           orgName={orgName}
-          logoUrl={crestLogoUrl}
-          homeTo={crestLinks.hub}
+          logoUrl={lineLogoUrl}
+          homeTo={lineLinks.hub}
           links={crestNav}
-          backTo={crestLinks.event}
+          backTo={lineLinks.event}
           backLabel={tournament.name}
           eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
           title="Donate"
           subtitle={`Make a direct donation to ${orgName}.`}
         />
 
-        <main className="crest-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+        <main className="line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
           {checkoutState === 'success' && (
-            <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--crest-maroon)] pl-4">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--crest-maroon)]" aria-hidden="true" />
+            <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--line-brand)] pl-4">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--line-brand)]" aria-hidden="true" />
               <div>
                 <p className="font-semibold">Thank you for your generous donation!</p>
-                <p className="mt-1 crest-muted">Your contribution is being processed and will appear on the donor wall shortly.</p>
+                <p className="mt-1 line-muted">Your contribution is being processed and will appear on the donor wall shortly.</p>
               </div>
             </div>
           )}
           {checkoutState === 'cancelled' && (
-            <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--crest-line-strong)] pl-4">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 crest-muted" aria-hidden="true" />
+            <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--line-rule-strong)] pl-4">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 line-muted" aria-hidden="true" />
               <div>
                 <p className="font-semibold">Donation checkout cancelled</p>
-                <p className="mt-1 crest-muted">No charge was made. You can try again below.</p>
+                <p className="mt-1 line-muted">No charge was made. You can try again below.</p>
               </div>
             </div>
           )}
           {isOffline && (
-            <div className="mb-10 border-l-2 border-[color:var(--crest-maroon)] pl-4">
+            <div className="mb-10 border-l-2 border-[color:var(--line-brand)] pl-4">
               <p className="font-semibold">Offline Donations Only</p>
-              <p className="mt-1 crest-muted">
+              <p className="mt-1 line-muted">
                 Online card donations are not enabled for this organization. To make a cash or check contribution, please
                 contact {tournament.contact_name || organization?.name || 'the tournament organizer'}
                 {tournament.contact_email ? ` at ${tournament.contact_email}` : ''}
@@ -271,8 +271,8 @@ export function DonationsPage() {
           )}
 
           <div className="grid gap-12 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-16">
-            <form onSubmit={handleSubmit} className="min-w-0" aria-labelledby="crest-donate-title">
-              <h2 id="crest-donate-title" className="crest-heading text-3xl text-[color:var(--crest-maroon)] sm:text-4xl">
+            <form onSubmit={handleSubmit} className="min-w-0" aria-labelledby="line-donate-title">
+              <h2 id="line-donate-title" className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">
                 Make a donation
               </h2>
               {submitError && (
@@ -282,8 +282,8 @@ export function DonationsPage() {
               )}
 
               <fieldset className="mt-6 border-0 p-0">
-                <legend className="crest-label crest-muted">Select an amount</legend>
-                <div className="mt-3 grid grid-cols-3 border-l border-t border-[color:var(--crest-line-strong)] sm:grid-cols-5">
+                <legend className="line-label line-muted">Select an amount</legend>
+                <div className="mt-3 grid grid-cols-3 border-l border-t border-[color:var(--line-rule-strong)] sm:grid-cols-5">
                   {PRESET_AMOUNTS_CENTS.map((cents) => {
                     const active = selectedPresetCents === cents;
                     return (
@@ -295,10 +295,10 @@ export function DonationsPage() {
                           setSelectedPresetCents(cents);
                           setCustomDollars('');
                         }}
-                        className={`crest-num min-h-[56px] border-b border-r border-[color:var(--crest-line-strong)] text-2xl transition-colors duration-150 ${
+                        className={`line-num min-h-[56px] border-b border-r border-[color:var(--line-rule-strong)] text-2xl transition-colors duration-150 ${
                           active
-                            ? 'bg-[color:var(--crest-maroon)] text-white'
-                            : 'bg-white/70 text-[color:var(--crest-ink)] [@media(hover:hover)]:hover:bg-white'
+                            ? 'bg-[color:var(--line-brand)] text-white'
+                            : 'bg-white/70 text-[color:var(--line-ink)] [@media(hover:hover)]:hover:bg-white'
                         }`}
                       >
                         {formatCurrency(cents)}
@@ -309,7 +309,7 @@ export function DonationsPage() {
                 <label className="mt-4 block">
                   <span className="sr-only">Custom amount in dollars</span>
                   <span className="relative block">
-                    <span aria-hidden="true" className="crest-num pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg crest-muted">
+                    <span aria-hidden="true" className="line-num pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg line-muted">
                       $
                     </span>
                     <input
@@ -323,7 +323,7 @@ export function DonationsPage() {
                         setSelectedPresetCents(null);
                       }}
                       placeholder="Or enter a custom amount (e.g. 75.00)"
-                      className="crest-input !pl-8"
+                      className="line-input !pl-8"
                     />
                   </span>
                 </label>
@@ -339,7 +339,7 @@ export function DonationsPage() {
                     value={donorName}
                     onChange={(e) => setDonorName(e.target.value)}
                     placeholder="Full name or family name"
-                    className="crest-input"
+                    className="line-input"
                   />
                 </label>
                 <div className="grid gap-5 sm:grid-cols-2">
@@ -353,7 +353,7 @@ export function DonationsPage() {
                       value={donorEmail}
                       onChange={(e) => setDonorEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="crest-input"
+                      className="line-input"
                     />
                   </label>
                   <label className="block">
@@ -366,7 +366,7 @@ export function DonationsPage() {
                       value={donorPhone}
                       onChange={(e) => setDonorPhone(e.target.value)}
                       placeholder="(671) 555-0100"
-                      className="crest-input"
+                      className="line-input"
                     />
                   </label>
                 </div>
@@ -380,7 +380,7 @@ export function DonationsPage() {
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder="Leave an encouraging note for the donor wall..."
-                    className="crest-input"
+                    className="line-input"
                   />
                 </label>
                 <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base">
@@ -388,16 +388,16 @@ export function DonationsPage() {
                     type="checkbox"
                     checked={anonymous}
                     onChange={(e) => setAnonymous(e.target.checked)}
-                    className="h-5 w-5 shrink-0 accent-[color:var(--crest-maroon)]"
+                    className="h-5 w-5 shrink-0 accent-[color:var(--line-brand)]"
                   />
                   <span>Display my donation as Anonymous on the public donor wall</span>
                 </label>
                 {summary.tax_receipt_enabled && (
-                  <div className="border-l-2 border-[color:var(--crest-line-strong)] pl-4 text-sm crest-muted">
-                    <p className="font-semibold text-[color:var(--crest-ink)]">Charitable Contribution Receipt</p>
+                  <div className="border-l-2 border-[color:var(--line-rule-strong)] pl-4 text-sm line-muted">
+                    <p className="font-semibold text-[color:var(--line-ink)]">Charitable Contribution Receipt</p>
                     <p className="mt-1">
                       No goods or services are provided in exchange for a standalone donation to{' '}
-                      <span className="font-medium text-[color:var(--crest-ink)]">{summary.tax_org_name || organization?.name}</span>
+                      <span className="font-medium text-[color:var(--line-ink)]">{summary.tax_org_name || organization?.name}</span>
                       {summary.tax_org_ein ? ` (EIN: ${summary.tax_org_ein})` : ''}.
                     </p>
                   </div>
@@ -407,7 +407,7 @@ export function DonationsPage() {
               <button
                 type="submit"
                 disabled={submitting || effectiveAmountCents < 100 || isOffline}
-                className="crest-btn crest-btn--maroon mt-8 w-full sm:w-auto sm:min-w-[16rem]"
+                className="line-btn line-btn--brand mt-8 w-full sm:w-auto sm:min-w-[16rem]"
               >
                 {submitting ? (
                   <>
@@ -422,30 +422,30 @@ export function DonationsPage() {
               </button>
             </form>
 
-            <aside className="min-w-0 space-y-10 lg:border-l lg:border-[color:var(--crest-line-strong)] lg:pl-12">
+            <aside className="min-w-0 space-y-10 lg:border-l lg:border-[color:var(--line-rule-strong)] lg:pl-12">
               {hasGifts && (
                 <div>
-                  <p className="crest-label crest-muted">Donations Raised</p>
-                  <p className="crest-num mt-2 text-5xl text-[color:var(--crest-maroon)]">{formatCurrency(summary.total_raised_cents)}</p>
-                  <p className="mt-1 crest-muted">
+                  <p className="line-label line-muted">Donations Raised</p>
+                  <p className="line-num mt-2 text-5xl text-[color:var(--line-brand)]">{formatCurrency(summary.total_raised_cents)}</p>
+                  <p className="mt-1 line-muted">
                     {summary.donor_count} {summary.donor_count === 1 ? 'supporter' : 'supporters'}
                   </p>
                 </div>
               )}
               {summary.recent_donations.length > 0 && (
                 <div>
-                  <h3 className="crest-heading text-2xl text-[color:var(--crest-ink)]">Recent Supporters</h3>
-                  <ul className="mt-3 max-h-[460px] list-none overflow-y-auto border-t border-[color:var(--crest-line-strong)] p-0">
+                  <h3 className="line-heading text-2xl text-[color:var(--line-ink)]">Recent Supporters</h3>
+                  <ul className="mt-3 max-h-[460px] list-none overflow-y-auto border-t border-[color:var(--line-rule-strong)] p-0">
                     {summary.recent_donations.map((item) => (
-                      <li key={item.id} className="border-b border-[color:var(--crest-line)] py-3">
+                      <li key={item.id} className="border-b border-[color:var(--line-rule)] py-3">
                         <div className="flex items-baseline justify-between gap-3">
                           <p className="m-0 truncate font-semibold">{item.display_name}</p>
-                          <span className="crest-num shrink-0 text-lg text-[color:var(--crest-maroon)]">
+                          <span className="line-num shrink-0 text-lg text-[color:var(--line-brand)]">
                             {formatCurrency(item.amount_cents)}
                           </span>
                         </div>
-                        {item.message && <p className="mt-1 text-sm crest-muted">&ldquo;{item.message}&rdquo;</p>}
-                        {item.paid_at && <p className="mt-1 text-xs crest-muted">{formatDate(item.paid_at)}</p>}
+                        {item.message && <p className="mt-1 text-sm line-muted">&ldquo;{item.message}&rdquo;</p>}
+                        {item.paid_at && <p className="mt-1 text-xs line-muted">{formatDate(item.paid_at)}</p>}
                       </li>
                     ))}
                   </ul>
@@ -453,31 +453,31 @@ export function DonationsPage() {
               )}
               {tournament.allow_check && tournament.checks_payable_to && (
                 <div>
-                  <h3 className="crest-heading text-2xl text-[color:var(--crest-ink)]">Giving by check</h3>
-                  <p className="mt-2 crest-muted">
+                  <h3 className="line-heading text-2xl text-[color:var(--line-ink)]">Giving by check</h3>
+                  <p className="mt-2 line-muted">
                     Make it payable to{' '}
-                    <strong className="font-semibold text-[color:var(--crest-ink)]">{tournament.checks_payable_to}</strong>.
+                    <strong className="font-semibold text-[color:var(--line-ink)]">{tournament.checks_payable_to}</strong>.
                   </p>
                 </div>
               )}
               {tournament.features?.sponsor_checkout && (
                 <div>
-                  <h3 className="crest-heading text-2xl text-[color:var(--crest-ink)]">Sponsoring instead?</h3>
-                  <p className="mt-2 crest-muted">See each sponsor tier and what it includes.</p>
-                  <CrestTextLink to={crestLinks.sponsor} className="mt-1 text-[color:var(--crest-maroon)]">
+                  <h3 className="line-heading text-2xl text-[color:var(--line-ink)]">Sponsoring instead?</h3>
+                  <p className="mt-2 line-muted">See each sponsor tier and what it includes.</p>
+                  <LineTextLink to={lineLinks.sponsor} className="mt-1 text-[color:var(--line-brand)]">
                     Sponsor tiers
-                  </CrestTextLink>
+                  </LineTextLink>
                 </div>
               )}
             </aside>
           </div>
         </main>
 
-        <CrestFooter
+        <LineFooter
           orgName={orgName}
-          logoUrl={crestLogoUrl}
+          logoUrl={lineLogoUrl}
           description={organization?.description}
-          homeTo={crestLinks.hub}
+          homeTo={lineLinks.hub}
           links={crestNav}
         />
       </div>

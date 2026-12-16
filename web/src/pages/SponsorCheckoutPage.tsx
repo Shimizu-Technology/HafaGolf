@@ -30,10 +30,10 @@ import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
-import { CrestFooter, CrestPageHeader } from '../components/themes/crest/CrestPrimitives';
-import { crestNavLinks, findHoleTier, holeTierCaption } from '../components/themes/crest/crestContent';
-import { CrestTierTable } from '../components/themes/crest/CrestTierTable';
-import { HoleCard } from '../components/themes/crest/Scorecard';
+import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
+import { lineNavLinks, findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
+import { LineTierTable } from '../components/themes/line/LineTierTable';
+import { HoleCard } from '../components/themes/line/Scorecard';
 
 function formatCurrency(cents: number): string {
   const dollars = cents / 100;
@@ -268,15 +268,15 @@ export function SponsorCheckoutPage() {
   const taxEnabled = Boolean(tiersData?.tax_receipt_enabled);
   const fmvPerPlayer = tiersData?.fmv_per_player_cents ?? 0;
   const canSelfReserve = !isOfflineMode || allowCheckInvoice;
-  const isCrest = pack.id === 'crest-classic';
-  const crestLinks = {
+  const isLine = Boolean(pack.line);
+  const lineLinks = {
     hub: withPreservedOrgParam('/', search),
     event: withPreservedOrgParam(backHref, search),
     sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
     donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
   };
-  const crestLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
-  const crestHoleTier = isCrest ? findHoleTier(tiers) : null;
+  const lineLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const lineHoleTier = isLine ? findHoleTier(tiers) : null;
   const tierActionLabel = (tier: PricedSponsorTier) =>
     tier.sold_out
       ? 'Sold Out'
@@ -288,18 +288,19 @@ export function SponsorCheckoutPage() {
 
   return (
     <div
-      data-crest-page={isCrest ? 'sponsor' : undefined}
-      className={`min-h-screen ${isCrest ? 'crest-root' : pack.surfaces.pageClass} print:bg-white`}
+      data-line-skin={pack.line?.skin}
+      data-line-page={isLine ? 'sponsor' : undefined}
+      className={`min-h-screen ${isLine ? 'line-root' : pack.surfaces.pageClass} print:bg-white`}
       data-theme-pack={pack.id}
     >
-      {isCrest && (
+      {isLine && (
         <div className="print:hidden">
-          <CrestPageHeader
+          <LinePageHeader
             orgName={organization?.name || tournament.name}
-            logoUrl={crestLogoUrl}
-            homeTo={crestLinks.hub}
-            links={crestNavLinks(tournament, crestLinks)}
-            backTo={crestLinks.event}
+            logoUrl={lineLogoUrl}
+            homeTo={lineLinks.hub}
+            links={lineNavLinks(tournament, lineLinks)}
+            backTo={lineLinks.event}
             backLabel={tournament.name}
             eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
             title="Become a Sponsor"
@@ -307,7 +308,7 @@ export function SponsorCheckoutPage() {
           />
         </div>
       )}
-      <div className={isCrest ? 'hidden' : 'print:hidden'}>
+      <div className={isLine ? 'hidden' : 'print:hidden'}>
         <PublicHero
           imageUrl={branding.bannerUrl}
           imageAlt={`${tournament.name} sponsorship banner`}
@@ -334,13 +335,13 @@ export function SponsorCheckoutPage() {
       </div>
 
       <main
-        className={`${isCrest ? 'max-w-6xl px-5 sm:px-8 py-12 sm:py-16' : 'max-w-5xl px-6 lg:px-8 py-12'} mx-auto print:py-0 print:px-0 print:max-w-none`}
+        className={`${isLine ? 'max-w-6xl px-5 sm:px-8 py-12 sm:py-16' : 'max-w-5xl px-6 lg:px-8 py-12'} mx-auto print:py-0 print:px-0 print:max-w-none`}
       >
         {/* Printable Itemized Check Invoice */}
         {generatedInvoice && (
           <section
             data-testid="sponsor-check-invoice"
-            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none${isCrest ? ' crest-on-paper' : ''}`}
+            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none${isLine ? ' line-on-paper' : ''}`}
           >
             <div className="bg-emerald-50 border-b border-emerald-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
               <div className="flex items-start gap-2.5 text-sm text-emerald-900">
@@ -558,36 +559,36 @@ export function SponsorCheckoutPage() {
             </div>
           )}
 
-          {isCrest && tiers.length > 0 ? (
-            <div className="crest-on-paper">
-              <CrestTierTable
+          {isLine && tiers.length > 0 ? (
+            <div className="line-on-paper">
+              <LineTierTable
                 tiers={tiers}
                 renderAction={(tier) => (
                   <button
                     type="button"
                     disabled={tier.sold_out || !canSelfReserve}
                     onClick={() => openTierModal(tier)}
-                    className={`crest-btn w-full ${tier.sold_out || !canSelfReserve ? 'crest-btn--ghost' : 'crest-btn--outline'}`}
+                    className={`line-btn w-full ${tier.sold_out || !canSelfReserve ? 'line-btn--ghost' : 'line-btn--outline'}`}
                   >
                     {tierActionLabel(tier)}
                   </button>
                 )}
               />
-              {crestHoleTier && (
+              {lineHoleTier && (
                 <div className="mt-14">
-                  <h2 className="crest-heading text-3xl text-[color:var(--crest-maroon)] sm:text-4xl">The hole card</h2>
+                  <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">The hole card</h2>
                   <div className="mt-6">
                     <HoleCard
                       totalHoles={tournament.total_holes}
-                      caption={holeTierCaption(crestHoleTier, tournament.total_holes)}
+                      caption={holeTierCaption(lineHoleTier, tournament.total_holes)}
                     />
                   </div>
                 </div>
               )}
               {allowCheckInvoice && tiersData?.checks_payable_to && (
-                <p className="mt-10 max-w-2xl border-l-2 border-[color:var(--crest-maroon)] pl-4 crest-muted">
+                <p className="mt-10 max-w-2xl border-l-2 border-[color:var(--line-brand)] pl-4 line-muted">
                   Paying by check? Reserve a tier and we'll create an invoice. Checks are payable to{' '}
-                  <strong className="font-semibold text-[color:var(--crest-ink)]">{tiersData.checks_payable_to}</strong>.
+                  <strong className="font-semibold text-[color:var(--line-ink)]">{tiersData.checks_payable_to}</strong>.
                 </p>
               )}
             </div>
@@ -683,14 +684,14 @@ export function SponsorCheckoutPage() {
         </div>
       </main>
 
-      {isCrest && (
+      {isLine && (
         <div className="print:hidden">
-          <CrestFooter
+          <LineFooter
             orgName={organization?.name || tournament.name}
-            logoUrl={crestLogoUrl}
+            logoUrl={lineLogoUrl}
             description={organization?.description}
-            homeTo={crestLinks.hub}
-            links={crestNavLinks(tournament, crestLinks)}
+            homeTo={lineLinks.hub}
+            links={lineNavLinks(tournament, lineLinks)}
           />
         </div>
       )}
@@ -701,7 +702,7 @@ export function SponsorCheckoutPage() {
           onClick={() => !submitting && setSelectedTier(null)}
         >
           <div
-            className={`bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto${isCrest ? ' crest-on-paper' : ''}`}
+            className={`bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto${isLine ? ' line-on-paper' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 mb-4">

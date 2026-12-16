@@ -132,7 +132,7 @@ describe('public theme pack layouts', () => {
       homepage_config: { sections: [{ key: 'story_strip', enabled: true }] },
     });
 
-    const page = mount.querySelector('[data-crest-page="event"]')!;
+    const page = mount.querySelector('[data-line-page="event"]')!;
     const header = mount.querySelector('[data-hero-variant="crest"]')!;
     expect(page.getAttribute('data-theme-pack')).toBe('crest-classic');
     // Tournament crest (signature image) wins over the organization logo.
@@ -152,6 +152,20 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelectorAll('[data-photo-slot="story-photos"] figure')).toHaveLength(3);
     expect(mount.querySelector('#sponsor')).toBeTruthy();
     expect(mount.querySelector('#give a[href="/highland/tournaments/spring-open/donate"]')).toBeTruthy();
+  });
+
+  it('announces pending tournament data', async () => {
+    vi.spyOn(api, 'getOrganizationTournament').mockImplementation(() => new Promise(() => {}));
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/spring-open']}>
+          <Routes>
+            <Route path="/:tournamentSlug" element={<OrgTournamentPage />} />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    expect(mount.querySelector('[role="status"]')?.textContent).toContain('Loading tournament');
   });
 
   it('honors all disabled sections in Crest homepage settings', async () => {

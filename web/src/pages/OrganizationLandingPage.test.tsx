@@ -45,7 +45,7 @@ it.each([true, false])('honors the Crest homepage sponsor wall setting (%s)', as
     await act(async () => {
       root.render(<MemoryRouter><OrganizationLandingPage /></MemoryRouter>);
     });
-    expect(mount.querySelector('[data-crest-page="home"]')).toBeTruthy();
+    expect(mount.querySelector('[data-line-page="home"]')).toBeTruthy();
     expect(loadSponsors).toHaveBeenCalledTimes(enabled ? 1 : 0);
     expect(mount.textContent?.includes('Community Partners')).toBe(enabled);
     expect(mount.textContent?.includes('Fairway Supplies')).toBe(enabled);

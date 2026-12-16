@@ -21,7 +21,7 @@ import {
 import { getPublicFacingCapacitySummary } from '../utils/capacity';
 import { getTournamentPublicStatus, shouldShowRegistrationProgress } from '../utils/tournamentStatus';
 import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
-import { CrestLanding } from '../components/themes/crest/CrestLanding';
+import { LineLanding } from '../components/themes/line/LineLanding';
 import type { ThemePackDefinition } from '../utils/themePacks';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { formatEventDate } from '../utils/dates';
@@ -161,11 +161,11 @@ export function OrganizationLandingPage() {
     ? featuredSponsors
     : null;
 
-  if (pack.id === 'crest-classic') {
+  if (pack.line) {
     return (
       <>
         <SignedInAdminBar dashboardPath="/admin" />
-        <CrestLanding
+        <LineLanding
           organization={organization}
           tournaments={tournaments}
           pack={pack}
