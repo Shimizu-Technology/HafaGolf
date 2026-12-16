@@ -251,7 +251,10 @@ module Payments
             # End-to-end idempotency for BOTH offline and Stripe retries using the same client operation key.
             if op_key.present? && refund_map.dig(OPS_KEY, op_key).present?
               backfill = {}
-              backfill[:refund_reason] = reason if reason.present? && record.respond_to?(:refund_reason=) && record.refund_reason.blank?
+              if reason.present? && record.respond_to?(:refund_reason=) &&
+                 (record.refund_reason.blank? || record.refunded_by_id.blank?)
+                backfill[:refund_reason] = reason
+              end
               backfill[:refunded_by_id] = admin.id if admin&.id.present? && record.respond_to?(:refunded_by_id=) && record.refunded_by_id.blank?
               if backfill.any?
                 record.update!(backfill)
@@ -274,7 +277,10 @@ module Payments
               # If a webhook already applied this exact Stripe refund ID, avoid double-counting or duplicate ActivityLog.
               if already_recorded_active
                 backfill = { stripe_refund_ids: refund_map }
-                backfill[:refund_reason] = reason if reason.present? && record.respond_to?(:refund_reason=) && record.refund_reason.blank?
+                if reason.present? && record.respond_to?(:refund_reason=) &&
+                   (record.refund_reason.blank? || record.refunded_by_id.blank?)
+                  backfill[:refund_reason] = reason
+                end
                 backfill[:refunded_by_id] = admin.id if admin&.id.present? && record.respond_to?(:refunded_by_id=) && record.refunded_by_id.blank?
                 unless no_material_change?(record, backfill)
                   record.update!(backfill)
@@ -893,34 +899,42 @@ module Payments
             batch_gross = locked.sum { |t| t.price_cents.to_i }
             effective_dispute_cents = dispute_amount.positive? ? [dispute_amount, batch_gross].min : batch_gross
 
-            # Always record terminal dispute metadata on anchor even if closed/won arrives BEFORE created!
+            # Always record terminal dispute metadata on anchor AND clear any non-anchor winner dispute hold on won!
             if resolved_won && dispute_id.present?
-              anchor_attrs = {
-                dispute_id: dispute_id,
-                dispute_status: dispute_status,
-                dispute_amount_cents: 0
-              }
-              if account_origin.present? && anchor.respond_to?(:stripe_account_origin=) && anchor.stripe_account_origin.blank?
-                anchor_attrs[:stripe_account_origin] = account_origin
+              locked.each do |t|
+                next unless t.id == anchor.id || t.dispute_id == dispute_id || t.dispute_amount_cents.to_i.positive?
+
+                clear_attrs = {
+                  dispute_id: dispute_id,
+                  dispute_status: dispute_status,
+                  dispute_amount_cents: 0
+                }
+                if account_origin.present? && t.respond_to?(:stripe_account_origin=) && t.stripe_account_origin.blank?
+                  clear_attrs[:stripe_account_origin] = account_origin
+                end
+                t.update!(clear_attrs) unless no_material_change?(t, clear_attrs)
               end
-              anchor.update!(anchor_attrs) unless no_material_change?(anchor, anchor_attrs)
             end
 
             eligible_for_open = locked.reject { |t| t.payment_status == "refunded" || t.is_winner? }
             dispute_amount_holder = eligible_for_open.first
 
-            # Winner-only batch: keep `is_winner` and `payment_status` intact, but still record dispute metadata + exact
-            # `dispute_amount_cents` on anchor so Settlements::Calculator holds the disputed charge out of organizer proceeds.
-            if !resolved_won && dispute_amount_holder.nil? && anchor.payment_status != "refunded"
-              winner_anchor_attrs = {
-                dispute_id: dispute_id.presence || anchor.dispute_id,
-                dispute_status: dispute_status,
-                disputed_at: anchor.disputed_at || event_time,
-                dispute_amount_cents: effective_dispute_cents
-              }
-              unless no_material_change?(anchor, winner_anchor_attrs)
-                anchor.update!(winner_anchor_attrs)
-                updated_tickets << anchor
+            # Winner-only / partially-refunded-anchor batch: keep `is_winner` and `payment_status` intact,
+            # but record dispute metadata + exact `dispute_amount_cents` on any remaining non-refunded ticket
+            # so Settlements::Calculator holds the disputed charge out of organizer proceeds.
+            if !resolved_won && dispute_amount_holder.nil?
+              winner_holder = locked.find { |t| t.payment_status != "refunded" }
+              if winner_holder
+                winner_attrs = {
+                  dispute_id: dispute_id.presence || winner_holder.dispute_id,
+                  dispute_status: dispute_status,
+                  disputed_at: winner_holder.disputed_at || event_time,
+                  dispute_amount_cents: effective_dispute_cents
+                }
+                unless no_material_change?(winner_holder, winner_attrs)
+                  winner_holder.update!(winner_attrs)
+                  updated_tickets << winner_holder
+                end
               end
             end
 

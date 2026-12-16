@@ -1601,7 +1601,7 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
       id: "evt_r3_crash_wh",
       type: "refund.created",
       livemode: false,
-      data: { object: { id: "re_r3_crash", payment_intent: "pi_r3_crash", amount: 5_000, status: "succeeded", metadata: { client_operation_key: "crash-op-key-1" }, created: Time.current.to_i } }
+      data: { object: { id: "re_r3_crash", payment_intent: "pi_r3_crash", amount: 5_000, status: "succeeded", reason: "requested_by_customer", metadata: { client_operation_key: "crash-op-key-1" }, created: Time.current.to_i } }
     }.to_json
     post "/api/v1/webhooks/stripe", params: crash_wh, headers: signed_stripe_headers(crash_wh, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
     assert_response :ok
@@ -1641,6 +1641,39 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     sw_calc_after = Settlements::Calculator.call(t_win_only)
     assert_equal 1_000, sw_calc_after.gross_cents
     assert_equal 0, sw_calc_after.breakdown_json.dig("disputes", "amount_cents")
+
+    # Partially refunded non-winner anchor + paid winner second ticket -> later dispute STILL holds entire batch & clears on won!
+    t_mixed_part = @org_a.tournaments.create!(name: "Mixed Partial Dispute 2027", slug: "mix-pdisp-#{SecureRandom.hex(2)}", year: 2027, status: "open", registration_open: true, public_listed: true, entry_fee: 10_000, max_capacity: 72)
+    t_mixed_part.raffle_tickets.create!(
+      ticket_number: 701, purchaser_name: "Mixed Anchor", purchaser_email: "ma@example.com",
+      price_cents: 1_000, payment_status: "paid", is_winner: false,
+      stripe_payment_intent_id: "pi_mix_part", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    rt_mix_win = t_mixed_part.raffle_tickets.create!(
+      ticket_number: 702, purchaser_name: "Mixed Winner", purchaser_email: "ma@example.com",
+      price_cents: 1_000, payment_status: "paid", is_winner: true,
+      stripe_payment_intent_id: "pi_mix_part", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    mp_ref = { id: "evt_mp_ref", type: "refund.created", livemode: false, data: { object: { id: "re_mp_1", payment_intent: "pi_mix_part", amount: 1_000, status: "succeeded", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: mp_ref, headers: signed_stripe_headers(mp_ref, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+
+    mp_disp = { id: "evt_mp_disp", type: "charge.dispute.created", livemode: false, data: { object: { id: "dp_mp_1", payment_intent: "pi_mix_part", amount: 1_000, status: "needs_response", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: mp_disp, headers: signed_stripe_headers(mp_disp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal true, rt_mix_win.reload.is_winner
+    mp_calc = Settlements::Calculator.call(t_mixed_part)
+    assert_equal 0, mp_calc.gross_cents
+    assert_equal 0, mp_calc.organizer_proceeds_cents
+    assert_equal 1_000, mp_calc.breakdown_json.dig("disputes", "amount_cents")
+
+    mp_won = { id: "evt_mp_won", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_mp_1", payment_intent: "pi_mix_part", amount: 1_000, status: "won", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: mp_won, headers: signed_stripe_headers(mp_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    mp_calc_after = Settlements::Calculator.call(t_mixed_part)
+    assert_equal 2_000, mp_calc_after.gross_cents
+    assert_equal 1_000, mp_calc_after.refund_cents
+    assert_equal 0, mp_calc_after.breakdown_json.dig("disputes", "amount_cents")
 
     # Subsequent stale 7000 anonymous snapshot after 3000 tombstone + 4000 valid refund MUST stay 4000 (never 7000!)
     don_post_tomb = @tournament_a.donations.create!(
