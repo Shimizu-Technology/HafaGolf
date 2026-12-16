@@ -56,7 +56,7 @@ Never send test messages to real donors or past buyers. Coordinate real test pho
 | **Resend Email** | Approved test inbox | Receipt and raffle ticket numbers arrive. Verify the genuine provider callback in the approved pre-sales test under gate 5. | Resend message ID + webhook log |
 | **Bad-number recovery** | Intentional invalid test number | Batch surfaces under **Needs Attention**; one-tap **Edit Contact & Resend** fixes and delivers | Admin screenshot / log |
 
-Compare alphanumeric vs numeric ClickSend sender ID across all three Guam carriers during this test and lock the winning sender ID before rehearsal.
+Use the provider-assigned shared Australian long-code route for Guam. The Dec 15 test forced a US toll-free sender and failed on both approved lines. The Dec 16 retest used `Make-A-Wish`, which ClickSend replaced with its shared sender. See gate 4 for the carrier results and the approval required for any further sends.
 
 ---
 
@@ -137,12 +137,24 @@ On Dec 15, Leon removed Sentry from gate 8. The RLS verification and live $1 Str
 | 1 | Fresh MAW read-only snapshot imported to staging twice with 100% row-count & cent-exact financial match | Yes | HafaGolf Lead | `[ ]` |
 | 2 | S3 media copied with HafaGolf-scoped IAM user; all logos/prize images return `HTTP 200` | Yes | HafaGolf Lead | `[ ]` |
 | 3 | 2026 → 2027 clone verified (`draft`, clean deadlines, `MAWG27-` ticket prefix) | Yes | HafaGolf Lead | `[ ]` |
-| 4 | ClickSend SMS delivered & webhook-confirmed on real IT&E, Docomo Pacific, and GTA phones | Yes | Leon + Lead | `[ ]` |
+| 4 | ClickSend shared-route SMS delivered and webhook-confirmed on IT&E, Docomo Pacific, and GTA | Yes | Leon + Lead | Open. Shared-route handset delivery confirmed on GTA. Docomo pending. IT&E untested. |
 | 5 | Pre-sales production receipt reached the approved test inbox and its genuine Resend webhook passed Svix verification | Yes | Leon + Lead | `[ ]` |
 | 6 | Draw rehearsal completed & signed off by Mr. Eric's team (POS, double-entry phone, Needs Attention resend, readiness modal, single-screen TV winner hold) | Yes | Program Lead + Mr. Eric | `[ ]` |
 | 7 | `golfforwishes.com` + `www` live over HTTPS on HafaGolf with correct edge OG tags & `wish.org/guamcnmi` link | Yes | Leon | `[ ]` |
 | 8 | HafaGolf production RLS verified (`hafagolf_app`), $1 live Stripe charge + refund verified | Yes | Leon + Lead | `[ ]` |
 | 9 | Printed Alpha Check-In Backup Sheet + manual paper raffle fallback kit ready | Yes | Event Ops | `[ ]` |
+
+### Gate 4 — Guam SMS on the shared route
+
+| Carrier | Dec 16 handset result |
+|---|---|
+| GTA | Passed. ClickSend receipt code `201`, matching hosted callback, and Leon confirmed receipt. |
+| Docomo Pacific | Pending. ClickSend History and the matching callback show code `200` for network handoff. Wait for the final callback or Leon's handset confirmation. |
+| IT&E | Not tested, no approved line. |
+
+For a Guam destination, HafaGolf uses the organization's explicit SMS sender if present, then `CLICKSEND_GUAM_SENDER_ID` if set. With both blank, HafaGolf omits `from` so ClickSend can assign the shared route. Before an approved production activation, confirm the MAW organization leaves its sender blank or uses the tested `Make-A-Wish` value. Use ClickSend's price endpoint to confirm the selected route without sending a text.
+
+The program lead must approve any additional live sends and their test lines. Record each matching delivery callback and the final handset result. A network-handoff receipt leaves handset delivery open. If carrier coverage remains incomplete, prepare email-first receipts using gate 5 and keep SMS best effort. Gate 4 stays open pending the remaining carrier evidence or an explicit Feb 22 decision from Leon.
 
 ### Gate 5 — Production receipt check before sales open
 
