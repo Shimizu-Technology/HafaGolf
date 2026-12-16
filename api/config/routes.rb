@@ -163,6 +163,7 @@ Rails.application.routes.draw do
           post :verify_payment
           post :assign_group
           post :sync_raffle_tickets
+          post :refund
         end
       end
 
@@ -236,6 +237,7 @@ Rails.application.routes.draw do
             post :portal_link
             post :send_portal_invite
             post :mark_check_paid
+            post :refund
             get :slots
             patch 'slots/:slot_id', action: :update_slot, as: :update_slot
           end
@@ -262,7 +264,11 @@ Rails.application.routes.draw do
         # Standalone Donations
         get 'donations/summary' => 'donations#summary'
         post 'donations/checkout' => 'donations#checkout'
-        resources :donations, only: [:index, :create]
+        resources :donations, only: [:index, :create] do
+          member do
+            post :refund
+          end
+        end
       end
 
       # Groups

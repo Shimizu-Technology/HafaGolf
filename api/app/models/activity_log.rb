@@ -71,6 +71,12 @@ class ActivityLog < ApplicationRecord
     payout_marked_paid
     payout_voided
     donation_recorded
+    donation_refunded
+    registration_refunded
+    sponsor_refunded
+    raffle_ticket_refunded
+    payment_disputed
+    payment_dispute_resolved
     sponsor_portal_link_copied
     sponsor_portal_invite_sent
     sponsor_check_reserved

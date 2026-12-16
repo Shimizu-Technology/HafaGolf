@@ -113,6 +113,7 @@ module Api
             success_url: OrgUrlBuilder.public_url(organization, "/payment/success?session_id={CHECKOUT_SESSION_ID}"),
             cancel_url: OrgUrlBuilder.public_url(organization, "/payment/cancel?#{cancel_param}"),
             metadata: metadata,
+            payment_intent_data: { metadata: metadata },
             billing_address_collection: "required",
           }
           session_payload[:customer_email] = customer_email if customer_email.present?
@@ -378,26 +379,41 @@ module Api
             ActiveRecord::Base.transaction(requires_new: true) do
               golfer.lock!
 
-              if golfer.payment_status == "paid" && golfer.stripe_payment_intent_id.present?
+              if golfer.payment_status.in?(%w[refunded disputed])
+                backfill = {}
+                backfill[:stripe_payment_intent_id] = payment_intent_id if golfer.stripe_payment_intent_id.blank? && payment_intent_id.present?
+                backfill[:stripe_account_origin] = origin_tag if golfer.stripe_account_origin.blank? && origin_tag.present?
+                backfill[:payment_amount_cents] = payment_amount if golfer.payment_amount_cents.to_i <= 0 && payment_amount.to_i.positive?
+                backfill[:stripe_card_brand] = card_brand if golfer.stripe_card_brand.blank? && card_brand.present?
+                backfill[:stripe_card_last4] = card_last4 if golfer.stripe_card_last4.blank? && card_last4.present?
+                backfill[:paid_at] = Time.current if golfer.paid_at.blank?
+                golfer.update!(backfill) if backfill.any?
+                already_paid = true
+                next
+              end
+
+              if golfer.payment_status == "paid" && golfer.paid_at.present? && golfer.stripe_payment_intent_id.present?
                 already_paid = true
                 next
               end
 
               formatted_time = Time.current.in_time_zone("Pacific/Guam").strftime("%B %d, %Y at %I:%M %p")
-
-              golfer.update!(
-                golfer.paid_registration_attributes(
-                  payment_status: "paid",
-                  payment_type: "stripe",
-                  stripe_payment_intent_id: payment_intent_id,
-                  stripe_account_origin: origin_tag,
-                  payment_method: "stripe",
-                  payment_amount_cents: payment_amount,
-                  stripe_card_brand: card_brand,
-                  stripe_card_last4: card_last4,
-                  payment_notes: "Paid via Stripe on #{formatted_time} (Guam Time)"
-                )
+              paid_attrs = golfer.paid_registration_attributes(
+                payment_status: "paid",
+                payment_type: "stripe",
+                stripe_payment_intent_id: payment_intent_id,
+                stripe_account_origin: origin_tag,
+                payment_method: "stripe",
+                payment_amount_cents: payment_amount,
+                stripe_card_brand: card_brand,
+                stripe_card_last4: card_last4,
+                paid_at: golfer.paid_at || Time.current,
+                payment_notes: "Paid via Stripe on #{formatted_time} (Guam Time)"
               )
+              if payment_amount.to_i.positive? && golfer.refund_amount_cents.to_i >= payment_amount.to_i
+                paid_attrs[:payment_status] = "refunded"
+              end
+              golfer.update!(paid_attrs)
 
               ActivityLog.log(
                 admin: nil,
@@ -653,7 +669,20 @@ module Api
           ActiveRecord::Base.transaction(requires_new: true) do
             registration.lock!
 
-            if registration.payment_status == "paid" && registration.stripe_payment_intent_id.present?
+            if registration.payment_status.in?(%w[refunded disputed])
+              backfill = {}
+              backfill[:stripe_payment_intent_id] = payment_intent_id if registration.stripe_payment_intent_id.blank? && payment_intent_id.present?
+              backfill[:stripe_account_origin] = origin_tag if registration.stripe_account_origin.blank? && origin_tag.present?
+              backfill[:payment_amount_cents] = payment_amount if registration.payment_amount_cents.to_i <= 0 && payment_amount.to_i.positive?
+              backfill[:stripe_card_brand] = card_brand if registration.stripe_card_brand.blank? && card_brand.present?
+              backfill[:stripe_card_last4] = card_last4 if registration.stripe_card_last4.blank? && card_last4.present?
+              backfill[:paid_at] = Time.current if registration.paid_at.blank?
+              registration.update!(backfill) if backfill.any?
+              already_paid = true
+              next
+            end
+
+            if registration.payment_status == "paid" && registration.paid_at.present? && registration.stripe_payment_intent_id.present?
               already_paid = true
               next
             end
@@ -672,6 +701,9 @@ module Api
               payment_notes: "Paid via Stripe on #{formatted_time} (Guam Time)"
             }
             attrs[:registration_status] = "confirmed" if registration.registration_status == "pending"
+            if payment_amount.to_i.positive? && registration.refund_amount_cents.to_i >= payment_amount.to_i
+              attrs[:payment_status] = "refunded"
+            end
             registration.update!(attrs)
 
             ActivityLog.log(

@@ -2,10 +2,11 @@
 
 class Donation < ApplicationRecord
   PAYMENT_TYPES = %w[stripe cash check offline external_link].freeze
-  PAYMENT_STATUSES = %w[pending paid refunded failed expired cancelled].freeze
+  PAYMENT_STATUSES = %w[pending paid refunded disputed failed expired cancelled].freeze
 
   belongs_to :organization
   belongs_to :tournament, optional: true
+  belongs_to :refunded_by, class_name: "User", optional: true
 
   before_validation :assign_organization_from_tournament
   before_validation :normalize_fields
@@ -24,7 +25,19 @@ class Donation < ApplicationRecord
   scope :recent, -> { order(Arel.sql("COALESCE(paid_at, created_at) DESC, id DESC")) }
 
   def tax_deductible_cents
+    return 0 if payment_status.in?(%w[refunded disputed failed expired cancelled])
+
     [amount_cents.to_i - refund_amount_cents.to_i, 0].max
+  end
+
+  def refundable_cents
+    return 0 unless payment_status == "paid"
+
+    [amount_cents.to_i - refund_amount_cents.to_i, 0].max
+  end
+
+  def partially_refunded?
+    payment_status == "paid" && refund_amount_cents.to_i.positive? && refund_amount_cents.to_i < amount_cents.to_i
   end
 
   def public_display_name
@@ -36,7 +49,7 @@ class Donation < ApplicationRecord
       id: id,
       display_name: public_display_name,
       anonymous: anonymous?,
-      amount_cents: amount_cents,
+      amount_cents: tax_deductible_cents,
       message: message,
       paid_at: paid_at&.iso8601
     }
@@ -52,13 +65,22 @@ class Donation < ApplicationRecord
       donor_phone: donor_phone,
       amount_cents: amount_cents,
       tax_deductible_cents: tax_deductible_cents,
+      refundable_cents: refundable_cents,
+      partially_refunded: partially_refunded?,
       payment_type: payment_type,
       payment_status: payment_status,
       payment_method: payment_method,
+      stripe_payment_intent_id: stripe_payment_intent_id,
+      stripe_refund_id: stripe_refund_id,
       stripe_account_origin: stripe_account_origin,
       stripe_fee_cents: stripe_fee_cents,
       refund_amount_cents: refund_amount_cents,
+      refund_reason: refund_reason,
       refunded_at: refunded_at&.iso8601,
+      refunded_by_id: refunded_by_id,
+      dispute_id: dispute_id,
+      dispute_status: dispute_status,
+      disputed_at: disputed_at&.iso8601,
       anonymous: anonymous?,
       message: message,
       paid_at: paid_at&.iso8601,

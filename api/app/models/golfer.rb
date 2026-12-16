@@ -21,7 +21,7 @@ class Golfer < ApplicationRecord
   validate :email_unique_for_active_registration
   validates :phone, presence: true, unless: :sponsored?
   validates :payment_type, presence: true, inclusion: { in: %w[stripe pay_on_day swipe_simple walk_in sponsor] }
-  validates :payment_status, inclusion: { in: %w[paid unpaid pending refunded], allow_nil: true }
+  validates :payment_status, inclusion: { in: %w[paid unpaid pending refunded disputed], allow_nil: true }
   validates :registration_status, inclusion: { in: %w[confirmed waitlist cancelled pending], allow_nil: true }
   validates :waiver_accepted_at, presence: true,
             if: -> { !historical_import && !sponsored? && tournament&.waiver_enabled != false && (new_record? || will_save_change_to_waiver_accepted_at?) }
@@ -397,13 +397,24 @@ class Golfer < ApplicationRecord
   end
 
   # Process a refund through Stripe and cancel the registration
-  def process_refund!(admin:, reason: nil, clear_group_assignment: false)
+  def process_refund!(admin:, reason: nil, clear_group_assignment: false, idempotency_key: nil)
     raise "Cannot refund - not a Stripe payment" unless payment_type == "stripe"
     raise "Cannot refund - no payment intent" unless stripe_payment_intent_id.present?
     raise "Already refunded" if refunded?
 
-    organization = tournament&.organization
-    payment_config = organization&.effective_payment_config
+    org_id = tournament&.organization_id
+    organization = nil
+    payment_config = nil
+    if org_id.present?
+      TenantContext.with_organization(org_id) do
+        organization = tournament.organization
+        payment_config = organization&.effective_payment_config
+      end
+    else
+      organization = tournament&.organization
+      payment_config = organization&.effective_payment_config
+    end
+
     adapter = Payments::Resolver.for(organization, config: payment_config)
 
     unless payment_config&.stripe_mode? && adapter.configured?
@@ -419,35 +430,29 @@ class Golfer < ApplicationRecord
             "Refund in the original Stripe dashboard and use Mark Refunded."
     end
 
+    gross = payment_amount_cents.to_i
+    gross = tournament&.entry_fee.to_i if gross <= 0
+    remaining = gross.positive? ? [gross - refund_amount_cents.to_i, 0].max : nil
+
     # Process the refund through Stripe OUTSIDE any DB transaction using per-request api_key
-    refund = adapter.create_refund(
+    refund_opts = {
       payment_intent: stripe_payment_intent_id,
-      reason: "requested_by_customer"
+      reason: "requested_by_customer",
+      idempotency_key: idempotency_key.presence || "golfer-refund-#{id}-#{SecureRandom.uuid}"
+    }
+    refund_opts[:amount] = remaining if remaining.present? && remaining.positive? && refund_amount_cents.to_i.positive?
+
+    refund = adapter.create_refund(**refund_opts)
+
+    Payments::StripeReconciler.apply_admin_refund!(
+      record: self,
+      amount_cents: refund.amount.to_i,
+      admin: admin,
+      refund_id: refund.id,
+      refund_status: refund.respond_to?(:status) ? refund.status : "succeeded",
+      reason: reason,
+      clear_group_assignment: clear_group_assignment
     )
-
-    persist_refund = lambda do
-      ActiveRecord::Base.transaction(requires_new: true) do
-        clear_group_assignment! if clear_group_assignment && group_id.present?
-        release_employee_number!
-
-        update!(
-          registration_status: "cancelled",
-          payment_status: "refunded",
-          stripe_refund_id: refund.id,
-          refund_amount_cents: refund.amount,
-          refund_reason: reason,
-          refunded_at: Time.current,
-          refunded_by: admin
-        )
-      end
-    end
-
-    org_id = tournament&.organization_id
-    if org_id.present?
-      TenantContext.with_organization(org_id, &persist_refund)
-    else
-      persist_refund.call
-    end
 
     # Send refund notification email
     GolferMailer.refund_confirmation_email(self).deliver_later rescue nil

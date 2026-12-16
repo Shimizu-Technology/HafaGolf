@@ -10,7 +10,7 @@ class RaffleTicket < ApplicationRecord
   belongs_to :raffle_sale_batch, optional: true
   has_many :message_deliveries, as: :messageable, dependent: :nullify
 
-  PAYMENT_STATUSES = %w[pending paid refunded voided].freeze
+  PAYMENT_STATUSES = %w[pending paid refunded disputed voided].freeze
 
   validates :ticket_number, presence: true, uniqueness: { scope: :tournament_id }
   validates :payment_status, inclusion: { in: PAYMENT_STATUSES }

@@ -4,6 +4,7 @@ class Sponsor < ApplicationRecord
   # Associations
   belongs_to :tournament
   belongs_to :sponsor_tier, optional: true
+  belongs_to :refunded_by, class_name: "User", optional: true
   has_many :sponsor_slots, dependent: :destroy
   has_many :golfers, dependent: :nullify
   has_many :registrations, dependent: :nullify
@@ -13,7 +14,7 @@ class Sponsor < ApplicationRecord
   # Legacy constant kept for backwards compatibility with scopes/seeds.
   DEFAULT_TIERS = %w[title platinum gold silver bronze hole].freeze
   TIERS = DEFAULT_TIERS
-  PAYMENT_STATUSES = %w[unpaid pending pending_check paid refunded expired cancelled].freeze
+  PAYMENT_STATUSES = %w[unpaid pending pending_check paid refunded disputed expired cancelled].freeze
 
   # Validations
   validates :name, presence: true

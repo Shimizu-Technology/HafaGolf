@@ -145,6 +145,28 @@ module Api
 
         true
       end
+
+      # Parses an optional refund `amount_cents` parameter strictly.
+      # - Omitted or nil -> returns `default_cents`
+      # - Valid integer (or integer string like "4000") -> returns Integer
+      # - Boolean, decimal, blank string, or non-numeric -> returns :invalid
+      def parse_refund_amount_cents(default_cents:)
+        return default_cents unless params.key?(:amount_cents)
+
+        raw = params[:amount_cents]
+        return default_cents if raw.nil?
+        return :invalid if raw == true || raw == false
+        return raw if raw.is_a?(Integer)
+
+        if raw.is_a?(String)
+          trimmed = raw.strip
+          return :invalid unless /\A-?\d+\z/.match?(trimmed)
+
+          return trimmed.to_i
+        end
+
+        :invalid
+      end
     end
   end
 end

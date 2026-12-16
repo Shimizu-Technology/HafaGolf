@@ -109,6 +109,12 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
 
       ActivityLog.where(tournament_id: t_ids).delete_all if t_ids.any?
       ActivityLog.where(organization_id: o_ids).delete_all if o_ids.any?
+      Donation.where(tournament_id: t_ids).delete_all if t_ids.any?
+      SponsorSlot.where(sponsor_id: Sponsor.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
+      Sponsor.where(tournament_id: t_ids).delete_all if t_ids.any?
+      SponsorTier.where(tournament_id: t_ids).delete_all if t_ids.any?
+      TeamMember.where(registration_id: Registration.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
+      Registration.where(tournament_id: t_ids).delete_all if t_ids.any?
       MessageDelivery.where(organization_id: o_ids).delete_all if o_ids.any?
       RafflePrize.where(tournament_id: t_ids).update_all(winning_ticket_id: nil) if t_ids.any?
       RaffleTicket.where(tournament_id: t_ids).delete_all if t_ids.any?
@@ -176,6 +182,88 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
         assert_equal true, @prize_a.won
         assert_equal @ticket_a.id, @prize_a.winning_ticket_id
       end
+    end
+  end
+
+  test "refund endpoints and sponsor tier fallback execute cleanly under non-owner RLS while blocking cross-org admins" do
+    donation_a = nil
+    registration_a = nil
+    sponsor_a = nil
+
+    TenantContext.with_platform_access do
+      @org_a.update!(settings: { "features" => { "donations" => true, "sponsors" => true } })
+      @org_b.update!(settings: { "features" => { "donations" => true, "sponsors" => true } })
+
+      donation_a = @tournament_a.donations.create!(
+        organization: @org_a,
+        donor_name: "RLS Donor",
+        amount_cents: 5_000,
+        payment_type: "cash",
+        payment_method: "cash",
+        payment_status: "paid",
+        paid_at: 10.minutes.ago
+      )
+      registration_a = @tournament_a.registrations.new(
+        organization: @org_a,
+        team_name: "RLS Team",
+        contact_name: "RLS Captain",
+        contact_email: "rls-cap@example.com",
+        payment_type: "pay_on_day",
+        payment_method: "cash",
+        payment_status: "paid",
+        registration_status: "confirmed",
+        payment_amount_cents: 15_000,
+        paid_at: 10.minutes.ago
+      )
+      registration_a.save!(validate: false)
+
+      tier_a = @tournament_a.sponsor_tiers.create!(
+        organization: @org_a,
+        key: "gold",
+        label: "Gold Sponsor",
+        price_cents: 50_000,
+        max_quantity: 5
+      )
+      # payment_amount_cents = 0 exercises sponsor_tier.price_cents fallback strictly under non-owner RLS!
+      sponsor_a = @tournament_a.sponsors.create!(
+        sponsor_tier: tier_a,
+        name: "RLS Sponsor",
+        tier: "gold",
+        active: true,
+        payment_type: "check",
+        payment_method: "check",
+        payment_status: "paid",
+        payment_amount_cents: 0,
+        paid_at: 10.minutes.ago
+      )
+    end
+
+    with_non_owner_role do
+      assert_equal true, TenantRls.status(@connection)[:enforced_for_current_role]
+
+      # Cross-org admin B is blocked on all three refund endpoints
+      post "/api/v1/tournaments/#{@tournament_a.id}/donations/#{donation_a.id}/refund", headers: auth_headers_for(@admin_b), as: :json
+      assert_includes [403, 404], response.status
+
+      post "/api/v1/registrations/#{registration_a.id}/refund", headers: auth_headers_for(@admin_b), as: :json
+      assert_includes [403, 404], response.status
+
+      post "/api/v1/tournaments/#{@tournament_a.id}/sponsors/#{sponsor_a.id}/refund", headers: auth_headers_for(@admin_b), as: :json
+      assert_includes [403, 404], response.status
+
+      # Org A admin succeeds on all three refund endpoints under non-owner RLS
+      post "/api/v1/tournaments/#{@tournament_a.id}/donations/#{donation_a.id}/refund",
+           params: { reason: "rls check" }, headers: auth_headers_for(@admin_a), as: :json
+      assert_response :ok, "Donation refund failed under non-owner RLS: #{response.body}"
+
+      post "/api/v1/registrations/#{registration_a.id}/refund",
+           params: { reason: "rls check" }, headers: auth_headers_for(@admin_a), as: :json
+      assert_response :ok, "Registration refund failed under non-owner RLS: #{response.body}"
+
+      post "/api/v1/tournaments/#{@tournament_a.id}/sponsors/#{sponsor_a.id}/refund",
+           params: { reason: "rls check" }, headers: auth_headers_for(@admin_a), as: :json
+      assert_response :ok, "Sponsor refund with tier fallback failed under non-owner RLS: #{response.body}"
+      assert_equal 50_000, JSON.parse(response.body).dig("refund", "amount_cents")
     end
   end
 

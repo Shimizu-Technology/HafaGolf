@@ -134,9 +134,39 @@ module Api
           Rails.logger.info("Payment intent succeeded: #{event.data.object.id}")
         when "payment_intent.payment_failed"
           handle_payment_intent_failed(event.data.object, scope_organization_id: scope_organization_id)
+        when "charge.refunded"
+          Payments::StripeReconciler.reconcile_charge_refunded(
+            event.data.object,
+            scope_organization_id: scope_organization_id,
+            expected_mode: expected_mode,
+            account_origin: resolved_account_origin(event, expected_mode: expected_mode, account_origin: account_origin)
+          )
+        when "refund.created", "refund.updated", "charge.refund.updated", "refund.failed"
+          Payments::StripeReconciler.reconcile_refund_updated(
+            event.data.object,
+            scope_organization_id: scope_organization_id,
+            expected_mode: expected_mode,
+            account_origin: resolved_account_origin(event, expected_mode: expected_mode, account_origin: account_origin)
+          )
+        when "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"
+          Payments::StripeReconciler.reconcile_dispute(
+            event.data.object,
+            event_type: event.type,
+            scope_organization_id: scope_organization_id,
+            expected_mode: expected_mode,
+            account_origin: resolved_account_origin(event, expected_mode: expected_mode, account_origin: account_origin)
+          )
         else
           Rails.logger.info("Unhandled Stripe event type: #{event.type}")
         end
+      end
+
+      def resolved_account_origin(event, expected_mode:, account_origin:)
+        return account_origin if account_origin.present?
+        return nil unless expected_mode == "platform_collect"
+        return nil unless event.respond_to?(:livemode) && !event.livemode.nil?
+
+        event.livemode ? "platform_live" : "platform_test"
       end
 
       def scoped_golfer_relation(scope_organization_id)
@@ -268,7 +298,16 @@ module Api
 
         ActiveRecord::Base.transaction(requires_new: true) do
           golfer.lock!
-          next if golfer.payment_status == "paid"
+          if golfer.payment_status.in?(%w[refunded disputed])
+            backfill = {}
+            backfill[:stripe_payment_intent_id] = session.payment_intent if golfer.stripe_payment_intent_id.blank? && session.payment_intent.present?
+            backfill[:stripe_account_origin] = origin_tag if golfer.stripe_account_origin.blank?
+            backfill[:paid_at] = Time.current if golfer.paid_at.blank?
+            backfill[:payment_amount_cents] = session.amount_total if golfer.payment_amount_cents.to_i <= 0 && session.respond_to?(:amount_total) && session.amount_total.present?
+            golfer.update!(backfill) if backfill.any?
+            next
+          end
+          next if golfer.payment_status == "paid" && golfer.paid_at.present?
 
           attrs = {
             payment_status: "paid",
@@ -276,12 +315,22 @@ module Api
             stripe_account_origin: origin_tag,
             payment_method: "stripe",
             payment_notes: "Paid via Stripe on #{Time.current.strftime('%Y-%m-%d %H:%M:%S')} (webhook confirmed)",
-            paid_at: Time.current
+            paid_at: golfer.paid_at || Time.current
           }
           attrs[:payment_amount_cents] = session.amount_total if session.respond_to?(:amount_total) && session.amount_total.present?
+          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : golfer.payment_amount_cents.to_i
+          if final_amount.positive? && golfer.refund_amount_cents.to_i >= final_amount
+            attrs[:payment_status] = "refunded"
+          end
 
           golfer.update!(golfer.paid_registration_attributes(attrs))
           updated = true
+        end
+
+        if golfer.payment_status == "paid"
+          # Let transient DB/fulfillment errors propagate so Stripe retries until tickets are created.
+          golfer.create_raffle_tickets!
+          golfer.create_purchased_raffle_tickets!
         end
 
         return unless updated
@@ -320,7 +369,16 @@ module Api
 
         ActiveRecord::Base.transaction(requires_new: true) do
           registration.lock!
-          next if registration.payment_status == "paid"
+          if registration.payment_status.in?(%w[refunded disputed])
+            backfill = {}
+            backfill[:stripe_payment_intent_id] = session.payment_intent if registration.stripe_payment_intent_id.blank? && session.payment_intent.present?
+            backfill[:stripe_account_origin] = origin_tag if registration.stripe_account_origin.blank?
+            backfill[:paid_at] = Time.current if registration.paid_at.blank?
+            backfill[:payment_amount_cents] = session.amount_total if registration.payment_amount_cents.to_i <= 0 && session.respond_to?(:amount_total) && session.amount_total.present?
+            registration.update!(backfill) if backfill.any?
+            next
+          end
+          next if registration.payment_status == "paid" && registration.paid_at.present?
 
           attrs = {
             payment_status: "paid",
@@ -329,10 +387,14 @@ module Api
             stripe_account_origin: origin_tag,
             payment_method: "stripe",
             payment_notes: "Paid via Stripe on #{Time.current.strftime('%Y-%m-%d %H:%M:%S')} (webhook confirmed)",
-            paid_at: Time.current
+            paid_at: registration.paid_at || Time.current
           }
           attrs[:registration_status] = "confirmed" if registration.registration_status == "pending"
           attrs[:payment_amount_cents] = session.amount_total if session.respond_to?(:amount_total) && session.amount_total.present?
+          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : registration.payment_amount_cents.to_i
+          if final_amount.positive? && registration.refund_amount_cents.to_i >= final_amount
+            attrs[:payment_status] = "refunded"
+          end
 
           registration.update!(attrs)
           updated = true
@@ -391,7 +453,16 @@ module Api
 
         ActiveRecord::Base.transaction(requires_new: true) do
           sponsor.lock!
-          next if sponsor.payment_status == "paid"
+          if sponsor.payment_status.in?(%w[refunded disputed])
+            backfill = {}
+            backfill[:stripe_payment_intent_id] = session.payment_intent if sponsor.stripe_payment_intent_id.blank? && session.payment_intent.present?
+            backfill[:stripe_account_origin] = origin_tag if sponsor.stripe_account_origin.blank?
+            backfill[:paid_at] = Time.current if sponsor.paid_at.blank?
+            backfill[:payment_amount_cents] = session.amount_total.to_i if sponsor.payment_amount_cents.to_i <= 0 && session.respond_to?(:amount_total) && session.amount_total.present?
+            sponsor.update!(backfill) if backfill.any?
+            next
+          end
+          next if sponsor.payment_status == "paid" && sponsor.paid_at.present?
 
           attrs = {
             payment_status: "paid",
@@ -399,11 +470,16 @@ module Api
             payment_method: "stripe",
             stripe_payment_intent_id: session.payment_intent,
             stripe_account_origin: origin_tag,
-            paid_at: Time.current,
+            paid_at: sponsor.paid_at || Time.current,
             active: true
           }
           if session.respond_to?(:amount_total) && session.amount_total.present?
             attrs[:payment_amount_cents] = session.amount_total.to_i
+          end
+          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : sponsor.payment_amount_cents.to_i
+          if final_amount.positive? && sponsor.refund_amount_cents.to_i >= final_amount
+            attrs[:payment_status] = "refunded"
+            attrs[:active] = false
           end
 
           sponsor.update!(attrs)
@@ -457,7 +533,15 @@ module Api
 
         ActiveRecord::Base.transaction(requires_new: true) do
           donation.lock!
-          next if donation.payment_status == "paid"
+          if donation.payment_status.in?(%w[refunded disputed])
+            backfill = {}
+            backfill[:stripe_payment_intent_id] = session.payment_intent if donation.stripe_payment_intent_id.blank? && session.payment_intent.present?
+            backfill[:stripe_account_origin] = origin_tag if donation.stripe_account_origin.blank?
+            backfill[:paid_at] = Time.current if donation.paid_at.blank?
+            donation.update!(backfill) if backfill.any?
+            next
+          end
+          next if donation.payment_status == "paid" && donation.paid_at.present? && donation.stripe_payment_intent_id.present? && donation.stripe_account_origin.present?
 
           attrs = {
             payment_status: "paid",
@@ -465,10 +549,14 @@ module Api
             payment_method: "stripe",
             stripe_payment_intent_id: session.payment_intent,
             stripe_account_origin: origin_tag,
-            paid_at: Time.current
+            paid_at: donation.paid_at || Time.current
           }
           if session.respond_to?(:amount_total) && session.amount_total.to_i.positive?
             attrs[:amount_cents] = session.amount_total.to_i
+          end
+          final_amount = attrs[:amount_cents] || donation.amount_cents.to_i
+          if final_amount.positive? && donation.refund_amount_cents.to_i >= final_amount
+            attrs[:payment_status] = "refunded"
           end
 
           donation.update!(attrs)
