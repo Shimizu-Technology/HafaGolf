@@ -129,7 +129,7 @@ export function ContactPage() {
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <a
                   href="/"
-                  className="ph-ui inline-flex min-h-[44px] items-center justify-center bg-[var(--ph-evergreen)] px-6 text-sm font-semibold text-white hover:bg-[var(--ph-fairway)]"
+                  className="inline-flex min-h-[44px] items-center justify-center bg-[var(--ph-evergreen)] px-6 text-sm font-semibold text-white hover:bg-[var(--ph-fairway)]"
                 >
                   Back to HafaGolf
                 </a>
@@ -139,7 +139,7 @@ export function ContactPage() {
                     setSubmitted(null);
                     setMessage('');
                   }}
-                  className="ph-ui inline-flex min-h-[44px] items-center justify-center border border-[#d8cfbb] px-5 text-sm font-semibold text-[var(--ph-ink)] hover:border-[var(--ph-brass)]"
+                  className="inline-flex min-h-[44px] items-center justify-center border border-[#d8cfbb] px-5 text-sm font-semibold text-[var(--ph-ink)] hover:border-[var(--ph-brass)]"
                 >
                   Send another message
                 </button>
@@ -149,7 +149,7 @@ export function ContactPage() {
             <form onSubmit={handleSubmit} noValidate>
               <fieldset disabled={submitting} className="space-y-5">
                 <fieldset>
-                  <legend className="ph-ui text-sm font-semibold text-[var(--ph-ink)]">How can we help?</legend>
+                  <legend className="text-sm font-semibold text-[var(--ph-ink)]">How can we help?</legend>
                   <div className="mt-2.5 grid grid-cols-2 gap-2">
                     {INQUIRY_OPTIONS.map((option) => {
                       const selected = inquiryType === option.value;
@@ -170,7 +170,7 @@ export function ContactPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block space-y-1.5">
-                    <span className="ph-ui block text-sm font-semibold text-[var(--ph-ink)]">
+                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
                       Your name <span className="text-red-700">*</span>
                     </span>
                     <input
@@ -184,7 +184,7 @@ export function ContactPage() {
                   </label>
 
                   <label className="block space-y-1.5">
-                    <span className="ph-ui block text-sm font-semibold text-[var(--ph-ink)]">
+                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
                       Email address <span className="text-red-700">*</span>
                     </span>
                     <input
@@ -201,7 +201,7 @@ export function ContactPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block space-y-1.5">
-                    <span className="ph-ui block text-sm font-semibold text-[var(--ph-ink)]">
+                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
                       Organization or tournament
                     </span>
                     <input
@@ -215,7 +215,7 @@ export function ContactPage() {
                   </label>
 
                   <label className="block space-y-1.5">
-                    <span className="ph-ui block text-sm font-semibold text-[var(--ph-ink)]">
+                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
                       Target event date
                     </span>
                     <input
@@ -245,7 +245,7 @@ export function ContactPage() {
                 </div>
 
                 <label className="block space-y-1.5">
-                  <span className="ph-ui block text-sm font-semibold text-[var(--ph-ink)]">
+                  <span className="block text-sm font-semibold text-[var(--ph-ink)]">
                     How can we help? <span className="text-red-700">*</span>
                   </span>
                   <textarea
@@ -265,7 +265,7 @@ export function ContactPage() {
                     {showEmailFallback && (
                       <a
                         href={mailtoHref}
-                        className="ph-ui mt-2 inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[var(--ph-evergreen)] underline"
+                        className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[var(--ph-evergreen)] underline"
                       >
                         <Mail aria-hidden="true" className="h-4 w-4" />
                         Open in your email app instead
@@ -285,7 +285,7 @@ export function ContactPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="ph-ui inline-flex min-h-[48px] items-center justify-center gap-2 bg-[var(--ph-evergreen)] px-7 text-[15px] font-semibold text-white hover:bg-[var(--ph-fairway)] disabled:opacity-60"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 bg-[var(--ph-evergreen)] px-7 text-[15px] font-semibold text-white hover:bg-[var(--ph-fairway)] disabled:opacity-60"
                   >
                     <Send aria-hidden="true" className="h-4 w-4" />
                     {submitting ? 'Sending…' : 'Send message'}
@@ -298,7 +298,7 @@ export function ContactPage() {
 
         <aside className="space-y-6 bg-[var(--ph-sand)] p-5 sm:p-6">
           <div className="border-t-2 border-[var(--ph-evergreen)] pt-5">
-            <p className="ph-ui text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ph-brass-text)]">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ph-brass-text)]">
               Direct contact
             </p>
             <h2 className="ph-display mt-2 text-2xl font-semibold text-[var(--ph-ink)]">Shimizu Technology</h2>

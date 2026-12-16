@@ -587,6 +587,19 @@
   }
 }
 
+@media (max-width: 26.25rem) {
+  .ph-hero .ph-actions {
+    flex-direction: column;
+    align-items: start;
+  }
+}
+
+@media (max-width: 25rem) {
+  .ph-hero-copy {
+    min-height: 4lh;
+  }
+}
+
 @media (hover: hover) {
   .ph-action-brass:hover { background: #e9ce95; }
   .ph-action-green:hover { background: var(--ph-fairway); }
