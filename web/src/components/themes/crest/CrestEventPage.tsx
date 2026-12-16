@@ -55,19 +55,29 @@ export function CrestEventPage({
   const sponsorEnabled = Boolean(tournament.features?.sponsor_checkout);
   const donationsEnabled = Boolean(tournament.features?.donations);
 
+  // Tier data only feeds sections below the opening, so fetch it once the
+  // browser is idle instead of competing with the first paint.
   useEffect(() => {
     if (!sponsorEnabled) return;
     let cancelled = false;
-    api
-      .getSponsorTiers(tournament.id)
-      .then((res) => {
-        if (!cancelled) setTiers(res.sponsor_tiers || []);
-      })
-      .catch(() => {
-        if (!cancelled) setTiers([]);
-      });
+    const load = () => {
+      api
+        .getSponsorTiers(tournament.id)
+        .then((res) => {
+          if (!cancelled) setTiers(res.sponsor_tiers || []);
+        })
+        .catch(() => {
+          if (!cancelled) setTiers([]);
+        });
+    };
+    const useIdle = typeof window.requestIdleCallback === 'function';
+    const handle = useIdle
+      ? window.requestIdleCallback(load, { timeout: 1500 })
+      : window.setTimeout(load, 0);
     return () => {
       cancelled = true;
+      if (useIdle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
     };
   }, [sponsorEnabled, tournament.id]);
 
