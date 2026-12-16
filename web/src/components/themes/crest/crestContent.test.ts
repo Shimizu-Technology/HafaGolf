@@ -42,6 +42,7 @@ describe('crest public event copy', () => {
     const hole = { key: 'hole', label: 'Tee Box Sponsor' } as PricedSponsorTier;
 
     expect(findHoleTier([prize, legacy, hole])).toBe(hole);
+    expect(findHoleTier([hole, prize])).toBe(hole);
     expect(findHoleTier([prize, legacy])).toBe(legacy);
     expect(findHoleTier([prize])).toBeNull();
   });
