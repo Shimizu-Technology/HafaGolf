@@ -245,10 +245,6 @@ module Payments
           ActiveRecord::Base.transaction(requires_new: true) do
             lock_with_bridged_pair!(record)
 
-            if record.is_a?(Registration) && record.payment_type == "sponsor"
-              raise InvalidRefundError, "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead."
-            end
-
             gross = record_charge_cents(record)
             refund_map = normalize_refund_map(record)
 
@@ -265,6 +261,10 @@ module Payments
                 sync_bridged_pair_refund!(record, backfill, clear_group_assignment: clear_group_assignment)
               end
               next
+            end
+
+            if record.is_a?(Registration) && record.payment_type == "sponsor"
+              raise InvalidRefundError, "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead."
             end
 
             if refund_id.present?
@@ -1309,11 +1309,13 @@ module Payments
         exact_intent_match = payment_intent_id.present? &&
                              sample.respond_to?(:stripe_payment_intent_id) &&
                              sample.stripe_payment_intent_id == payment_intent_id
-        bound_payment_for_endpoint = exact_intent_match && (
-          (expected_mode == "platform_collect" && origin.start_with?("platform_")) ||
-          (expected_mode == "client_processor" && origin.start_with?("client_processor:#{org.id}:"))
-        )
-        if expected_mode.present? && !bound_payment_for_endpoint && payment_config.payment_mode != expected_mode
+        # Platform Stripe credentials remain active even if an org later switches to offline/client_processor,
+        # so exact-intent + platform-origin webhooks still reconcile historical platform charges.
+        # (Leaving client_processor clears webhook_endpoint_token and client secrets by design.)
+        bound_platform_payment = expected_mode == "platform_collect" &&
+                                 exact_intent_match &&
+                                 origin.start_with?("platform_")
+        if expected_mode.present? && !bound_platform_payment && payment_config.payment_mode != expected_mode
           Rails.logger.warn("Stripe webhook mode mismatch for #{sample.class.name}##{sample.id} org #{org.id} (expected #{expected_mode}, got #{payment_config.payment_mode}); ignoring")
           return false
         end

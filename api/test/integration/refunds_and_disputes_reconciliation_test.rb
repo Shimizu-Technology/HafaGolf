@@ -1869,6 +1869,42 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     end
     assert_equal 0, sponsor_reg.reload.refund_amount_cents.to_i
 
+    # Retrying an ALREADY-RECORDED idempotency key on a registration later marked sponsor-funded replays cleanly (200, never 500)
+    prior_reg = @tournament_a.registrations.create!(
+      organization: @org_a,
+      team_name: "Later Sponsor Team",
+      contact_name: "Prior Captain",
+      contact_email: "prior-cap@example.com",
+      contact_phone: "+16715550198",
+      payment_type: "offline",
+      payment_method: "cash",
+      payment_status: "paid",
+      registration_status: "confirmed",
+      payment_amount_cents: 10_000,
+      team_members_attributes: [
+        { name: "Prior Captain", email: "prior-cap@example.com", phone: "+16715550198", position: 1, is_captain: true },
+        { name: "Prior P2", email: "prior-p2@example.com", phone: "+16715550197", position: 2, is_captain: false },
+        { name: "Prior P3", email: "prior-p3@example.com", phone: "+16715550196", position: 3, is_captain: false },
+        { name: "Prior P4", email: "prior-p4@example.com", phone: "+16715550195", position: 4, is_captain: false }
+      ]
+    )
+    stub_clerk_user(@admin_a) do
+      post "/api/v1/registrations/#{prior_reg.id}/refund",
+           params: { amount_cents: 4_000, reason: "partial offline" },
+           headers: auth_headers_for(@admin_a).merge("Idempotency-Key" => "reg-sponsor-flip-key"),
+           as: :json
+      assert_response :ok
+    end
+    prior_reg.update_column(:payment_type, "sponsor")
+    stub_clerk_user(@admin_a) do
+      post "/api/v1/registrations/#{prior_reg.id}/refund",
+           params: { amount_cents: 4_000, reason: "partial offline" },
+           headers: auth_headers_for(@admin_a).merge("Idempotency-Key" => "reg-sponsor-flip-key"),
+           as: :json
+      assert_response :ok
+      assert_equal 4_000, prior_reg.reload.refund_amount_cents
+    end
+
     # 2. Switching org payment_mode from platform_collect to offline MUST still reconcile exact-intent platform-bound webhooks,
     # while rejecting unbound metadata-only webhooks.
     bound_don = @tournament_a.donations.create!(
