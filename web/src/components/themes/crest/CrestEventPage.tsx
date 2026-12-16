@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api, type PricedSponsorTier, type Tournament } from '../../../services/api';
 import { PublicSponsors } from '../../PublicSponsors';
+import { isSectionEnabled, type ResolvedHomepageConfig } from '../../../utils/homepageConfig';
 import type { ThemePackDefinition } from '../../../utils/themePacks';
 import type { TournamentPublicStatus } from '../../../utils/tournamentStatus';
 import { CrestButton, CrestEmblem, CrestFooter, CrestSection, CrestTextLink, CrestTopBar } from './CrestPrimitives';
@@ -21,6 +22,7 @@ export interface CrestEventLinks {
 export interface CrestOrgInfo {
   name?: string | null;
   description?: string | null;
+  payment_mode?: Tournament['payment_mode'] | null;
 }
 
 interface CrestEventPageProps {
@@ -34,7 +36,7 @@ interface CrestEventPageProps {
   registerCtaLabel: string;
   isWaitlistOnly: boolean;
   progress?: { label: string; percent: number | null; secondaryLabel?: string | null };
-  showSponsorWall: boolean;
+  homepageConfig: ResolvedHomepageConfig;
 }
 
 /** crest-classic event page: one opening, then the day, play, sponsor, give and questions. */
@@ -49,11 +51,15 @@ export function CrestEventPage({
   registerCtaLabel,
   isWaitlistOnly,
   progress,
-  showSponsorWall,
+  homepageConfig,
 }: CrestEventPageProps) {
   const [tiers, setTiers] = useState<PricedSponsorTier[]>([]);
   const sponsorEnabled = Boolean(tournament.features?.sponsor_checkout);
   const donationsEnabled = Boolean(tournament.features?.donations);
+  const showActions = isSectionEnabled(homepageConfig, 'action_cards');
+  const showDetails = isSectionEnabled(homepageConfig, 'event_details_card');
+  const showRaffle = tournament.raffle_enabled && isSectionEnabled(homepageConfig, 'raffle_spotlight');
+  const showDonationAction = showActions && donationsEnabled;
 
   // Tier data only feeds sections below the opening, so fetch it once the
   // browser is idle instead of competing with the first paint.
@@ -86,13 +92,18 @@ export function CrestEventPage({
   const facts = buildEventFacts(tournament);
   const explainer = formatExplainer(tournament);
   const holeTier = findHoleTier(tiers);
-  const faq = buildFaq(tournament, tiers, status.isPreOpen ? status.label : null);
-  const schedule = (tournament.event_schedule || '')
+  const faq = buildFaq(tournament, sponsorEnabled ? tiers : [], status.isPreOpen ? status.label : null, {
+    organizationPaymentMode: organization?.payment_mode,
+    showContact: isSectionEnabled(homepageConfig, 'contact_bar'),
+  });
+  const schedule = (showDetails ? tournament.event_schedule || '' : '')
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-  const storyPhotos = (tournament.story_photos || []).filter((photo) => photo?.url).slice(0, 3);
-  const lead = tournament.tournament_info || organization?.description || null;
+  const storyPhotos = isSectionEnabled(homepageConfig, 'story_strip')
+    ? (tournament.story_photos || []).filter((photo) => photo?.url).slice(0, 3)
+    : [];
+  const lead = showDetails ? tournament.tournament_info || organization?.description : null;
   const edition = tournament.edition?.trim();
 
   const primary = tournament.can_register
@@ -164,27 +175,29 @@ export function CrestEventPage({
               )}
             </div>
           </div>
-          <div className="pb-10 sm:pb-14">
-            <ScorecardFacts facts={facts} />
-            {progress && progress.percent != null && (
-              <div className="mt-5">
-                <div className="flex items-center justify-between text-sm text-white/80">
-                  <span>{progress.label}</span>
-                  <span className="crest-num text-base">{progress.percent}%</span>
+          {isSectionEnabled(homepageConfig, 'key_stats_bar') && (
+            <div className="pb-10 sm:pb-14">
+              <ScorecardFacts facts={facts} />
+              {progress && progress.percent != null && (
+                <div className="mt-5">
+                  <div className="flex items-center justify-between text-sm text-white/80">
+                    <span>{progress.label}</span>
+                    <span className="crest-num text-base">{progress.percent}%</span>
+                  </div>
+                  <div
+                    role="meter"
+                    aria-label="Registration progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progress.percent}
+                    className="mt-2 h-1 overflow-hidden bg-white/15"
+                  >
+                    <div className="h-full origin-left bg-[color:var(--crest-gold)]" style={{ transform: `scaleX(${progress.percent / 100})` }} />
+                  </div>
                 </div>
-                <div
-                  role="meter"
-                  aria-label="Registration progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress.percent}
-                  className="mt-2 h-1 overflow-hidden bg-white/15"
-                >
-                  <div className="h-full origin-left bg-[color:var(--crest-gold)]" style={{ transform: `scaleX(${progress.percent / 100})` }} />
-                </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -214,40 +227,48 @@ export function CrestEventPage({
           </CrestSection>
         )}
 
-        <CrestSection id="play" number={nextNumber()} title="Play" ground="deep">
-          <div className="max-w-2xl space-y-3 text-lg text-white/85">
-            {tournament.format_name && (
-              <p className="crest-heading text-3xl text-[color:var(--crest-gold)]">{tournament.format_name}</p>
+        {(showDetails || showActions) && (
+          <CrestSection id="play" number={nextNumber()} title="Play" ground="deep">
+            {showDetails && (
+              <>
+                <div className="max-w-2xl space-y-3 text-lg text-white/85">
+                  {tournament.format_name && (
+                    <p className="crest-heading text-3xl text-[color:var(--crest-gold)]">{tournament.format_name}</p>
+                  )}
+                  {explainer.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </div>
+                <div className="mt-10">
+                  <HoleCard
+                    totalHoles={tournament.total_holes}
+                    signature
+                    tone="deep"
+                    caption={holeTierCaption(holeTier, tournament.total_holes)}
+                  />
+                </div>
+              </>
             )}
-            {explainer.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
-          <div className="mt-10">
-            <HoleCard
-              totalHoles={tournament.total_holes}
-              signature
-              tone="deep"
-              caption={holeTierCaption(holeTier, tournament.total_holes)}
-            />
-          </div>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-            {tournament.can_register ? (
-              <CrestButton to={links.register} variant="gold">
-                {registerCtaLabel}
-              </CrestButton>
-            ) : (
-              <p className="crest-label m-0 text-white/75">{status.label}</p>
+            {showActions && (
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                {tournament.can_register ? (
+                  <CrestButton to={links.register} variant="gold">
+                    {registerCtaLabel}
+                  </CrestButton>
+                ) : (
+                  <p className="crest-label m-0 text-white/75">{status.label}</p>
+                )}
+                {holeTier && !holeTier.sold_out && sponsorEnabled && (
+                  <CrestTextLink to={links.sponsor} className="text-white decoration-white/40">
+                    Sponsor a hole
+                  </CrestTextLink>
+                )}
+              </div>
             )}
-            {holeTier && !holeTier.sold_out && sponsorEnabled && (
-              <CrestTextLink to={links.sponsor} className="text-white decoration-white/40">
-                Sponsor a hole
-              </CrestTextLink>
-            )}
-          </div>
-        </CrestSection>
+          </CrestSection>
+        )}
 
-        {sponsorEnabled && (
+        {showActions && sponsorEnabled && (
           <CrestSection id="sponsor" number={nextNumber()} title="Sponsor">
             <p className="max-w-2xl text-lg crest-muted">Pick a tier, see what it includes, and reserve it online.</p>
             {tiers.length > 0 && (
@@ -263,26 +284,26 @@ export function CrestEventPage({
           </CrestSection>
         )}
 
-        {showSponsorWall && <PublicSponsors tournament={tournament} pack={pack} />}
+        {isSectionEnabled(homepageConfig, 'sponsor_wall') && <PublicSponsors tournament={tournament} pack={pack} />}
 
-        {(donationsEnabled || tournament.raffle_enabled) && (
+        {(showDonationAction || showRaffle) && (
           <CrestSection id="give" number={nextNumber()} title="Give" ground="paper-2">
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
               <div className="max-w-2xl space-y-3 text-lg">
-                {donationsEnabled && <p>Can't play this year? Give directly online.</p>}
-                {tournament.allow_check && tournament.checks_payable_to && (
+                {showDonationAction && <p>Can't play this year? Give directly online.</p>}
+                {showDonationAction && tournament.allow_check && tournament.checks_payable_to && (
                   <p className="crest-muted">
                     Giving by check? Make it payable to{' '}
                     <strong className="font-semibold text-[color:var(--crest-ink)]">{tournament.checks_payable_to}</strong>.
                   </p>
                 )}
-                {tournament.raffle_enabled && (
+                {showRaffle && (
                   <p>
                     <CrestTextLink to={links.raffle}>See the raffle prizes</CrestTextLink>
                   </p>
                 )}
               </div>
-              {donationsEnabled && (
+              {showDonationAction && (
                 <CrestButton to={links.donate} variant="maroon">
                   Donate
                 </CrestButton>

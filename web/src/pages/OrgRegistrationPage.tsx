@@ -597,7 +597,7 @@ export const OrgRegistrationPage: React.FC = () => {
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
-    if (tournament.allow_card) methods.push('card online');
+    if (!isOfflineMode && tournament.allow_card) methods.push('card online');
     if (tournament.allow_cash) methods.push('cash on tournament day');
     if (tournament.allow_check) {
       methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');
@@ -622,11 +622,11 @@ export const OrgRegistrationPage: React.FC = () => {
         </CrestPageHeader>
         <main className="crest-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
-            {isPreOpen && methodText && (
+            {isPreOpen && (isOfflineMode || methodText) && (
               <div className="border-t-2 border-[color:var(--crest-maroon)] pt-4">
                 <h2 className="crest-heading text-3xl text-[color:var(--crest-maroon)]">When it opens</h2>
                 <p className="mt-3 text-lg">
-                  {readableFee(tournament)}, paid by {methodText}.
+                  {readableFee(tournament)}{isOfflineMode ? '. Pay on tournament day.' : `, paid by ${methodText}.`}
                 </p>
                 {tournament.team_size && tournament.team_size > 1 && !tournament.allow_partial_teams && (
                   <p className="mt-2 crest-muted">Register your whole team of {tournament.team_size} together.</p>

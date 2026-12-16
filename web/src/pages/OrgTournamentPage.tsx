@@ -772,7 +772,7 @@ export function OrgTournamentPage() {
           registerCtaLabel={isWaitlistOnly ? 'Join Waitlist' : tournament.team_size && tournament.team_size > 1 ? 'Register your team' : 'Register'}
           isWaitlistOnly={isWaitlistOnly}
           progress={showProgress ? capacitySummary : undefined}
-          showSponsorWall={isSectionEnabled(homepageConfig, 'sponsor_wall')}
+          homepageConfig={homepageConfig}
         />
       </>
     );

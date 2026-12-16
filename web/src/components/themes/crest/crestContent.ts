@@ -51,9 +51,17 @@ export function formatCurrencyCents(cents: number): string {
   });
 }
 
-/** "$150/player" → "$150 per player" for the scorecard. */
+function entryFeeFact(tournament: Tournament): Pick<ScorecardFact, 'value' | 'detail'> {
+  if (tournament.entry_fee_display) return { value: tournament.entry_fee_display };
+
+  const fee = formatEntryFeeDisplay(tournament);
+  const standardFee = /^(\$\d+(?:\.\d{2})?)\/(player|team)$/.exec(fee);
+  return standardFee ? { value: standardFee[1], detail: `per ${standardFee[2]}` } : { value: fee };
+}
+
 export function readableFee(tournament: Tournament): string {
-  return formatEntryFeeDisplay(tournament).replace(/\/(player|team)$/, ' per $1');
+  const { value, detail } = entryFeeFact(tournament);
+  return detail ? `${value} ${detail}` : value;
 }
 
 function capacityUnitLabel(tournament: Tournament): string {
@@ -90,9 +98,7 @@ export function buildEventFacts(tournament: Tournament): ScorecardFact[] {
   if (tournament.max_capacity) {
     facts.push({ label: 'Field', value: String(tournament.max_capacity), detail: capacityUnitLabel(tournament) });
   }
-  const fee = formatEntryFeeDisplay(tournament);
-  const [amount, unit] = fee.split('/');
-  facts.push({ label: 'Entry', value: amount, detail: unit ? `per ${unit}` : undefined });
+  facts.push({ label: 'Entry', ...entryFeeFact(tournament) });
   return facts;
 }
 
@@ -126,14 +132,29 @@ function joinWith(items: string[], word: 'or' | 'and'): string {
 
 const joinList = (items: string[]) => joinWith(items, 'or');
 
-export function buildFaq(tournament: Tournament, tiers: PricedSponsorTier[], registrationOpensLabel?: string | null): CrestFaqItem[] {
+export function buildFaq(
+  tournament: Tournament,
+  tiers: PricedSponsorTier[],
+  registrationOpensLabel?: string | null,
+  { organizationPaymentMode, showContact = true }: {
+    organizationPaymentMode?: Tournament['payment_mode'] | null;
+    showContact?: boolean;
+  } = {},
+): CrestFaqItem[] {
   const faq: CrestFaqItem[] = [];
   const size = tournament.team_size ?? 0;
 
   if (registrationOpensLabel) {
+    const available = [
+      tournament.features?.sponsor_checkout && 'sponsorships',
+      tournament.features?.donations && 'donations',
+    ].filter((item): item is string => Boolean(item));
+    const availability = joinWith(available, 'and');
     faq.push({
       question: 'When can I register?',
-      answer: `${registrationOpensLabel}. Sponsorships and donations are open now.`,
+      answer: availability
+        ? `${registrationOpensLabel}. ${availability[0].toUpperCase()}${availability.slice(1)} are open now.`
+        : `${registrationOpensLabel}.`,
     });
   }
 
@@ -150,7 +171,10 @@ export function buildFaq(tournament: Tournament, tiers: PricedSponsorTier[], reg
   if (tournament.allow_check) {
     methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');
   }
-  if (tournament.payment_instructions) {
+  const paymentMode = tournament.payment_mode || organizationPaymentMode || 'offline';
+  if (paymentMode === 'offline') {
+    faq.push({ question: 'How do I pay?', answer: 'No online payment is required. Pay on tournament day.' });
+  } else if (tournament.payment_instructions) {
     faq.push({ question: 'How do I pay?', answer: tournament.payment_instructions });
   } else if (methods.length > 0) {
     faq.push({ question: 'How do I pay?', answer: `${readableFee(tournament)}, by ${joinList(methods)}.` });
@@ -160,7 +184,7 @@ export function buildFaq(tournament: Tournament, tiers: PricedSponsorTier[], reg
     faq.push({ question: 'What does the entry fee include?', answer: tournament.fee_includes });
   }
 
-  const withPlayers = tiers.filter((tier) => tier.included_player_slots > 0);
+  const withPlayers = tournament.features?.sponsor_checkout ? tiers.filter((tier) => tier.included_player_slots > 0) : [];
   if (withPlayers.length > 0) {
     const most = withPlayers.reduce((a, b) => (b.included_player_slots > a.included_player_slots ? b : a));
     faq.push({
@@ -176,7 +200,7 @@ export function buildFaq(tournament: Tournament, tiers: PricedSponsorTier[], reg
     });
   }
 
-  if (tournament.contact_name || tournament.contact_email || tournament.contact_phone) {
+  if (showContact && (tournament.contact_name || tournament.contact_email || tournament.contact_phone)) {
     const who = tournament.contact_name ? `${tournament.contact_name}` : 'The organizers';
     const how = [tournament.contact_phone, tournament.contact_email].filter(Boolean).join(' or ');
     faq.push({ question: 'Who do I ask?', answer: how ? `${who}: ${how}.` : `${who}.` });
@@ -186,7 +210,9 @@ export function buildFaq(tournament: Tournament, tiers: PricedSponsorTier[], reg
 }
 
 export function findHoleTier(tiers: PricedSponsorTier[]): PricedSponsorTier | null {
-  return tiers.find((tier) => tier.key === 'hole' || /\bhole\b/i.test(tier.label)) ?? null;
+  return tiers.find((tier) => tier.key === 'hole')
+    ?? tiers.find((tier) => /\bhole\b/i.test(tier.label) && !/\bhole[\s-]+in[\s-]+one\b/i.test(tier.label))
+    ?? null;
 }
 
 export function holeTierCaption(tier: PricedSponsorTier | null, totalHoles?: number | null): string | undefined {

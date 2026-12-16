@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Mail, Phone } from 'lucide-react';
+import { PublicSponsors } from '../../PublicSponsors';
 import type { Tournament } from '../../../services/api';
 import type { ThemePackDefinition } from '../../../utils/themePacks';
 import { getTournamentPublicStatus } from '../../../utils/tournamentStatus';
@@ -26,6 +27,7 @@ interface CrestLandingProps {
   bannerUrl: string | null;
   search: string;
   error?: string | null;
+  featuredSponsors: Tournament | null;
 }
 
 function isOwnSite(url?: string | null, primaryHost?: string | null): boolean {
@@ -40,7 +42,7 @@ function isOwnSite(url?: string | null, primaryHost?: string | null): boolean {
 }
 
 /** crest-classic organization home: crest opening, a dated list of events, contact, footer. */
-export function CrestLanding({ organization, tournaments, pack, logoUrl, bannerUrl, search, error }: CrestLandingProps) {
+export function CrestLanding({ organization, tournaments, pack, logoUrl, bannerUrl, search, error, featuredSponsors }: CrestLandingProps) {
   const featured = tournaments.find((t) => t.status === 'open' || t.status === 'in_progress') || tournaments[0];
   const lead = organization.settings?.homepage_tagline || organization.description || null;
   const mission = organization.settings?.homepage_mission || null;
@@ -149,6 +151,8 @@ export function CrestLanding({ organization, tournaments, pack, logoUrl, bannerU
             </ul>
           )}
         </CrestSection>
+
+        {featuredSponsors && <PublicSponsors tournament={featuredSponsors} pack={pack} featuredOnly />}
 
         {hasContact && (
           <CrestSection id="contact" number="02" title="Get in touch" ground="paper-2">

@@ -155,6 +155,12 @@ export function OrganizationLandingPage() {
     );
   }
 
+  const homepageSponsors = sponsorEventSlug &&
+    featuredSponsors?.slug === sponsorEventSlug &&
+    featuredSponsors.organization_slug === orgSlug
+    ? featuredSponsors
+    : null;
+
   if (pack.id === 'crest-classic') {
     return (
       <>
@@ -167,6 +173,7 @@ export function OrganizationLandingPage() {
           bannerUrl={resolvePublicImageUrl(branding.bannerUrl)}
           search={location.search}
           error={error}
+          featuredSponsors={homepageSponsors}
         />
       </>
     );
@@ -324,11 +331,7 @@ export function OrganizationLandingPage() {
         )}
       </main>
 
-      {sponsorEventSlug &&
-        featuredSponsors?.slug === sponsorEventSlug &&
-        featuredSponsors.organization_slug === orgSlug && (
-          <PublicSponsors tournament={featuredSponsors} pack={pack} featuredOnly />
-        )}
+      {homepageSponsors && <PublicSponsors tournament={homepageSponsors} pack={pack} featuredOnly />}
 
       {(organization.contact_email || organization.contact_phone || organization.website_url) && (() => {
         const contactCount = [organization.contact_email, organization.contact_phone, organization.website_url].filter(Boolean).length;

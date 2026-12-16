@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type Tournament } from '../services/api';
 import { OrgTournamentPage } from './OrgTournamentPage';
+import { HOMEPAGE_SECTION_KEYS } from '../utils/homepageConfig';
 
 vi.mock('../components/OrganizationProvider', () => ({
   useOrganization: () => ({
@@ -127,7 +128,9 @@ describe('public theme pack layouts', () => {
   });
 
   it('shows the crest, the scorecard facts once, registration progress, and one primary action on crest-classic', async () => {
-    await renderTournament('crest-classic');
+    await renderTournament('crest-classic', {
+      homepage_config: { sections: [{ key: 'story_strip', enabled: true }] },
+    });
 
     const page = mount.querySelector('[data-crest-page="event"]')!;
     const header = mount.querySelector('[data-hero-variant="crest"]')!;
@@ -149,6 +152,25 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelectorAll('[data-photo-slot="story-photos"] figure')).toHaveLength(3);
     expect(mount.querySelector('#sponsor')).toBeTruthy();
     expect(mount.querySelector('#give a[href="/highland/tournaments/spring-open/donate"]')).toBeTruthy();
+  });
+
+  it('honors all disabled sections in Crest homepage settings', async () => {
+    await renderTournament('crest-classic', {
+      event_schedule: '7:00 am Check-in',
+      contact_name: 'Demo Organizer',
+      homepage_config: { sections: HOMEPAGE_SECTION_KEYS.map((key) => ({ key, enabled: false })) },
+    });
+
+    expect(mount.querySelector('[data-scorecard]')).toBeNull();
+    expect(mount.querySelector('#the-day')).toBeNull();
+    expect(mount.querySelector('#play')).toBeNull();
+    expect(mount.querySelector('#sponsor')).toBeNull();
+    expect(mount.querySelector('#give')).toBeNull();
+    expect(mount.textContent).not.toContain('First story');
+    expect(mount.textContent).not.toContain('Community Partners');
+    expect(mount.textContent).not.toContain('Demo Organizer');
+    expect(mount.textContent).not.toContain('See the raffle prizes');
+    expect(mount.querySelector('header a[href="/spring-open/register"]')).toBeTruthy();
   });
 
   it('keeps a hero Register CTA on ceremonial-light when event_details_card is hidden', async () => {
