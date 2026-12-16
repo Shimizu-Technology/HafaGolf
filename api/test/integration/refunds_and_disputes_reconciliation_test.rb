@@ -1711,6 +1711,52 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_equal 0, rt_ra_win.reload.dispute_amount_cents
     assert_equal 1_000, Settlements::Calculator.call(t_reassign).breakdown_json.dig("disputes", "amount_cents")
 
+    # Late-win transition (lost -> won) on winner-held raffle batch: stale open rejected, late won clears hold & logs once, stale lost rejected.
+    t_latewin = @org_a.tournaments.create!(name: "Late Win 2027", slug: "late-win-#{SecureRandom.hex(2)}", year: 2027, status: "open", registration_open: true, public_listed: true, entry_fee: 10_000, max_capacity: 72)
+    rt_lw_anchor = t_latewin.raffle_tickets.create!(
+      ticket_number: 811, purchaser_name: "LW Anchor", purchaser_email: "lw@example.com",
+      price_cents: 1_000, payment_status: "refunded", refund_amount_cents: 1_000, is_winner: false,
+      stripe_payment_intent_id: "pi_lw_1", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    rt_lw_win = t_latewin.raffle_tickets.create!(
+      ticket_number: 812, purchaser_name: "LW Winner", purchaser_email: "lw@example.com",
+      price_cents: 1_000, payment_status: "paid", is_winner: true,
+      stripe_payment_intent_id: "pi_lw_1", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    lw_lost = { id: "evt_lw_lost", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_lw_1", payment_intent: "pi_lw_1", amount: 1_000, status: "lost", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: lw_lost, headers: signed_stripe_headers(lw_lost, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "lost", rt_lw_win.reload.dispute_status
+    assert_equal 1_000, rt_lw_win.dispute_amount_cents
+    assert_equal 0, Settlements::Calculator.call(t_latewin).gross_cents
+    assert_equal 1_000, Settlements::Calculator.call(t_latewin).breakdown_json.dig("disputes", "amount_cents")
+
+    # Stale open event after lost MUST be ignored
+    lw_stale_open = { id: "evt_lw_stale_open", type: "charge.dispute.updated", livemode: false, data: { object: { id: "dp_lw_1", payment_intent: "pi_lw_1", amount: 1_000, status: "needs_response", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: lw_stale_open, headers: signed_stripe_headers(lw_stale_open, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "lost", rt_lw_win.reload.dispute_status
+
+    # Stripe late win (lost -> won) MUST clear the hold and release settlement
+    lw_won = { id: "evt_lw_won", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_lw_1", payment_intent: "pi_lw_1", amount: 1_000, status: "won", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: lw_won, headers: signed_stripe_headers(lw_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "won", rt_lw_win.reload.dispute_status
+    assert_equal 0, rt_lw_win.dispute_amount_cents
+    assert_equal "won", rt_lw_anchor.reload.dispute_status
+    lw_calc_after = Settlements::Calculator.call(t_latewin)
+    assert_equal 2_000, lw_calc_after.gross_cents
+    assert_equal 1_000, lw_calc_after.refund_cents
+    assert_equal 0, lw_calc_after.breakdown_json.dig("disputes", "amount_cents")
+    assert_equal 1, ActivityLog.where(tournament_id: t_latewin.id, action: "payment_dispute_resolved").count
+
+    # Stale lost replay after won MUST be ignored
+    lw_stale_lost = { id: "evt_lw_stale_lost", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_lw_1", payment_intent: "pi_lw_1", amount: 1_000, status: "lost", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: lw_stale_lost, headers: signed_stripe_headers(lw_stale_lost, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "won", rt_lw_win.reload.dispute_status
+    assert_equal 0, rt_lw_win.dispute_amount_cents
+
     # Subsequent stale 7000 anonymous snapshot after 3000 tombstone + 4000 valid refund MUST stay 4000 (never 7000!)
     don_post_tomb = @tournament_a.donations.create!(
       organization: @org_a,

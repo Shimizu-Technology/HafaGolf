@@ -580,9 +580,10 @@ module Payments
             lock_with_bridged_pair!(record)
             next unless binding_matches_under_lock?(record, payment_intent_id: payment_intent_id, account_origin: account_origin)
 
-            # Dispute state monotonicity: never let a late created/updated event reopen or overwrite a closed dispute.
+            # Dispute state monotonicity: reject stale open events or terminal overwrites,
+            # while allowing Stripe's documented late-win transition (`lost` -> `won`).
             if dispute_id.present? && record.dispute_id == dispute_id &&
-               TERMINAL_DISPUTE_STATUSES.include?(record.dispute_status.to_s)
+               dispute_transition_blocked?(record.dispute_status.to_s, dispute_status.to_s)
               next
             end
 
@@ -891,7 +892,7 @@ module Payments
             next unless raffle_batch_binding_matches?(locked, payment_intent_id: payment_intent_id, account_origin: account_origin)
 
             anchor = locked.first
-            if dispute_id.present? && locked.any? { |t| t.dispute_id == dispute_id && TERMINAL_DISPUTE_STATUSES.include?(t.dispute_status.to_s) }
+            if dispute_id.present? && locked.any? { |t| t.dispute_id == dispute_id && dispute_transition_blocked?(t.dispute_status.to_s, dispute_status.to_s) }
               next
             end
 
@@ -930,7 +931,7 @@ module Payments
                   should_log_audit = true
                 elsif dispute_id.present? && (ticket.id == anchor.id || ticket.dispute_id == dispute_id || ticket.dispute_amount_cents.to_i.positive?)
                   had_open_hold = ticket.dispute_amount_cents.to_i.positive? ||
-                                  (ticket.dispute_id == dispute_id && !TERMINAL_DISPUTE_STATUSES.include?(ticket.dispute_status.to_s))
+                                  (ticket.dispute_id == dispute_id && (!TERMINAL_DISPUTE_STATUSES.include?(ticket.dispute_status.to_s) || ticket.dispute_status.to_s == "lost"))
                   attrs = {
                     dispute_id: dispute_id,
                     dispute_status: dispute_status,
@@ -1506,6 +1507,13 @@ module Payments
       def latest_refund_timestamp(refunds_list)
         timestamps = refunds_list.filter_map { |r| fetch_field(r, :created) }.map(&:to_i).select(&:positive?)
         timestamps.any? ? Time.zone.at(timestamps.max) : nil
+      end
+
+      def dispute_transition_blocked?(current_status, incoming_status)
+        return false unless TERMINAL_DISPUTE_STATUSES.include?(current_status)
+        return false if current_status == "lost" && incoming_status == "won"
+
+        true
       end
 
       def timestamp_from(value)
