@@ -1,8 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
 import { createRoutesFromElements, matchPath, Navigate, Outlet, Route, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { ExternalLink } from 'lucide-react';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
 import { OrganizationProvider } from './components/OrganizationProvider';
 import { GolferAuthProvider } from './contexts/GolferAuthContext';
 import { PostHogPageView } from './providers/PostHogProvider';
@@ -29,14 +29,20 @@ import { OrgTournamentPage } from './pages/OrgTournamentPage';
 import { OrgRegistrationSuccessPage } from './pages/OrgRegistrationSuccessPage';
 import { RaffleBoardPage } from './pages/RaffleBoardPage';
 
+function lazyPublicPage(load: () => Promise<{ default: ComponentType }>) {
+  return lazy(() => load().catch((cause: unknown) => {
+    throw new PageChunkLoadError(cause);
+  }));
+}
+
 // Keep the registration and giving flows off the tournament's initial route bundle.
-const OrgRegistrationPage = lazy(() =>
+const OrgRegistrationPage = lazyPublicPage(() =>
   import('./pages/OrgRegistrationPage').then((module) => ({ default: module.OrgRegistrationPage }))
 );
-const SponsorCheckoutPage = lazy(() =>
+const SponsorCheckoutPage = lazyPublicPage(() =>
   import('./pages/SponsorCheckoutPage').then((module) => ({ default: module.SponsorCheckoutPage }))
 );
-const DonationsPage = lazy(() =>
+const DonationsPage = lazyPublicPage(() =>
   import('./pages/DonationsPage').then((module) => ({ default: module.DonationsPage }))
 );
 
@@ -76,7 +82,17 @@ function TenantPublicWrapper({ children }: { children: React.ReactNode }) {
 function DeferredPublicPage({ children }: { children: React.ReactNode }) {
   return (
     <TenantPublicWrapper>
-      <Suspense fallback={<div className="min-h-screen bg-white" />}>{children}</Suspense>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-brand-50 px-6 pt-16 text-brand-900">
+            <p role="status" className="mx-auto max-w-lg border-t border-accent-600/50 pt-4 font-theme-heading text-sm font-semibold uppercase tracking-widest">
+              Loading page…
+            </p>
+          </div>
+        }
+      >
+        {children}
+      </Suspense>
     </TenantPublicWrapper>
   );
 }
