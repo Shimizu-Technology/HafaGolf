@@ -1546,7 +1546,9 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_equal 1_500, rt_second.dispute_amount_cents
     calc = Settlements::Calculator.call(@tournament_a)
     assert_equal 1_500, calc.breakdown_json.dig("disputes", "amount_cents")
+    assert_equal 0, calc.breakdown_json.dig("raffle", "gross_cents")
     assert_equal 0, calc.breakdown_json.dig("raffle", "refund_cents")
+    assert_equal 0, calc.organizer_proceeds_cents
 
     # Full refund delivered while ticket is disputed -> later WON dispute MUST restore "refunded" (NOT "paid"!)
     rt_disp_ref = @tournament_a.raffle_tickets.create!(
@@ -1614,7 +1616,20 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
       assert_equal "re_r3_crash", response.parsed_body.dig("refund", "id")
     end
 
-    # Subsequent valid refund after a tombstone via refund.created is recorded cleanly!
+    # Also verify direct apply_admin_refund! after webhook-recorded _ops still backfills admin attribution + reason!
+    Payments::StripeReconciler.apply_admin_refund!(
+      record: don_crash,
+      amount_cents: 5_000,
+      admin: @admin_a,
+      refund_id: "re_r3_crash",
+      refund_status: "succeeded",
+      reason: "admin authorized refund",
+      operation_key: "crash-op-key-1"
+    )
+    assert_equal @admin_a.id, don_crash.reload.refunded_by_id
+    assert_equal "admin authorized refund", don_crash.refund_reason
+
+    # Subsequent stale 7000 anonymous snapshot after 3000 tombstone + 4000 valid refund MUST stay 4000 (never 7000!)
     don_post_tomb = @tournament_a.donations.create!(
       organization: @org_a,
       donor_name: "Post Tombstone Donor",
@@ -1629,6 +1644,10 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     t_fail = { id: "evt_r3_tfail", type: "refund.failed", livemode: false, data: { object: { id: "re_r3_t1", payment_intent: "pi_r3_tomb", amount: 3_000, status: "failed", created: Time.current.to_i } } }.to_json
     post "/api/v1/webhooks/stripe", params: t_fail, headers: signed_stripe_headers(t_fail, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
     assert_response :ok
+    t_stale_anon = { id: "evt_r3_tanon", type: "charge.refunded", livemode: false, data: { object: { id: "ch_r3_t", payment_intent: "pi_r3_tomb", amount: 10_000, amount_refunded: 7_000 } } }.to_json
+    post "/api/v1/webhooks/stripe", params: t_stale_anon, headers: signed_stripe_headers(t_stale_anon, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 4_000, don_post_tomb.reload.refund_amount_cents
     t_ok = { id: "evt_r3_tok", type: "refund.created", livemode: false, data: { object: { id: "re_r3_t2", payment_intent: "pi_r3_tomb", amount: 4_000, status: "succeeded", created: Time.current.to_i } } }.to_json
     post "/api/v1/webhooks/stripe", params: t_ok, headers: signed_stripe_headers(t_ok, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
     assert_response :ok

@@ -328,12 +328,9 @@ module Api
         end
 
         if golfer.payment_status == "paid"
-          begin
-            golfer.create_raffle_tickets!
-            golfer.create_purchased_raffle_tickets!
-          rescue StandardError => e
-            Rails.logger.warn("Failed to create raffle tickets for golfer #{golfer.id} (webhook): #{e.message}")
-          end
+          # Let transient DB/fulfillment errors propagate so Stripe retries until tickets are created.
+          golfer.create_raffle_tickets!
+          golfer.create_purchased_raffle_tickets!
         end
 
         return unless updated

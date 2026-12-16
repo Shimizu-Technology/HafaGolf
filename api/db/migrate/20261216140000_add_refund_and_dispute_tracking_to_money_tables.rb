@@ -60,6 +60,8 @@ class AddRefundAndDisputeTrackingToMoneyTables < ActiveRecord::Migration[8.1]
 
     reversible do |dir|
       dir.up do
+        # Run inside platform RLS bypass (transaction-scoped) so FORCE ROW LEVEL SECURITY never hides existing rows.
+        execute "SET LOCAL app.rls_bypass = 'on'"
         execute <<~SQL
           UPDATE raffle_tickets rt
           SET stripe_account_origin = CASE

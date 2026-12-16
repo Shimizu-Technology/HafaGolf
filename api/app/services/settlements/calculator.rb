@@ -196,10 +196,16 @@ module Settlements
       platform_raffle_charges = []
       direct_raffle_totals = { count: 0, gross_cents: 0 }
       raffle_by_intent = {}
+      disputed_raffle_intents = raffle_tickets
+        .select { |t| t.payment_status == "disputed" && t.stripe_payment_intent_id.present? }
+        .map(&:stripe_payment_intent_id)
+        .to_set
 
       raffle_tickets.each do |ticket|
         price = ticket.price_cents.to_i
         next if price <= 0
+        # Hold the entire disputed PaymentIntent charge out of organizer proceeds until resolved.
+        next if ticket.stripe_payment_intent_id.present? && disputed_raffle_intents.include?(ticket.stripe_payment_intent_id)
 
         if platform_collected_raffle_ticket?(ticket)
           intent_key = ticket.stripe_payment_intent_id.to_s

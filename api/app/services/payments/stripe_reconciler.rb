@@ -250,6 +250,13 @@ module Payments
 
             # End-to-end idempotency for BOTH offline and Stripe retries using the same client operation key.
             if op_key.present? && refund_map.dig(OPS_KEY, op_key).present?
+              backfill = {}
+              backfill[:refund_reason] = reason if reason.present? && record.respond_to?(:refund_reason=) && record.refund_reason.blank?
+              backfill[:refunded_by_id] = admin.id if admin&.id.present? && record.respond_to?(:refunded_by_id=) && record.refunded_by_id.blank?
+              if backfill.any?
+                record.update!(backfill)
+                sync_bridged_pair_refund!(record, backfill, clear_group_assignment: clear_group_assignment)
+              end
               next
             end
 
@@ -382,10 +389,11 @@ module Payments
                   latest_reason ||= fetch_field(r, :reason).to_s.strip.presence
                 end
               end
-            elsif amount_refunded.positive? && (!has_tombstones || amount_refunded > active_stripe_total(refund_map) + tombstoned_stripe_total(refund_map))
-              # Embedded refunds list omitted; track only the remaining UNIDENTIFIED portion above active Stripe IDs.
-              unidentified = [amount_refunded - active_stripe_total(refund_map), 0].max
-              refund_map[CHARGE_FLOOR_KEY] = [refund_map[CHARGE_FLOOR_KEY].to_i, unidentified].max
+            elsif amount_refunded.positive?
+              # Embedded refunds list omitted; track only the unidentified portion above active + tombstoned Stripe IDs
+              # so a stale snapshot containing a tombstoned refund can never resurrect those failed cents.
+              unidentified = [amount_refunded - active_stripe_total(refund_map) - tombstoned_stripe_total(refund_map), 0].max
+              refund_map[CHARGE_FLOOR_KEY] = [refund_map[CHARGE_FLOOR_KEY].to_i, unidentified].max if unidentified.positive?
             end
 
             map_total = compute_total_from_map(refund_map)
@@ -666,9 +674,9 @@ module Payments
                   latest_refund_id = r_id
                 end
               end
-            elsif amount_refunded.positive? && (!has_tombstones || amount_refunded > active_stripe_total(refund_map) + tombstoned_stripe_total(refund_map))
-              unidentified = [amount_refunded - active_stripe_total(refund_map), 0].max
-              refund_map[CHARGE_FLOOR_KEY] = [refund_map[CHARGE_FLOOR_KEY].to_i, unidentified].max
+            elsif amount_refunded.positive?
+              unidentified = [amount_refunded - active_stripe_total(refund_map) - tombstoned_stripe_total(refund_map), 0].max
+              refund_map[CHARGE_FLOOR_KEY] = [refund_map[CHARGE_FLOOR_KEY].to_i, unidentified].max if unidentified.positive?
             end
 
             batch_gross = locked.sum { |t| t.price_cents.to_i }
