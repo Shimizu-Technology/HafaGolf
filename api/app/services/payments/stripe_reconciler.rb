@@ -909,6 +909,21 @@ module Payments
             eligible_for_open = locked.reject { |t| t.payment_status == "refunded" || t.is_winner? }
             dispute_amount_holder = eligible_for_open.first
 
+            # Winner-only batch: keep `is_winner` and `payment_status` intact, but still record dispute metadata + exact
+            # `dispute_amount_cents` on anchor so Settlements::Calculator holds the disputed charge out of organizer proceeds.
+            if !resolved_won && dispute_amount_holder.nil? && anchor.payment_status != "refunded"
+              winner_anchor_attrs = {
+                dispute_id: dispute_id.presence || anchor.dispute_id,
+                dispute_status: dispute_status,
+                disputed_at: anchor.disputed_at || event_time,
+                dispute_amount_cents: effective_dispute_cents
+              }
+              unless no_material_change?(anchor, winner_anchor_attrs)
+                anchor.update!(winner_anchor_attrs)
+                updated_tickets << anchor
+              end
+            end
+
             locked.each do |ticket|
               # Never overwrite an already-refunded ticket into disputed or restore a fully refunded ticket to paid!
               next if ticket.payment_status == "refunded"

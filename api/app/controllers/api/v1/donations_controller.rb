@@ -297,15 +297,24 @@ module Api
 
         client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
         if client_key.present? && (prior_op = Payments::StripeReconciler.recorded_operation(donation, client_key))
+          updated = Payments::StripeReconciler.apply_admin_refund!(
+            record: donation,
+            amount_cents: prior_op["amount_cents"].to_i,
+            admin: current_admin,
+            refund_id: prior_op["refund_id"],
+            refund_status: prior_op["status"] || "succeeded",
+            reason: params[:reason].to_s.strip.presence,
+            operation_key: client_key
+          )
           render json: {
-            donation: donation.admin_json,
+            donation: updated.admin_json,
             refund: {
               id: prior_op["refund_id"],
               amount_cents: prior_op["amount_cents"].to_i,
               status: prior_op["status"] || "succeeded",
-              full_refund: donation.payment_status == "refunded"
+              full_refund: updated.payment_status == "refunded"
             },
-            message: donation.payment_status == "refunded" ? "Donation refunded" : "Partial refund processed"
+            message: updated.payment_status == "refunded" ? "Donation refunded" : "Partial refund processed"
           }
           return
         end

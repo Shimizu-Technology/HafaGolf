@@ -1615,19 +1615,32 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
       assert_response :ok
       assert_equal "re_r3_crash", response.parsed_body.dig("refund", "id")
     end
-
-    # Also verify direct apply_admin_refund! after webhook-recorded _ops still backfills admin attribution + reason!
-    Payments::StripeReconciler.apply_admin_refund!(
-      record: don_crash,
-      amount_cents: 5_000,
-      admin: @admin_a,
-      refund_id: "re_r3_crash",
-      refund_status: "succeeded",
-      reason: "admin authorized refund",
-      operation_key: "crash-op-key-1"
-    )
+    # HTTP retry itself must backfill admin attribution and reason without duplicating refund or logs!
     assert_equal @admin_a.id, don_crash.reload.refunded_by_id
-    assert_equal "admin authorized refund", don_crash.refund_reason
+    assert_equal "retry after crash", don_crash.refund_reason
+
+    # Winner-only single-ticket raffle charge disputed: stays winner, held out of organizer proceeds, reported in disputes, then restored on won!
+    t_win_only = @org_a.tournaments.create!(name: "Winner Dispute Test 2027", slug: "win-disp-#{SecureRandom.hex(2)}", year: 2027, status: "open", registration_open: true, public_listed: true, entry_fee: 10_000, max_capacity: 72)
+    rt_solo_win = t_win_only.raffle_tickets.create!(
+      ticket_number: 601, purchaser_name: "Solo Winner", purchaser_email: "sw@example.com",
+      price_cents: 1_000, payment_status: "paid", is_winner: true,
+      stripe_payment_intent_id: "pi_solo_win", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    sw_open = { id: "evt_sw_open", type: "charge.dispute.created", livemode: false, data: { object: { id: "dp_sw_1", payment_intent: "pi_solo_win", amount: 1_000, status: "needs_response", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: sw_open, headers: signed_stripe_headers(sw_open, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal true, rt_solo_win.reload.is_winner
+    sw_calc = Settlements::Calculator.call(t_win_only)
+    assert_equal 0, sw_calc.gross_cents
+    assert_equal 0, sw_calc.organizer_proceeds_cents
+    assert_equal 1_000, sw_calc.breakdown_json.dig("disputes", "amount_cents")
+
+    sw_won = { id: "evt_sw_won", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_sw_1", payment_intent: "pi_solo_win", amount: 1_000, status: "won", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: sw_won, headers: signed_stripe_headers(sw_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    sw_calc_after = Settlements::Calculator.call(t_win_only)
+    assert_equal 1_000, sw_calc_after.gross_cents
+    assert_equal 0, sw_calc_after.breakdown_json.dig("disputes", "amount_cents")
 
     # Subsequent stale 7000 anonymous snapshot after 3000 tombstone + 4000 valid refund MUST stay 4000 (never 7000!)
     don_post_tomb = @tournament_a.donations.create!(

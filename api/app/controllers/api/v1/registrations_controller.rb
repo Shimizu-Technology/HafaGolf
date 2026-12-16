@@ -398,16 +398,25 @@ module Api
 
         client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
         if client_key.present? && (prior_op = Payments::StripeReconciler.recorded_operation(@registration, client_key))
-          serialized = with_user_rls_context { RegistrationSerializer.new(@registration.reload).as_json }
+          updated = Payments::StripeReconciler.apply_admin_refund!(
+            record: @registration,
+            amount_cents: prior_op["amount_cents"].to_i,
+            admin: current_user,
+            refund_id: prior_op["refund_id"],
+            refund_status: prior_op["status"] || "succeeded",
+            reason: params[:reason].to_s.strip.presence,
+            operation_key: client_key
+          )
+          serialized = with_user_rls_context { RegistrationSerializer.new(updated.reload).as_json }
           render json: {
             registration: serialized,
             refund: {
               id: prior_op["refund_id"],
               amount_cents: prior_op["amount_cents"].to_i,
               status: prior_op["status"] || "succeeded",
-              full_refund: @registration.payment_status == "refunded"
+              full_refund: updated.payment_status == "refunded"
             },
-            message: @registration.payment_status == "refunded" ? "Registration refunded" : "Partial refund processed"
+            message: updated.payment_status == "refunded" ? "Registration refunded" : "Partial refund processed"
           }
           return
         end

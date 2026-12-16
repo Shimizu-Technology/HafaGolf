@@ -197,7 +197,7 @@ module Settlements
       direct_raffle_totals = { count: 0, gross_cents: 0 }
       raffle_by_intent = {}
       disputed_raffle_intents = raffle_tickets
-        .select { |t| t.payment_status == "disputed" && t.stripe_payment_intent_id.present? }
+        .select { |t| active_disputed_raffle_ticket?(t) && t.stripe_payment_intent_id.present? }
         .map(&:stripe_payment_intent_id)
         .to_set
 
@@ -483,7 +483,7 @@ module Settlements
         disputed_count += 1
         disputed_amount_cents += d.dispute_amount_cents.to_i.positive? ? [d.dispute_amount_cents.to_i, gross].min : gross
       end
-      disputed_raffle_tickets = raffle_tickets.select { |t| t.payment_status == "disputed" && t.price_cents.to_i.positive? }
+      disputed_raffle_tickets = raffle_tickets.select { |t| active_disputed_raffle_ticket?(t) && t.price_cents.to_i.positive? }
       if disputed_raffle_tickets.any?
         all_raffle_by_intent = raffle_tickets.select { |t| t.stripe_payment_intent_id.present? && t.price_cents.to_i.positive? }.group_by(&:stripe_payment_intent_id)
         disputed_raffle_tickets.group_by(&:stripe_payment_intent_id).each do |intent_id, batch|
@@ -601,6 +601,12 @@ module Settlements
       return false unless ticket.payment_status.in?(%w[paid refunded])
 
       @payment_config.platform_collect? && ticket.stripe_payment_intent_id.present?
+    end
+
+    def active_disputed_raffle_ticket?(ticket)
+      return true if ticket.payment_status == "disputed"
+
+      ticket.dispute_id.present? && !%w[won warning_closed].include?(ticket.dispute_status.to_s)
     end
 
     def registration_charge_cents(golfer)
