@@ -245,6 +245,10 @@ module Payments
           ActiveRecord::Base.transaction(requires_new: true) do
             lock_with_bridged_pair!(record)
 
+            if record.is_a?(Registration) && record.payment_type == "sponsor"
+              raise InvalidRefundError, "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead."
+            end
+
             gross = record_charge_cents(record)
             refund_map = normalize_refund_map(record)
 
@@ -1301,7 +1305,15 @@ module Payments
         end
 
         payment_config = org.effective_payment_config
-        if expected_mode.present? && payment_config.payment_mode != expected_mode
+        origin = sample.respond_to?(:stripe_account_origin) ? sample.stripe_account_origin.to_s : ""
+        exact_intent_match = payment_intent_id.present? &&
+                             sample.respond_to?(:stripe_payment_intent_id) &&
+                             sample.stripe_payment_intent_id == payment_intent_id
+        bound_payment_for_endpoint = exact_intent_match && (
+          (expected_mode == "platform_collect" && origin.start_with?("platform_")) ||
+          (expected_mode == "client_processor" && origin.start_with?("client_processor:#{org.id}:"))
+        )
+        if expected_mode.present? && !bound_payment_for_endpoint && payment_config.payment_mode != expected_mode
           Rails.logger.warn("Stripe webhook mode mismatch for #{sample.class.name}##{sample.id} org #{org.id} (expected #{expected_mode}, got #{payment_config.payment_mode}); ignoring")
           return false
         end

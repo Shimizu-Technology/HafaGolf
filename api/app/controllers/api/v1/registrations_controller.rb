@@ -421,6 +421,11 @@ module Api
           return
         end
 
+        if @registration.payment_type == "sponsor"
+          render json: { error: "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead." }, status: :unprocessable_entity
+          return
+        end
+
         gross = @registration.payment_amount_cents.to_i
         gross = @registration.expected_entry_fee_cents + @registration.add_ons_total_cents if gross <= 0
         remaining = [gross - @registration.refund_amount_cents.to_i, 0].max

@@ -1831,6 +1831,105 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_equal "won", rt_cf.dispute_status
   end
 
+  test "rejects refunds on sponsor-funded registrations and reconciles bound platform webhooks after mode switch to offline" do
+    # 1. Sponsor-funded registration (payment_type: "sponsor", payment_amount_cents: nil) cannot be refunded via registration endpoint or reconciler
+    sponsor_reg = @tournament_a.registrations.create!(
+      organization: @org_a,
+      team_name: "Sponsor Comped Team",
+      contact_name: "Sponsor Captain",
+      contact_email: "sponsor-cap@example.com",
+      contact_phone: "+16715550199",
+      payment_type: "sponsor",
+      payment_status: "paid",
+      registration_status: "confirmed",
+      payment_amount_cents: nil,
+      team_members_attributes: [
+        { name: "Sponsor Captain", email: "sponsor-cap@example.com", phone: "+16715550199", position: 1, is_captain: true }
+      ]
+    )
+
+    stub_clerk_user(@admin_a) do
+      post "/api/v1/registrations/#{sponsor_reg.id}/refund",
+           params: { reason: "accidental refund" },
+           headers: auth_headers_for(@admin_a),
+           as: :json
+      assert_response :unprocessable_entity
+      assert_match(/Sponsor-funded registrations cannot be refunded/i, JSON.parse(response.body)["error"])
+    end
+    assert_equal 0, sponsor_reg.reload.refund_amount_cents.to_i
+    assert_equal "paid", sponsor_reg.payment_status
+
+    assert_raises(Payments::StripeReconciler::InvalidRefundError) do
+      Payments::StripeReconciler.apply_admin_refund!(
+        record: sponsor_reg,
+        amount_cents: 10_000,
+        admin: @admin_a,
+        reason: "direct call guard"
+      )
+    end
+    assert_equal 0, sponsor_reg.reload.refund_amount_cents.to_i
+
+    # 2. Switching org payment_mode from platform_collect to offline MUST still reconcile exact-intent platform-bound webhooks,
+    # while rejecting unbound metadata-only webhooks.
+    bound_don = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Bound Platform Donor",
+      amount_cents: 5_000,
+      payment_type: "stripe",
+      payment_method: "stripe",
+      payment_status: "paid",
+      stripe_payment_intent_id: "pi_bound_off_1",
+      stripe_account_origin: "platform_test",
+      paid_at: 2.days.ago
+    )
+    unbound_don = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Unbound Offline Donor",
+      amount_cents: 5_000,
+      payment_type: "offline",
+      payment_method: "cash",
+      payment_status: "paid",
+      stripe_payment_intent_id: nil,
+      stripe_account_origin: nil,
+      paid_at: 2.days.ago
+    )
+
+    @org_a.organization_payment_config.update!(payment_mode: "offline")
+
+    bound_disp = {
+      id: "evt_bound_off_disp",
+      type: "charge.dispute.created",
+      livemode: false,
+      data: { object: { id: "dp_bound_off_1", payment_intent: "pi_bound_off_1", amount: 5_000, status: "needs_response", created: Time.current.to_i } }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: bound_disp, headers: signed_stripe_headers(bound_disp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "disputed", bound_don.reload.payment_status
+    assert_equal "dp_bound_off_1", bound_don.dispute_id
+    assert_equal 5_000, bound_don.dispute_amount_cents
+
+    # Unbound metadata-only event on offline org MUST still be rejected
+    unbound_disp = {
+      id: "evt_unbound_off_disp",
+      type: "charge.dispute.created",
+      livemode: false,
+      data: {
+        object: {
+          id: "dp_unbound_off_1",
+          payment_intent: "pi_unrelated_off",
+          amount: 5_000,
+          status: "needs_response",
+          metadata: { organization_id: @org_a.id.to_s, donation_id: unbound_don.id.to_s },
+          created: Time.current.to_i
+        }
+      }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: unbound_disp, headers: signed_stripe_headers(unbound_disp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", unbound_don.reload.payment_status
+    assert_nil unbound_don.dispute_id
+  end
+
   private
 
   def auth_headers_for(user)
