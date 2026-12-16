@@ -29,7 +29,11 @@ import { formatEventDate } from '../utils/dates';
 import { getTournamentPublicStatus } from '../utils/tournamentStatus';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
-import { useApplyBranding } from '../utils/branding';
+import { useApplyBranding, resolvePublicImageUrl } from '../utils/branding';
+import { withPreservedOrgParam } from '../utils/homepageConfig';
+import { CrestButton, CrestFooter, CrestPageHeader, CrestTextLink } from '../components/themes/crest/CrestPrimitives';
+import { buildEventFacts, crestNavLinks, readableFee } from '../components/themes/crest/crestContent';
+import { ScorecardFacts } from '../components/themes/crest/Scorecard';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { isFeatureEnabled } from '../utils/features';
 import {
@@ -559,6 +563,119 @@ export const OrgRegistrationPage: React.FC = () => {
   const totalAtCapacity = isAtCapacity(tournament);
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
+  const isCrest = branding.themePackId === 'crest-classic';
+  const crestSearch = typeof window !== 'undefined' ? window.location.search : '';
+  const crestLinks = {
+    hub: withPreservedOrgParam('/', crestSearch),
+    event: withPreservedOrgParam(`/${tournament.slug}`, crestSearch),
+    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, crestSearch),
+    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, crestSearch),
+  };
+  const crestLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const crestOrgName = organization?.name || tournament.name;
+
+  if (!tournament.can_register && isCrest) {
+    const publicOnlyFull = publicFull && !totalAtCapacity;
+    const tournamentStatus = getTournamentPublicStatus(tournament);
+    const isPreOpen = tournamentStatus.isPreOpen;
+    const title =
+      anyAtCapacity && !tournament.waitlist_enabled
+        ? publicOnlyFull
+          ? 'Public Registration Full'
+          : 'Event Full'
+        : isPreOpen
+          ? tournamentStatus.label
+          : 'Registration Closed';
+    const subtitle =
+      anyAtCapacity && !tournament.waitlist_enabled
+        ? publicOnlyFull
+          ? `Public registration for ${tournament.name} is full because sponsor-reserved slots are held separately.`
+          : `${tournament.name} has reached maximum capacity.`
+        : isPreOpen
+          ? `Online player registration for ${tournament.name} has not opened yet.`
+          : `Registration for ${tournament.name} is currently closed.`;
+    const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
+    const donateOn = Boolean(tournament.features?.donations);
+    const methods: string[] = [];
+    if (tournament.allow_card) methods.push('card online');
+    if (tournament.allow_cash) methods.push('cash on tournament day');
+    if (tournament.allow_check) {
+      methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');
+    }
+    const methodText =
+      methods.length > 1 ? `${methods.slice(0, -1).join(', ')}, or ${methods[methods.length - 1]}` : methods[0];
+    return (
+      <div className="crest-root min-h-screen" data-theme-pack={branding.themePackId} data-crest-page="register">
+        <SignedInAdminBar />
+        <CrestPageHeader
+          orgName={crestOrgName}
+          logoUrl={crestLogoUrl}
+          homeTo={crestLinks.hub}
+          links={crestNavLinks(tournament, crestLinks)}
+          backTo={crestLinks.event}
+          backLabel={tournament.name}
+          eyebrow="Player registration"
+          title={title}
+          subtitle={subtitle}
+        >
+          <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
+        </CrestPageHeader>
+        <main className="crest-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
+            {isPreOpen && methodText && (
+              <div className="border-t-2 border-[color:var(--crest-maroon)] pt-4">
+                <h2 className="crest-heading text-3xl text-[color:var(--crest-maroon)]">When it opens</h2>
+                <p className="mt-3 text-lg">
+                  {readableFee(tournament)}, paid by {methodText}.
+                </p>
+                {tournament.team_size && tournament.team_size > 1 && !tournament.allow_partial_teams && (
+                  <p className="mt-2 crest-muted">Register your whole team of {tournament.team_size} together.</p>
+                )}
+              </div>
+            )}
+            {(sponsorOn || donateOn) && (
+              <div className="border-t-2 border-[color:var(--crest-maroon)] pt-4">
+                <h2 className="crest-heading text-3xl text-[color:var(--crest-maroon)]">Help now</h2>
+                <p className="mt-3 text-lg">
+                  {sponsorOn && donateOn
+                    ? 'Sponsorships and donations are open now.'
+                    : sponsorOn
+                      ? 'Sponsorships are open now.'
+                      : 'Donations are open now.'}
+                </p>
+                <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                  {sponsorOn && (
+                    <CrestButton to={crestLinks.sponsor} variant="maroon">
+                      Become a sponsor
+                    </CrestButton>
+                  )}
+                  {donateOn && (
+                    <CrestTextLink to={crestLinks.donate} className="justify-center text-[color:var(--crest-maroon)] sm:justify-start">
+                      Donate
+                    </CrestTextLink>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+          {tournament.contact_name && (
+            <p className="mt-12 border-t border-[color:var(--crest-line-strong)] pt-4 crest-muted">
+              Questions? Contact {tournament.contact_name}
+              {tournament.contact_phone && ` at ${tournament.contact_phone}`}
+              {tournament.contact_email && ` or ${tournament.contact_email}`}
+            </p>
+          )}
+        </main>
+        <CrestFooter
+          orgName={crestOrgName}
+          logoUrl={crestLogoUrl}
+          description={organization?.description}
+          homeTo={crestLinks.hub}
+          links={crestNavLinks(tournament, crestLinks)}
+        />
+      </div>
+    );
+  }
 
   if (!tournament.can_register) {
     const publicOnlyFull = publicFull && !totalAtCapacity;
@@ -608,9 +725,30 @@ export const OrgRegistrationPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-neutral-100" data-theme-pack={branding.themePackId} data-static-flow>
       <SignedInAdminBar />
-      {/* ================================================================= */}
-      {/* HERO HEADER (quiet operational screen — zero entrance animations) */}
-      {/* ================================================================= */}
+      {isCrest && (
+        <div className="crest-root">
+          <CrestPageHeader
+            orgName={crestOrgName}
+            logoUrl={crestLogoUrl}
+            homeTo={crestLinks.hub}
+            links={crestNavLinks(tournament, crestLinks)}
+            backTo={crestLinks.event}
+            backLabel={tournament.name}
+            eyebrow={[tournament.event_date ? formatEventDate(tournament.event_date) : null, tournament.location_name]
+              .filter(Boolean)
+              .join(' · ') || undefined}
+            title={`Register for ${tournament.name}`}
+            subtitle={
+              isIndividual
+                ? 'Individual (1 player)'
+                : allowPartialTeams
+                  ? `Teams up to ${teamSize} players`
+                  : `${teamSize}-player teams`
+            }
+          />
+        </div>
+      )}
+      {!isCrest && (
       <PublicHero
         imageUrl={heroBannerUrl}
         imageAlt={`${tournament.name} registration header artwork`}
@@ -655,6 +793,7 @@ export const OrgRegistrationPage: React.FC = () => {
           </span>
         </div>
       </PublicHero>
+      )}
 
       {anyAtCapacity && tournament.waitlist_enabled && (
         <div className="bg-amber-50 border-b border-amber-200">

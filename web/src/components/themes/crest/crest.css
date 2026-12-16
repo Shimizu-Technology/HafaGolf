@@ -1,0 +1,316 @@
+/*
+ * crest-classic public pages (theme pack). Generic: colors come from the
+ * tenant brand variables (--brand-*, --accent-*); paper/ink are pack neutrals.
+ * Fonts are self-hosted and only download on pages that use them.
+ */
+@font-face {
+  font-family: 'Crest Display';
+  src: url('../../../assets/fonts/crest/barlow-condensed-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Crest Display';
+  src: url('../../../assets/fonts/crest/barlow-condensed-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Crest Text';
+  src: url('../../../assets/fonts/crest/plus-jakarta-sans-var.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+/* Metric-matched fallbacks keep the swap from shifting layout. */
+@font-face {
+  font-family: 'Crest Display Fallback';
+  src: local('Arial Narrow'), local('Arial'), local('Helvetica Neue'), local('Roboto');
+  size-adjust: 82%;
+  ascent-override: 110%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Crest Text Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Roboto');
+  size-adjust: 104%;
+  ascent-override: 98%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+.crest-root {
+  --crest-paper: #f6efe8;
+  --crest-paper-2: #efe5db;
+  --crest-ink: #1c1417;
+  --crest-muted: #6a5f63;
+  --crest-line: rgb(28 20 23 / 0.14);
+  --crest-line-strong: rgb(28 20 23 / 0.28);
+  --crest-maroon: rgb(var(--brand-600-rgb));
+  --crest-deep: rgb(var(--brand-900-rgb));
+  --crest-deepest: rgb(var(--brand-950-rgb));
+  --crest-gold: rgb(var(--accent-600-rgb));
+  --crest-gold-soft: rgb(var(--accent-600-rgb) / 0.45);
+  --crest-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --crest-display: 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  --crest-text: 'Crest Text', 'Crest Text Fallback', Arial, sans-serif;
+
+  background: var(--crest-paper);
+  color: var(--crest-ink);
+  font-family: var(--crest-text);
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.crest-root ::selection {
+  background: rgb(var(--accent-600-rgb) / 0.35);
+}
+
+/* The app shell's "Built by" strip sits under crest pages: continue the footer ground. */
+div:has(> * .crest-root, > .crest-root) > footer {
+  border-top-color: rgb(255 255 255 / 0.08);
+  background: rgb(var(--brand-950-rgb));
+}
+div:has(> * .crest-root, > .crest-root) > footer div {
+  color: rgb(255 255 255 / 0.62);
+}
+div:has(> * .crest-root, > .crest-root) > footer a:hover {
+  color: #fff;
+}
+
+.crest-display {
+  font-family: var(--crest-display);
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  line-height: 0.92;
+  text-transform: uppercase;
+}
+
+.crest-heading {
+  font-family: var(--crest-display);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.crest-num {
+  font-family: var(--crest-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.01em;
+}
+
+.crest-label {
+  font-family: var(--crest-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.crest-muted {
+  color: var(--crest-muted);
+}
+
+.crest-rule {
+  border: 0;
+  border-top: 1px solid var(--crest-line);
+}
+
+/* Buttons: one primary per screen, links for the rest. */
+.crest-btn {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 2px;
+  padding: 0.75rem 1.4rem;
+  font-family: var(--crest-text);
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition: transform 160ms var(--crest-ease-out), background-color 180ms var(--crest-ease-out),
+    color 180ms var(--crest-ease-out), border-color 180ms var(--crest-ease-out);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.crest-btn:active {
+  transform: scale(0.97);
+}
+.crest-btn:focus-visible,
+.crest-link:focus-visible,
+.crest-root a:focus-visible,
+.crest-root button:focus-visible {
+  outline: 2px solid var(--crest-gold);
+  outline-offset: 3px;
+}
+.crest-on-paper a:focus-visible,
+.crest-on-paper button:focus-visible,
+.crest-on-paper .crest-btn:focus-visible {
+  outline-color: var(--crest-maroon);
+}
+.crest-btn[aria-disabled='true'],
+.crest-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.crest-btn--gold {
+  background: var(--crest-gold);
+  color: var(--crest-deepest);
+}
+.crest-btn--maroon {
+  background: var(--crest-maroon);
+  color: #fff;
+}
+.crest-btn--ghost-light {
+  border: 1px solid rgb(255 255 255 / 0.4);
+  color: #fff;
+}
+.crest-btn--outline {
+  border: 1px solid var(--crest-maroon);
+  color: var(--crest-maroon);
+}
+.crest-btn--ghost {
+  border: 1px solid var(--crest-line-strong);
+  color: var(--crest-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .crest-btn--gold:hover {
+    background: rgb(var(--accent-500-rgb));
+  }
+  .crest-btn--maroon:hover {
+    background: rgb(var(--brand-700-rgb));
+  }
+  .crest-btn--ghost-light:hover {
+    border-color: rgb(255 255 255 / 0.75);
+  }
+  .crest-btn--outline:hover {
+    background: var(--crest-maroon);
+    color: #fff;
+  }
+  .crest-btn--ghost:hover {
+    border-color: var(--crest-maroon);
+    color: var(--crest-maroon);
+  }
+  .crest-link:hover .crest-link__arrow {
+    transform: translateX(3px);
+  }
+  .crest-link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.crest-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--brand-600-rgb) / 0.35);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color 180ms var(--crest-ease-out);
+}
+.crest-link__arrow {
+  transition: transform 180ms var(--crest-ease-out);
+}
+
+/* The scorecard grid */
+.crest-card {
+  border: 1px solid var(--crest-gold-soft);
+}
+.crest-card__cell {
+  border-color: var(--crest-gold-soft);
+}
+
+.crest-holes {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.crest-hole {
+  position: relative;
+  display: flex;
+  aspect-ratio: 1 / 1.15;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--crest-line);
+}
+.crest-hole:last-child {
+  border-right: 0;
+}
+.crest-hole--taken {
+  background: var(--crest-maroon);
+  color: #fff;
+}
+
+/* Signature moment: the shotgun line. Transform only. */
+.crest-shotgun-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18%;
+  height: 2px;
+  background: var(--crest-gold);
+  transform-origin: left center;
+  transform: scaleX(var(--crest-line-progress, 1));
+  pointer-events: none;
+  will-change: transform;
+}
+
+.crest-input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--crest-line-strong);
+  border-radius: 2px;
+  background: #fff;
+  padding: 0.7rem 0.9rem;
+  font-size: 1rem;
+  color: var(--crest-ink);
+  transition: border-color 160ms var(--crest-ease-out), box-shadow 160ms var(--crest-ease-out);
+}
+.crest-input:focus {
+  outline: none;
+  border-color: var(--crest-maroon);
+  box-shadow: 0 0 0 3px rgb(var(--brand-600-rgb) / 0.18);
+}
+
+.crest-faq summary {
+  cursor: pointer;
+  list-style: none;
+}
+.crest-faq summary::-webkit-details-marker {
+  display: none;
+}
+.crest-faq__icon {
+  transition: transform 200ms var(--crest-ease-out);
+}
+.crest-faq[open] .crest-faq__icon {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crest-btn,
+  .crest-link__arrow,
+  .crest-faq__icon,
+  .crest-input {
+    transition: none;
+  }
+  .crest-btn:active {
+    transform: none;
+  }
+  .crest-shotgun-line {
+    transform: none;
+    will-change: auto;
+  }
+}

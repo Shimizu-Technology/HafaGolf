@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { useOrganization } from '../components/OrganizationProvider';
 import { PublicTournamentHero } from '../components/PublicHero';
 import { CharityStoryStrip } from '../components/themes/CharityStoryStrip';
+import { CrestEventPage } from '../components/themes/crest/CrestEventPage';
 import { PublicSponsors } from '../components/PublicSponsors';
 import { ActionButton, ActionCard, StatusPill, type StatusTone } from '../components/ui/PublicPrimitives';
 import { api, Tournament } from '../services/api';
@@ -743,6 +744,39 @@ export function OrgTournamentPage() {
   };
 
   const showBackLink = homepageConfig.landing_mode !== 'direct_to_active_event';
+
+  if (pack.id === 'crest-classic') {
+    return (
+      <>
+        <SignedInAdminBar />
+        <CrestEventPage
+          tournament={tournament}
+          organization={organization}
+          pack={pack}
+          status={status}
+          logoUrl={
+            branding.eventEmblemUrl ||
+            (homepageConfig.logo_display === 'none'
+              ? null
+              : branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl))
+          }
+          photoUrl={branding.eventPhotoUrl}
+          links={{
+            hub: hubHref,
+            event: withPreservedOrgParam(`/${tournament.slug}`, location.search),
+            register: registrationHref,
+            sponsor: sponsorHref,
+            donate: donateHref,
+            raffle: raffleHref,
+          }}
+          registerCtaLabel={isWaitlistOnly ? 'Join Waitlist' : tournament.team_size && tournament.team_size > 1 ? 'Register your team' : 'Register'}
+          isWaitlistOnly={isWaitlistOnly}
+          progress={showProgress ? capacitySummary : undefined}
+          showSponsorWall={isSectionEnabled(homepageConfig, 'sponsor_wall')}
+        />
+      </>
+    );
+  }
 
   return (
     <div

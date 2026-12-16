@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { getPublicFacingCapacitySummary } from '../utils/capacity';
 import { getTournamentPublicStatus, shouldShowRegistrationProgress } from '../utils/tournamentStatus';
-import { useApplyBranding } from '../utils/branding';
+import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
+import { CrestLanding } from '../components/themes/crest/CrestLanding';
 import type { ThemePackDefinition } from '../utils/themePacks';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { formatEventDate } from '../utils/dates';
@@ -151,6 +152,23 @@ export function OrganizationLandingPage() {
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (pack.id === 'crest-classic') {
+    return (
+      <>
+        <SignedInAdminBar dashboardPath="/admin" />
+        <CrestLanding
+          organization={organization}
+          tournaments={tournaments}
+          pack={pack}
+          logoUrl={branding.organizationLogoUrl}
+          bannerUrl={resolvePublicImageUrl(branding.bannerUrl)}
+          search={location.search}
+          error={error}
+        />
+      </>
     );
   }
 

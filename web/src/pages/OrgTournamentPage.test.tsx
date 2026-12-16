@@ -69,6 +69,7 @@ describe('public theme pack layouts', () => {
 
   async function renderTournament(theme: Tournament['theme_preset'], overrides?: Partial<Tournament>) {
     vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({ ...tournament, theme_preset: theme, ...overrides });
+    vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({ sponsor_tiers: [] } as unknown as Awaited<ReturnType<typeof api.getSponsorTiers>>);
     await act(async () => {
       root.render(
         <MemoryRouter initialEntries={['/spring-open']}>
@@ -125,16 +126,29 @@ describe('public theme pack layouts', () => {
     expect(header.querySelector('img[alt="Highland Golf Club"]')?.getAttribute('src')).toBe('/images/reversed.png');
   });
 
-  it('shows crest artwork, registration progress, uniform action cards, and collapses gracefully without artwork', async () => {
+  it('shows the crest, the scorecard facts once, registration progress, and one primary action on crest-classic', async () => {
     await renderTournament('crest-classic');
 
+    const page = mount.querySelector('[data-crest-page="event"]')!;
     const header = mount.querySelector('[data-hero-variant="crest"]')!;
-    expect(header.querySelector('img[alt="Tournament crest"]')?.getAttribute('src')).toBe('/images/emblem.png');
+    expect(page.getAttribute('data-theme-pack')).toBe('crest-classic');
+    // Tournament crest (signature image) wins over the organization logo.
+    expect(header.querySelector('img[src="/images/emblem.png"]')).toBeTruthy();
+    expect(header.querySelector('img[src="/images/organizer.png"]')).toBeNull();
     expect(header.querySelector('[role="meter"]')?.getAttribute('aria-valuenow')).toBe('40');
-    expect(mount.querySelectorAll('[data-action-card="true"]').length).toBeGreaterThanOrEqual(3);
-    expect(mount.textContent).toContain('Enter a Foursome');
-    expect(mount.textContent).toContain('View Sponsor Tiers');
-    expect(mount.textContent).toContain('Donate Now');
+    expect(header.querySelector('a[href="/spring-open/register"]')?.textContent).toContain('Register your team');
+    // Event photo slot carries the banner when one is set.
+    expect(header.querySelector('[data-photo-slot="event-photo"] img')?.getAttribute('src')).toBe('/images/event.jpg');
+    // The date shows once in the scorecard, not in repeated cards.
+    const facts = header.querySelector('[data-scorecard="facts"]')!;
+    expect(facts.textContent).toContain('Apr 15');
+    expect(page.textContent!.split('Apr 15').length - 1).toBe(1);
+    expect(mount.querySelector('[data-action-card="true"]')).toBeNull();
+    // Hole card with the signature shotgun line, plus the story photos.
+    expect(mount.querySelector('[data-signature="shotgun-line"]')).toBeTruthy();
+    expect(mount.querySelectorAll('[data-photo-slot="story-photos"] figure')).toHaveLength(3);
+    expect(mount.querySelector('#sponsor')).toBeTruthy();
+    expect(mount.querySelector('#give a[href="/highland/tournaments/spring-open/donate"]')).toBeTruthy();
   });
 
   it('keeps a hero Register CTA on ceremonial-light when event_details_card is hidden', async () => {
@@ -174,6 +188,8 @@ describe('public theme pack layouts', () => {
     const header = mount.querySelector('[data-hero-variant="crest"]')!;
     expect(header.querySelector('img')).toBeNull();
     expect(header.querySelector('svg.lucide-shield')).toBeNull();
+    // A ruled monogram stands in for the crest.
+    expect(header.querySelector('[aria-label="Highland Golf Club monogram"]')?.textContent).toBe('HG');
   });
 
   it('uses the editorial layout without a tribute, story strip, or meter and honors a hidden sponsor wall', async () => {
@@ -208,11 +224,9 @@ describe('public theme pack layouts', () => {
     expect(header.querySelector('a[href="/highland/tournaments/spring-open/sponsor"]')).toBeTruthy();
     expect(header.querySelector('a[href="/highland/tournaments/spring-open/donate"]')).toBeTruthy();
 
-    // Two action cards (Sponsor + Donate) use a 2-column grid instead of leaving an empty 3rd column
-    const cards = mount.querySelectorAll('[data-action-card="true"]');
-    expect(cards).toHaveLength(2);
-    const grid = cards[0].parentElement!;
-    expect(grid.className).toContain('sm:grid-cols-2');
-    expect(grid.className).not.toContain('lg:grid-cols-3');
+    // Sponsor and donate each appear once in the opening; no zero totals are shown.
+    expect(header.querySelectorAll('a[href="/highland/tournaments/spring-open/sponsor"]').length).toBeLessThanOrEqual(2);
+    expect(mount.textContent).not.toMatch(/\$0\b|0 supporters|0%/);
+    expect(mount.querySelector('#questions')?.textContent).toContain('When can I register?');
   });
 });
