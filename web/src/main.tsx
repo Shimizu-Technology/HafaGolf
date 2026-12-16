@@ -1,11 +1,39 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
 import { initializeMonitoring } from './monitoring';
-import { ServiceCheck } from './ServiceCheck.tsx';
+import { isPlatformHomeUrl } from './utils/adminHost';
 import './index.css';
 
 void initializeMonitoring();
 
+const { hostname, pathname, search } = window.location;
+const platformHome = isPlatformHomeUrl(hostname, pathname, search);
+
+// The marketing home has no router or tenant providers to initialize.
+const Page = lazy(async () => {
+  try {
+    if (platformHome) {
+      const { PlatformHomeEntry } = await import('./components/platform/PlatformHomeEntry');
+      return { default: PlatformHomeEntry };
+    }
+    const { ServiceCheck } = await import('./ServiceCheck');
+    return { default: ServiceCheck };
+  } catch (cause) {
+    throw new PageChunkLoadError(cause);
+  }
+});
+
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><ServiceCheck /></StrictMode>
+  <StrictMode>
+    <ErrorBoundary>
+      <Suspense fallback={platformHome ? (
+        <div className="min-h-screen bg-[#faf8f3] p-6 text-[#142d25]">
+          <p role="status">Loading HafaGolf…</p>
+        </div>
+      ) : null}>
+        <Page />
+      </Suspense>
+    </ErrorBoundary>
+  </StrictMode>
 );

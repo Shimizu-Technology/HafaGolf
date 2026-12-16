@@ -1,0 +1,26 @@
+[
+  {
+    "id": "alumni",
+    "label": "Alumni",
+    "name": "FD Alumni Golf",
+    "host": "FD Alumni · Class of 2017",
+    "logo": "/images/platform/alumni.webp",
+    "href": "https://fd-golf.shimizu-technology.com/"
+  },
+  {
+    "id": "charity",
+    "label": "Charity",
+    "name": "Golf for Wishes",
+    "host": "Make-A-Wish Guam & CNMI",
+    "logo": "/images/platform/charity.webp",
+    "href": "https://golfforwishes.com/"
+  },
+  {
+    "id": "memorial",
+    "label": "Memorial",
+    "name": "GIAA Memorial Golf",
+    "host": "Guam International Airport Authority",
+    "logo": "/images/platform/memorial.webp",
+    "href": "https://giaa-tournament.netlify.app/"
+  }
+]
