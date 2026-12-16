@@ -361,8 +361,9 @@ module Api
                   organization_id: organization.id.to_s,
                   tournament_id: @tournament.id.to_s,
                   donation_id: donation.id.to_s,
-                  item_type: "donation"
-                },
+                  item_type: "donation",
+                  client_operation_key: client_key
+                }.compact,
                 idempotency_key: idempotency_key
               )
             rescue Stripe::StripeError => e

@@ -141,7 +141,7 @@ module Api
             expected_mode: expected_mode,
             account_origin: resolved_account_origin(event, expected_mode: expected_mode, account_origin: account_origin)
           )
-        when "refund.updated", "charge.refund.updated", "refund.failed"
+        when "refund.created", "refund.updated", "charge.refund.updated", "refund.failed"
           Payments::StripeReconciler.reconcile_refund_updated(
             event.data.object,
             scope_organization_id: scope_organization_id,
@@ -327,16 +327,18 @@ module Api
           updated = true
         end
 
+        if golfer.payment_status == "paid"
+          begin
+            golfer.create_raffle_tickets!
+            golfer.create_purchased_raffle_tickets!
+          rescue StandardError => e
+            Rails.logger.warn("Failed to create raffle tickets for golfer #{golfer.id} (webhook): #{e.message}")
+          end
+        end
+
         return unless updated
 
         Rails.logger.info("Golfer #{golfer.id} marked as paid via webhook (#{origin_tag})")
-
-        begin
-          golfer.create_raffle_tickets!
-          golfer.create_purchased_raffle_tickets!
-        rescue StandardError => e
-          Rails.logger.warn("Failed to create raffle tickets for golfer #{golfer.id} (webhook): #{e.message}")
-        end
 
         GolferMailer.payment_confirmation_email(golfer).deliver_later
         AdminMailer.notify_payment_received(golfer).deliver_later(wait: 2.seconds)

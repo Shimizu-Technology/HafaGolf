@@ -57,5 +57,23 @@ class AddRefundAndDisputeTrackingToMoneyTables < ActiveRecord::Migration[8.1]
     add_check_constraint :raffle_tickets, "refund_amount_cents >= 0", name: "raffle_tickets_refund_amount_non_negative"
     add_check_constraint :raffle_tickets, "dispute_amount_cents >= 0", name: "raffle_tickets_dispute_amount_non_negative"
     add_check_constraint :raffle_tickets, "jsonb_typeof(stripe_refund_ids) = 'object'", name: "raffle_tickets_stripe_refund_ids_object"
+
+    reversible do |dir|
+      dir.up do
+        execute <<~SQL
+          UPDATE raffle_tickets rt
+          SET stripe_account_origin = CASE
+            WHEN opc.payment_mode = 'client_processor' THEN 'client_processor:' || t.organization_id::text
+            WHEN COALESCE(opc.test_mode, FALSE) THEN 'platform_test'
+            ELSE 'platform_live'
+          END
+          FROM tournaments t
+          LEFT JOIN organization_payment_configs opc ON opc.organization_id = t.organization_id
+          WHERE rt.tournament_id = t.id
+            AND rt.stripe_payment_intent_id IS NOT NULL
+            AND rt.stripe_account_origin IS NULL
+        SQL
+      end
+    end
   end
 end

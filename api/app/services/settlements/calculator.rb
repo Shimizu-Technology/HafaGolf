@@ -211,13 +211,6 @@ module Settlements
         end
       end
 
-      # Preserve partial refund cents already recorded on disputed platform raffle tickets so opening a dispute never drops refunded cents.
-      disputed_raffle_refunds = raffle_tickets.sum do |ticket|
-        next 0 unless ticket.payment_status == "disputed" && @payment_config.platform_collect? && ticket.stripe_payment_intent_id.present?
-
-        [ticket.refund_amount_cents.to_i, ticket.price_cents.to_i].min
-      end
-
       raffle_by_intent.each do |intent_id, tickets|
         batch_gross = tickets.sum { |t| t.price_cents.to_i }
         batch_refund = tickets.sum do |t|
@@ -385,7 +378,7 @@ module Settlements
       reg_refunds = platform_reg_charges.sum { |c| c[:refund_cents] }
       reg_fees = platform_reg_charges.sum { |c| c[:fee_cents] }
       raffle_gross = platform_raffle_charges.sum { |c| c[:amount_cents] }
-      raffle_refunds = platform_raffle_charges.sum { |c| c[:refund_cents] } + disputed_raffle_refunds
+      raffle_refunds = platform_raffle_charges.sum { |c| c[:refund_cents] }
       raffle_fees = platform_raffle_charges.sum { |c| c[:fee_cents] }
       sponsor_gross = platform_sponsor_charges.sum { |c| c[:amount_cents] }
       sponsor_refunds = platform_sponsor_charges.sum { |c| c[:refund_cents] }
@@ -486,11 +479,13 @@ module Settlements
       end
       disputed_raffle_tickets = raffle_tickets.select { |t| t.payment_status == "disputed" && t.price_cents.to_i.positive? }
       if disputed_raffle_tickets.any?
-        disputed_raffle_tickets.group_by(&:stripe_payment_intent_id).each_value do |batch|
-          batch_gross = batch.sum { |t| t.price_cents.to_i }
-          recorded_disp = batch.sum { |t| t.dispute_amount_cents.to_i }
+        all_raffle_by_intent = raffle_tickets.select { |t| t.stripe_payment_intent_id.present? && t.price_cents.to_i.positive? }.group_by(&:stripe_payment_intent_id)
+        disputed_raffle_tickets.group_by(&:stripe_payment_intent_id).each do |intent_id, batch|
+          full_batch = all_raffle_by_intent[intent_id] || batch
+          full_batch_gross = full_batch.sum { |t| t.price_cents.to_i }
+          recorded_disp = full_batch.sum { |t| t.dispute_amount_cents.to_i }
           disputed_count += 1
-          disputed_amount_cents += recorded_disp.positive? ? [recorded_disp, batch_gross].min : batch_gross
+          disputed_amount_cents += recorded_disp.positive? ? [recorded_disp, full_batch_gross].min : batch.sum { |t| t.price_cents.to_i }
         end
       end
 

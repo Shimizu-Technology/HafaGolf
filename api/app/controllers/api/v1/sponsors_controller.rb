@@ -342,8 +342,9 @@ module Api
                   organization_id: organization.id.to_s,
                   tournament_id: @tournament.id.to_s,
                   sponsor_id: @sponsor.id.to_s,
-                  item_type: "sponsorship"
-                },
+                  item_type: "sponsorship",
+                  client_operation_key: client_key
+                }.compact,
                 idempotency_key: idempotency_key
               )
             rescue Stripe::StripeError => e

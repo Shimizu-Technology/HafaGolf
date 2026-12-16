@@ -136,7 +136,8 @@ module Payments
                 refund_amount: refund_amount,
                 refund_status: refund_status,
                 event_time: event_time,
-                account_origin: account_origin
+                account_origin: account_origin,
+                client_operation_key: metadata_value(metadata, :client_operation_key).to_s.strip.presence
               )
             )
           else
@@ -148,7 +149,8 @@ module Payments
               refund_status: refund_status,
               refund_reason: refund_reason,
               event_time: event_time,
-              account_origin: account_origin
+              account_origin: account_origin,
+              client_operation_key: metadata_value(metadata, :client_operation_key).to_s.strip.presence
             )
             reconciled << record if changed
           end
@@ -374,11 +376,13 @@ module Payments
                   was_new_active = !existing_entry.is_a?(Hash)
                   refund_map[r_id] = { "amount" => r_amount, "status" => r_status }
                   consume_charge_floor!(refund_map, r_amount) if was_new_active
+                  r_op_key = metadata_value(fetch_field(r, :metadata), :client_operation_key).to_s.strip.presence
+                  record_operation!(refund_map, r_op_key, amount_cents: r_amount, refund_id: r_id, status: r_status) if r_op_key.present?
                   latest_refund_id = r_id
                   latest_reason ||= fetch_field(r, :reason).to_s.strip.presence
                 end
               end
-            elsif amount_refunded.positive? && !has_tombstones
+            elsif amount_refunded.positive? && (!has_tombstones || amount_refunded > active_stripe_total(refund_map) + tombstoned_stripe_total(refund_map))
               # Embedded refunds list omitted; track only the remaining UNIDENTIFIED portion above active Stripe IDs.
               unidentified = [amount_refunded - active_stripe_total(refund_map), 0].max
               refund_map[CHARGE_FLOOR_KEY] = [refund_map[CHARGE_FLOOR_KEY].to_i, unidentified].max
@@ -431,7 +435,7 @@ module Payments
         changed
       end
 
-      def reconcile_single_record_refund_update(record, payment_intent_id:, refund_id:, refund_amount:, refund_status:, refund_reason:, event_time:, account_origin: nil)
+      def reconcile_single_record_refund_update(record, payment_intent_id:, refund_id:, refund_amount:, refund_status:, refund_reason:, event_time:, account_origin: nil, client_operation_key: nil)
         org = organization_for(record)
         return false unless org
 
@@ -509,6 +513,7 @@ module Payments
               was_already_active = existing_entry.is_a?(Hash) && ACTIVE_REFUND_STATUSES.include?(existing_entry["status"])
               refund_map[refund_id] = { "amount" => refund_amount, "status" => refund_status.presence || "succeeded" }
               consume_charge_floor!(refund_map, refund_amount) unless was_already_active
+              record_operation!(refund_map, client_operation_key, amount_cents: refund_amount, refund_id: refund_id, status: refund_status.presence || "succeeded") if client_operation_key.present?
               map_total = compute_total_from_map(refund_map)
               clamped_total = gross.positive? ? [map_total, gross].min : map_total
               is_full = gross.positive? && clamped_total >= gross
@@ -661,7 +666,7 @@ module Payments
                   latest_refund_id = r_id
                 end
               end
-            elsif amount_refunded.positive? && !has_tombstones
+            elsif amount_refunded.positive? && (!has_tombstones || amount_refunded > active_stripe_total(refund_map) + tombstoned_stripe_total(refund_map))
               unidentified = [amount_refunded - active_stripe_total(refund_map), 0].max
               refund_map[CHARGE_FLOOR_KEY] = [refund_map[CHARGE_FLOOR_KEY].to_i, unidentified].max
             end
@@ -704,7 +709,7 @@ module Payments
         updated_tickets
       end
 
-      def reconcile_raffle_batch_refund_update(tickets, payment_intent_id:, refund_id:, refund_amount:, refund_status:, event_time:, account_origin: nil)
+      def reconcile_raffle_batch_refund_update(tickets, payment_intent_id:, refund_id:, refund_amount:, refund_status:, event_time:, account_origin: nil, client_operation_key: nil)
         return [] if tickets.empty? || refund_id.blank? || payment_intent_id.blank?
 
         org = tickets.first.tournament&.organization
@@ -770,6 +775,7 @@ module Payments
               was_already_active = existing_entry.is_a?(Hash) && ACTIVE_REFUND_STATUSES.include?(existing_entry["status"])
               refund_map[refund_id] = { "amount" => refund_amount, "status" => refund_status.presence || "succeeded" }
               consume_charge_floor!(refund_map, refund_amount) unless was_already_active
+              record_operation!(refund_map, client_operation_key, amount_cents: refund_amount, refund_id: refund_id, status: refund_status.presence || "succeeded") if client_operation_key.present?
               clamped_total = [compute_total_from_map(refund_map), batch_gross].min
 
               updated_tickets = persist_raffle_batch_refund!(
@@ -896,11 +902,12 @@ module Payments
             dispute_amount_holder = eligible_for_open.first
 
             locked.each do |ticket|
-              # Never overwrite an already-refunded ticket into disputed or restore a refunded ticket to paid!
+              # Never overwrite an already-refunded ticket into disputed or restore a fully refunded ticket to paid!
               next if ticket.payment_status == "refunded"
               next if ticket.is_winner? && !resolved_won
 
-              target_status = resolved_won ? "paid" : "disputed"
+              fully_refunded_ticket = ticket.price_cents.to_i.positive? && ticket.refund_amount_cents.to_i >= ticket.price_cents.to_i && !ticket.is_winner?
+              target_status = resolved_won ? (fully_refunded_ticket ? "refunded" : "paid") : "disputed"
               next if resolved_won && ticket.payment_status != "disputed"
 
               attrs = {
@@ -1112,6 +1119,18 @@ module Payments
         total
       end
 
+      def tombstoned_stripe_total(refund_map)
+        total = 0
+        refund_map.each do |k, v|
+          next if RESERVED_KEYS.include?(k)
+          next unless v.is_a?(Hash)
+          next unless REVERSED_REFUND_STATUSES.include?(v["status"])
+
+          total += v["amount"].to_i
+        end
+        total
+      end
+
       # Total refunded cents = explicit offline refunds + identified active Stripe refunds + remaining unidentified anonymous floor.
       def compute_total_from_map(refund_map)
         refund_map[OFFLINE_KEY].to_i + active_stripe_total(refund_map) + refund_map[CHARGE_FLOOR_KEY].to_i
@@ -1136,12 +1155,14 @@ module Payments
       end
 
       def raffle_batch_binding_matches?(locked, payment_intent_id:, account_origin:)
-        return false if payment_intent_id.blank?
+        return false if payment_intent_id.blank? || account_origin.blank?
 
         locked.all? do |t|
           t.stripe_payment_intent_id.present? &&
             t.stripe_payment_intent_id == payment_intent_id &&
-            (account_origin.blank? || !t.respond_to?(:stripe_account_origin) || t.stripe_account_origin.blank? || t.stripe_account_origin == account_origin)
+            t.respond_to?(:stripe_account_origin) &&
+            t.stripe_account_origin.present? &&
+            t.stripe_account_origin == account_origin
         end
       end
 

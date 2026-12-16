@@ -877,6 +877,7 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
       price_cents: 1_000,
       payment_status: "paid",
       stripe_payment_intent_id: "pi_raffle_batch_1",
+      stripe_account_origin: "platform_test",
       purchased_at: 1.hour.ago
     )
     t2 = @tournament_a.raffle_tickets.create!(
@@ -886,6 +887,7 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
       price_cents: 1_000,
       payment_status: "paid",
       stripe_payment_intent_id: "pi_raffle_batch_1",
+      stripe_account_origin: "platform_test",
       purchased_at: 1.hour.ago
     )
 
@@ -1324,8 +1326,8 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_equal "won", don.dispute_status
 
     # B6: Raffle cent-exact $5 partial refund + two separate $10 refund.updated + single refund failure
-    rt1 = @tournament_a.raffle_tickets.create!(ticket_number: 401, purchaser_name: "Batch Buyer", purchaser_email: "rb@example.com", price_cents: 1_000, payment_status: "paid", stripe_payment_intent_id: "pi_rbatch_b6", purchased_at: 1.hour.ago)
-    rt2 = @tournament_a.raffle_tickets.create!(ticket_number: 402, purchaser_name: "Batch Buyer", purchaser_email: "rb@example.com", price_cents: 1_000, payment_status: "paid", stripe_payment_intent_id: "pi_rbatch_b6", purchased_at: 1.hour.ago)
+    rt1 = @tournament_a.raffle_tickets.create!(ticket_number: 401, purchaser_name: "Batch Buyer", purchaser_email: "rb@example.com", price_cents: 1_000, payment_status: "paid", stripe_payment_intent_id: "pi_rbatch_b6", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago)
+    rt2 = @tournament_a.raffle_tickets.create!(ticket_number: 402, purchaser_name: "Batch Buyer", purchaser_email: "rb@example.com", price_cents: 1_000, payment_status: "paid", stripe_payment_intent_id: "pi_rbatch_b6", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago)
 
     # $5 partial refund via refund.updated -> records exact 500 cents
     r_500 = { id: "evt_rb_500", type: "refund.updated", livemode: false, data: { object: { id: "re_rb_1", payment_intent: "pi_rbatch_b6", amount: 500, status: "succeeded", created: Time.current.to_i } } }.to_json
@@ -1536,15 +1538,101 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal "paid", rt_second.reload.payment_status
 
-    # Partial dispute ($7 on 2-ticket batch where ticket 1 is a winner) stores exact 700 on rt_second AND preserves rt_second's 300 refund in settlement!
-    open_partial = { id: "evt_r2_open", type: "charge.dispute.created", livemode: false, data: { object: { id: "dp_r2_p1", payment_intent: "pi_r2_disp", amount: 700, status: "needs_response", created: Time.current.to_i } } }.to_json
+    # Partial dispute ($15 on two $10 tickets where ticket 1 is a winner) stores exact 1500 on rt_second and does NOT steal rt_second's 300 refund from unrelated sales!
+    open_partial = { id: "evt_r2_open", type: "charge.dispute.created", livemode: false, data: { object: { id: "dp_r2_p1", payment_intent: "pi_r2_disp", amount: 1_500, status: "needs_response", created: Time.current.to_i } } }.to_json
     post "/api/v1/webhooks/stripe", params: open_partial, headers: signed_stripe_headers(open_partial, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
     assert_response :ok
     assert_equal "disputed", rt_second.reload.payment_status
-    assert_equal 700, rt_second.dispute_amount_cents
+    assert_equal 1_500, rt_second.dispute_amount_cents
     calc = Settlements::Calculator.call(@tournament_a)
-    assert_equal 700, calc.breakdown_json.dig("disputes", "amount_cents")
-    assert_equal 300, calc.breakdown_json.dig("raffle", "refund_cents")
+    assert_equal 1_500, calc.breakdown_json.dig("disputes", "amount_cents")
+    assert_equal 0, calc.breakdown_json.dig("raffle", "refund_cents")
+
+    # Full refund delivered while ticket is disputed -> later WON dispute MUST restore "refunded" (NOT "paid"!)
+    rt_disp_ref = @tournament_a.raffle_tickets.create!(
+      ticket_number: 504, purchaser_name: "Disputed Then Refunded", purchaser_email: "dr@example.com",
+      price_cents: 1_000, payment_status: "paid",
+      stripe_payment_intent_id: "pi_r3_dr", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    dr_open = { id: "evt_r3_dr_open", type: "charge.dispute.created", livemode: false, data: { object: { id: "dp_r3_dr", payment_intent: "pi_r3_dr", amount: 1_000, status: "needs_response", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: dr_open, headers: signed_stripe_headers(dr_open, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "disputed", rt_disp_ref.reload.payment_status
+
+    dr_ref = { id: "evt_r3_dr_ref", type: "refund.created", livemode: false, data: { object: { id: "re_r3_dr", payment_intent: "pi_r3_dr", amount: 1_000, status: "succeeded", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: dr_ref, headers: signed_stripe_headers(dr_ref, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 1_000, rt_disp_ref.reload.refund_amount_cents
+    assert_equal "disputed", rt_disp_ref.payment_status
+
+    dr_won = { id: "evt_r3_dr_won", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_r3_dr", payment_intent: "pi_r3_dr", amount: 1_000, status: "won", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: dr_won, headers: signed_stripe_headers(dr_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "refunded", rt_disp_ref.reload.payment_status
+    assert_equal 0, @tournament_a.raffle_tickets.eligible_for_draw.where(id: rt_disp_ref.id).count
+
+    # Unbound raffle ticket (blank stripe_account_origin) is strictly rejected under lock!
+    rt_unbound = @tournament_a.raffle_tickets.create!(
+      ticket_number: 505, purchaser_name: "Unbound Ticket", purchaser_email: "ub@example.com",
+      price_cents: 1_000, payment_status: "paid",
+      stripe_payment_intent_id: "pi_r3_unbound", stripe_account_origin: nil, purchased_at: 1.hour.ago
+    )
+    ub_ref = { id: "evt_r3_ub", type: "refund.created", livemode: false, data: { object: { id: "re_r3_ub", payment_intent: "pi_r3_unbound", amount: 1_000, status: "succeeded", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: ub_ref, headers: signed_stripe_headers(ub_ref, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", rt_unbound.reload.payment_status
+    assert_equal 0, rt_unbound.refund_amount_cents
+
+    # Crash-between-Stripe-and-ops retry: webhook records client_operation_key from refund metadata so full refund retry returns 200 OK!
+    don_crash = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Crash Recovery Donor",
+      amount_cents: 5_000,
+      payment_type: "stripe",
+      payment_method: "stripe",
+      payment_status: "paid",
+      stripe_payment_intent_id: "pi_r3_crash",
+      stripe_account_origin: "platform_test",
+      paid_at: 1.hour.ago
+    )
+    crash_wh = {
+      id: "evt_r3_crash_wh",
+      type: "refund.created",
+      livemode: false,
+      data: { object: { id: "re_r3_crash", payment_intent: "pi_r3_crash", amount: 5_000, status: "succeeded", metadata: { client_operation_key: "crash-op-key-1" }, created: Time.current.to_i } }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: crash_wh, headers: signed_stripe_headers(crash_wh, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "refunded", don_crash.reload.payment_status
+
+    stub_clerk_user(@admin_a) do
+      post "/api/v1/tournaments/#{@tournament_a.id}/donations/#{don_crash.id}/refund",
+           params: { reason: "retry after crash" },
+           headers: auth_headers_for(@admin_a).merge("Idempotency-Key" => "crash-op-key-1"),
+           as: :json
+      assert_response :ok
+      assert_equal "re_r3_crash", response.parsed_body.dig("refund", "id")
+    end
+
+    # Subsequent valid refund after a tombstone via refund.created is recorded cleanly!
+    don_post_tomb = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Post Tombstone Donor",
+      amount_cents: 10_000,
+      payment_type: "stripe",
+      payment_method: "stripe",
+      payment_status: "paid",
+      stripe_payment_intent_id: "pi_r3_tomb",
+      stripe_account_origin: "platform_test",
+      paid_at: 1.hour.ago
+    )
+    t_fail = { id: "evt_r3_tfail", type: "refund.failed", livemode: false, data: { object: { id: "re_r3_t1", payment_intent: "pi_r3_tomb", amount: 3_000, status: "failed", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: t_fail, headers: signed_stripe_headers(t_fail, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    t_ok = { id: "evt_r3_tok", type: "refund.created", livemode: false, data: { object: { id: "re_r3_t2", payment_intent: "pi_r3_tomb", amount: 4_000, status: "succeeded", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: t_ok, headers: signed_stripe_headers(t_ok, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 4_000, don_post_tomb.reload.refund_amount_cents
 
     # Closed/won delivered FIRST on a fresh raffle batch blocks late created from reopening!
     rt_cf = @tournament_a.raffle_tickets.create!(
