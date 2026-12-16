@@ -2181,14 +2181,20 @@ export class ApiClient {
     payload?: {
       amount_cents?: number;
       reason?: string;
+      idempotency_key?: string;
     }
   ): Promise<{
     donation: AdminDonationRecord;
     refund: { id: string | null; amount_cents: number; status: string; full_refund: boolean };
     message: string;
   }> {
+    const headers: Record<string, string> = {};
+    if (payload?.idempotency_key) {
+      headers['Idempotency-Key'] = payload.idempotency_key;
+    }
     return this.request(`/api/v1/tournaments/${tournamentId}/donations/${donationId}/refund`, {
       method: 'POST',
+      headers,
       body: JSON.stringify(payload || {}),
     });
   }

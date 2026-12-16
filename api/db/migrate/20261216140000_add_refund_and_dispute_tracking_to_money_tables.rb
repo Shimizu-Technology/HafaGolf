@@ -2,51 +2,59 @@
 
 class AddRefundAndDisputeTrackingToMoneyTables < ActiveRecord::Migration[8.1]
   def change
-    # Donations: add refund attribution, idempotent refund map, dispute tracking, and PI index
+    # Donations: add Stripe refund ID / reason / actor, idempotency map, and dispute tracking
     add_column :donations, :stripe_refund_id, :string
-    add_column :donations, :refund_reason, :text
+    add_column :donations, :refund_reason, :string
     add_column :donations, :refunded_by_id, :bigint
     add_column :donations, :stripe_refund_ids, :jsonb, default: {}, null: false
     add_column :donations, :dispute_id, :string
     add_column :donations, :dispute_status, :string
+    add_column :donations, :dispute_amount_cents, :integer, default: 0, null: false
     add_column :donations, :disputed_at, :datetime
-    add_index :donations, :stripe_payment_intent_id, where: "stripe_payment_intent_id IS NOT NULL"
-    add_index :donations, :dispute_id, where: "dispute_id IS NOT NULL"
+    add_check_constraint :donations, "dispute_amount_cents >= 0", name: "donations_dispute_amount_non_negative"
+    add_check_constraint :donations, "jsonb_typeof(stripe_refund_ids) = 'object'", name: "donations_stripe_refund_ids_object"
 
-    # Golfers: add idempotent refund map, dispute tracking, and PI index
+    # Golfers: add refund idempotency map and dispute tracking
     add_column :golfers, :stripe_refund_ids, :jsonb, default: {}, null: false
     add_column :golfers, :dispute_id, :string
     add_column :golfers, :dispute_status, :string
+    add_column :golfers, :dispute_amount_cents, :integer, default: 0, null: false
     add_column :golfers, :disputed_at, :datetime
-    add_index :golfers, :stripe_payment_intent_id, where: "stripe_payment_intent_id IS NOT NULL"
-    add_index :golfers, :dispute_id, where: "dispute_id IS NOT NULL"
+    add_check_constraint :golfers, "dispute_amount_cents >= 0", name: "golfers_dispute_amount_non_negative"
+    add_check_constraint :golfers, "jsonb_typeof(stripe_refund_ids) = 'object'", name: "golfers_stripe_refund_ids_object"
 
-    # Registrations: add idempotent refund map, dispute tracking, and PI index
+    # Registrations: add refund idempotency map and dispute tracking
     add_column :registrations, :stripe_refund_ids, :jsonb, default: {}, null: false
     add_column :registrations, :dispute_id, :string
     add_column :registrations, :dispute_status, :string
+    add_column :registrations, :dispute_amount_cents, :integer, default: 0, null: false
     add_column :registrations, :disputed_at, :datetime
-    add_index :registrations, :stripe_payment_intent_id, where: "stripe_payment_intent_id IS NOT NULL"
-    add_index :registrations, :dispute_id, where: "dispute_id IS NOT NULL"
+    add_check_constraint :registrations, "dispute_amount_cents >= 0", name: "registrations_dispute_amount_non_negative"
+    add_check_constraint :registrations, "jsonb_typeof(stripe_refund_ids) = 'object'", name: "registrations_stripe_refund_ids_object"
 
-    # Sponsors: add refund attribution, idempotent refund map, dispute tracking, and PI index
+    # Sponsors: add Stripe refund ID / reason / actor, idempotency map, and dispute tracking
     add_column :sponsors, :stripe_refund_id, :string
-    add_column :sponsors, :refund_reason, :text
+    add_column :sponsors, :refund_reason, :string
     add_column :sponsors, :refunded_by_id, :bigint
     add_column :sponsors, :stripe_refund_ids, :jsonb, default: {}, null: false
     add_column :sponsors, :dispute_id, :string
     add_column :sponsors, :dispute_status, :string
+    add_column :sponsors, :dispute_amount_cents, :integer, default: 0, null: false
     add_column :sponsors, :disputed_at, :datetime
-    add_index :sponsors, :stripe_payment_intent_id, where: "stripe_payment_intent_id IS NOT NULL"
-    add_index :sponsors, :dispute_id, where: "dispute_id IS NOT NULL"
+    add_check_constraint :sponsors, "dispute_amount_cents >= 0", name: "sponsors_dispute_amount_non_negative"
+    add_check_constraint :sponsors, "jsonb_typeof(stripe_refund_ids) = 'object'", name: "sponsors_stripe_refund_ids_object"
 
-    # Raffle tickets: add refund/dispute timestamps & IDs, and PI index
+    # Raffle tickets: add cent-exact refund tracking, refund idempotency map, and dispute tracking
+    add_column :raffle_tickets, :refund_amount_cents, :integer, default: 0, null: false
     add_column :raffle_tickets, :refunded_at, :datetime
     add_column :raffle_tickets, :stripe_refund_id, :string
+    add_column :raffle_tickets, :stripe_refund_ids, :jsonb, default: {}, null: false
     add_column :raffle_tickets, :dispute_id, :string
     add_column :raffle_tickets, :dispute_status, :string
+    add_column :raffle_tickets, :dispute_amount_cents, :integer, default: 0, null: false
     add_column :raffle_tickets, :disputed_at, :datetime
-    add_index :raffle_tickets, :stripe_payment_intent_id, where: "stripe_payment_intent_id IS NOT NULL"
-    add_index :raffle_tickets, :dispute_id, where: "dispute_id IS NOT NULL"
+    add_check_constraint :raffle_tickets, "refund_amount_cents >= 0", name: "raffle_tickets_refund_amount_non_negative"
+    add_check_constraint :raffle_tickets, "dispute_amount_cents >= 0", name: "raffle_tickets_dispute_amount_non_negative"
+    add_check_constraint :raffle_tickets, "jsonb_typeof(stripe_refund_ids) = 'object'", name: "raffle_tickets_stripe_refund_ids_object"
   end
 end

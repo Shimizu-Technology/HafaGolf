@@ -213,7 +213,15 @@ module Settlements
 
       raffle_by_intent.each do |intent_id, tickets|
         batch_gross = tickets.sum { |t| t.price_cents.to_i }
-        batch_refund = tickets.sum { |t| t.payment_status == "refunded" ? t.price_cents.to_i : 0 }
+        batch_refund = tickets.sum do |t|
+          if t.refund_amount_cents.to_i.positive?
+            [t.refund_amount_cents.to_i, t.price_cents.to_i].min
+          elsif t.payment_status == "refunded"
+            t.price_cents.to_i
+          else
+            0
+          end
+        end
         batch_fee = estimate_stripe_fee_cents(batch_gross)
         platform_raffle_charges << {
           id: intent_id,
@@ -238,7 +246,7 @@ module Settlements
           refunded_at: tickets.filter_map(&:refunded_at).max&.iso8601
         }
         tickets.each do |t|
-          digest_rows << ["raffle_ticket", t.id, t.payment_status, t.price_cents.to_i, t.stripe_payment_intent_id]
+          digest_rows << ["raffle_ticket", t.id, t.payment_status, t.price_cents.to_i, t.refund_amount_cents.to_i, t.stripe_payment_intent_id]
         end
       end
 
@@ -443,32 +451,40 @@ module Settlements
         next if r.golfer_id.present? && golfer_ids.include?(r.golfer_id)
         next unless r.payment_status == "disputed"
 
+        gross = registration_charge_cents(r)
         disputed_count += 1
-        disputed_amount_cents += registration_charge_cents(r)
+        disputed_amount_cents += r.dispute_amount_cents.to_i.positive? ? [r.dispute_amount_cents.to_i, gross].min : gross
       end
       golfers.each do |g|
         next if g.payment_type == "sponsor"
         next unless g.payment_status == "disputed"
 
+        gross = registration_charge_cents(g)
         disputed_count += 1
-        disputed_amount_cents += registration_charge_cents(g)
+        disputed_amount_cents += g.dispute_amount_cents.to_i.positive? ? [g.dispute_amount_cents.to_i, gross].min : gross
       end
       sponsors.each do |s|
         next unless s.payment_status == "disputed"
 
+        gross = s.payment_amount_cents.to_i
         disputed_count += 1
-        disputed_amount_cents += s.payment_amount_cents.to_i
+        disputed_amount_cents += s.dispute_amount_cents.to_i.positive? ? [s.dispute_amount_cents.to_i, gross].min : gross
       end
       donations.each do |d|
         next unless d.payment_status == "disputed"
 
+        gross = d.amount_cents.to_i
         disputed_count += 1
-        disputed_amount_cents += d.amount_cents.to_i
+        disputed_amount_cents += d.dispute_amount_cents.to_i.positive? ? [d.dispute_amount_cents.to_i, gross].min : gross
       end
       disputed_raffle_tickets = raffle_tickets.select { |t| t.payment_status == "disputed" && t.price_cents.to_i.positive? }
       if disputed_raffle_tickets.any?
-        disputed_count += disputed_raffle_tickets.group_by(&:stripe_payment_intent_id).size
-        disputed_amount_cents += disputed_raffle_tickets.sum { |t| t.price_cents.to_i }
+        disputed_raffle_tickets.group_by(&:stripe_payment_intent_id).each_value do |batch|
+          batch_gross = batch.sum { |t| t.price_cents.to_i }
+          recorded_disp = batch.sum { |t| t.dispute_amount_cents.to_i }
+          disputed_count += 1
+          disputed_amount_cents += recorded_disp.positive? ? [recorded_disp, batch_gross].min : batch_gross
+        end
       end
 
       all_fee_tracked = platform_reg_charges + platform_sponsor_charges + platform_donation_charges

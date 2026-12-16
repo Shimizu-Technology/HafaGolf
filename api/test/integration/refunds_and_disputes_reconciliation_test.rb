@@ -173,7 +173,8 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_equal 0, donation.tax_deductible_cents
     assert_not_nil donation.refunded_at
     assert_equal "re_don_full_1", donation.stripe_refund_id
-    assert_equal({ "re_don_full_1" => 10_000 }, donation.stripe_refund_ids)
+    # Update assertions to work with structured stripe_refund_ids map
+    assert_equal({ "re_don_full_1" => { "amount" => 10_000, "status" => "succeeded" } }, donation.stripe_refund_ids)
     assert_equal 1, ActivityLog.where(action: "donation_refunded", target_id: donation.id).count
 
     # Public donor wall & total drop cleanly to 0
@@ -436,7 +437,7 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_equal 4_000, donation.refund_amount_cents
     assert_equal 6_000, donation.tax_deductible_cents
     assert_equal @admin_a.id, donation.refunded_by_id
-    assert_equal({ "re_admin_don_1" => 4_000 }, donation.stripe_refund_ids)
+    assert_equal({ "re_admin_don_1" => { "amount" => 4_000, "status" => "succeeded" } }, donation.stripe_refund_ids)
     assert_equal 1, ActivityLog.where(action: "donation_refunded", target_id: donation.id).count
 
     # Stripe fires BOTH charge.refunded AND refund.updated for the SAME refund ID -> ZERO double-counting!
@@ -1038,6 +1039,374 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal "refunded", don_b.reload.payment_status
     assert_equal 7_500, don_b.refund_amount_cents
+  end
+
+  # ---------------------------------------------------------------------------
+  # 6. Money & concurrency edge-case regressions (Sol review findings B1–B7, M1)
+  # ---------------------------------------------------------------------------
+
+  test "B1 & M1: charge-only webhook without refunds list + admin refund never double-counts, refund.failed tombstones against stale replay, and refunded_at avoids charge.created" do
+    old_charge_time = 30.days.ago.to_i
+    donation = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Race Donor",
+      amount_cents: 10_000,
+      payment_type: "stripe",
+      payment_method: "stripe",
+      payment_status: "paid",
+      stripe_payment_intent_id: "pi_race_1",
+      stripe_account_origin: "platform_test",
+      paid_at: 30.days.ago
+    )
+
+    # 1) charge.refunded arrives FIRST with NO embedded refunds.data list
+    charge_only = {
+      id: "evt_charge_only_1",
+      type: "charge.refunded",
+      livemode: false,
+      data: { object: { id: "ch_race_1", payment_intent: "pi_race_1", amount: 10_000, amount_refunded: 4_000, created: old_charge_time } }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: charge_only, headers: signed_stripe_headers(charge_only, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+
+    donation.reload
+    assert_equal 4_000, donation.refund_amount_cents
+    # M1: refunded_at must NOT be 30 days ago (charge.created)
+    assert donation.refunded_at > 1.hour.ago, "Expected refunded_at near Time.current, got #{donation.refunded_at}"
+
+    # 2) Admin refund persists the SAME $40 refund ID -> MUST stay $40 (never $80!)
+    Payments::StripeReconciler.apply_admin_refund!(
+      record: donation,
+      amount_cents: 4_000,
+      admin: @admin_a,
+      refund_id: "re_race_1",
+      refund_status: "succeeded",
+      reason: "requested_by_customer"
+    )
+    assert_equal 4_000, donation.reload.refund_amount_cents
+
+    # 3) refund.failed reverses re_race_1 -> back to 0 and tombstoned
+    failed_evt = {
+      id: "evt_race_failed",
+      type: "refund.failed",
+      livemode: false,
+      data: { object: { id: "re_race_1", payment_intent: "pi_race_1", amount: 4_000, status: "failed", created: Time.current.to_i } }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: failed_evt, headers: signed_stripe_headers(failed_evt, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 0, donation.reload.refund_amount_cents
+
+    # 4) Stale positive refund.updated & charge.refunded CANNOT resurrect tombstoned re_race_1
+    stale_ok = {
+      id: "evt_race_stale_ok",
+      type: "refund.updated",
+      livemode: false,
+      data: { object: { id: "re_race_1", payment_intent: "pi_race_1", amount: 4_000, status: "succeeded", created: Time.current.to_i } }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: stale_ok, headers: signed_stripe_headers(stale_ok, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 0, donation.reload.refund_amount_cents
+  end
+
+  test "B2: admin refund honors stable client Idempotency-Key and rejects failed Stripe refund status without mutating ledger" do
+    donation = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Idem Donor",
+      amount_cents: 10_000,
+      payment_type: "stripe",
+      payment_method: "stripe",
+      payment_status: "paid",
+      stripe_payment_intent_id: "pi_idem_1",
+      stripe_account_origin: "platform_test",
+      paid_at: 1.hour.ago
+    )
+
+    seen_keys = []
+    failed_stripe = Struct.new(:id, :amount, :status).new("re_idem_fail", 4_000, "failed")
+    with_singleton_method(Stripe::Refund, :create, ->(_params, opts = {}) { seen_keys << opts[:idempotency_key]; failed_stripe }) do
+      stub_clerk_user(@admin_a) do
+        post "/api/v1/tournaments/#{@tournament_a.id}/donations/#{donation.id}/refund",
+             params: { amount_cents: 4_000 },
+             headers: auth_headers_for(@admin_a).merge("Idempotency-Key" => "op-uuid-123"),
+             as: :json
+        assert_response :unprocessable_entity
+      end
+    end
+
+    assert_equal ["donation-refund-#{donation.id}-op-uuid-123"], seen_keys
+    assert_equal 0, donation.reload.refund_amount_cents
+    assert_equal 0, ActivityLog.where(action: "donation_refunded", target_id: donation.id).count
+  end
+
+  test "B3: Golfer#process_refund! after partial refund preserves cumulative total on both golfer and bridged registration" do
+    golfer = @tournament_a.golfers.create!(
+      name: "Cumul Golfer",
+      email: "cumul@example.com",
+      phone: "+16715550177",
+      payment_type: "stripe",
+      payment_status: "paid",
+      registration_status: "confirmed",
+      payment_amount_cents: 15_000,
+      refund_amount_cents: 4_000,
+      stripe_refund_ids: { "re_prev_1" => { "amount" => 4_000, "status" => "succeeded" } },
+      stripe_payment_intent_id: "pi_cumul_1",
+      stripe_account_origin: "platform_test",
+      waiver_accepted_at: Time.current,
+      team_category: "Male",
+      paid_at: 1.hour.ago
+    )
+    bridged = @tournament_a.registrations.new(
+      organization: @org_a,
+      golfer: golfer,
+      team_name: "Cumul Golfer",
+      contact_name: "Cumul Golfer",
+      contact_email: "cumul@example.com",
+      payment_type: "stripe",
+      payment_status: "paid",
+      registration_status: "confirmed",
+      payment_amount_cents: 15_000,
+      refund_amount_cents: 4_000,
+      stripe_payment_intent_id: "pi_cumul_1",
+      stripe_account_origin: "platform_test"
+    )
+    bridged.save!(validate: false)
+
+    captured = nil
+    fake_rem = Struct.new(:id, :amount, :status).new("re_rem_2", 11_000, "succeeded")
+    with_singleton_method(Stripe::Refund, :create, ->(params, _opts = {}) { captured = params; fake_rem }) do
+      golfer.process_refund!(admin: @admin_a, reason: "remainder refund")
+    end
+
+    assert_equal 11_000, captured[:amount]
+    assert_equal 15_000, golfer.reload.refund_amount_cents
+    assert_equal "refunded", golfer.payment_status
+    assert_equal 15_000, bridged.reload.refund_amount_cents
+    assert_equal "refunded", bridged.payment_status
+  end
+
+  test "B4: early partial refund on sponsor still allows checkout.session.completed to activate and provision slots, and golfer add-on gross uses charge amount" do
+    tier = @tournament_a.sponsor_tiers.create!(
+      organization: @org_a,
+      key: "silver",
+      label: "Silver Sponsor",
+      price_cents: 50_000,
+      max_quantity: 5,
+      included_player_slots: 2
+    )
+    sponsor = @tournament_a.sponsors.create!(
+      sponsor_tier: tier,
+      name: "Early Partial Sponsor",
+      tier: "silver",
+      active: false,
+      slot_count: 2,
+      payment_type: "stripe",
+      payment_status: "pending",
+      stripe_checkout_session_id: "cs_spon_early_1"
+    )
+
+    # Early partial refund ($100 of $500) arrives before checkout.session.completed
+    early_ref = {
+      id: "evt_spon_early_ref",
+      type: "charge.refunded",
+      livemode: false,
+      data: {
+        object: {
+          id: "ch_spon_early_1",
+          payment_intent: "pi_spon_early_1",
+          amount: 50_000,
+          amount_refunded: 10_000,
+          metadata: { organization_id: @org_a.id.to_s, sponsor_id: sponsor.id.to_s },
+          refunds: { data: [{ id: "re_spon_early_1", amount: 10_000, status: "succeeded", created: Time.current.to_i }] }
+        }
+      }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: early_ref, headers: signed_stripe_headers(early_ref, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_nil sponsor.reload.paid_at
+
+    # Now checkout.session.completed arrives -> MUST activate sponsor and provision slots while keeping $100 refund!
+    cs_done = {
+      id: "evt_spon_early_cs",
+      type: "checkout.session.completed",
+      livemode: false,
+      data: {
+        object: {
+          id: "cs_spon_early_1",
+          payment_status: "paid",
+          payment_intent: "pi_spon_early_1",
+          amount_total: 50_000,
+          metadata: { organization_id: @org_a.id.to_s, sponsor_id: sponsor.id.to_s, item_type: "sponsorship" }
+        }
+      }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: cs_done, headers: signed_stripe_headers(cs_done, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+
+    sponsor.reload
+    assert_equal "paid", sponsor.payment_status
+    assert_equal true, sponsor.active
+    assert_equal 10_000, sponsor.refund_amount_cents
+    assert_equal 2, sponsor.sponsor_slots.count
+
+    # Golfer with add-ons: $200 charge on $150 entry_fee tournament -> $150 refund is PARTIAL, not full!
+    golfer = @tournament_a.golfers.create!(
+      name: "Addon Golfer",
+      email: "addon@example.com",
+      phone: "+16715550188",
+      payment_type: "stripe",
+      payment_status: "unpaid",
+      registration_status: "confirmed",
+      waiver_accepted_at: Time.current,
+      team_category: "Male"
+    )
+    addon_ref = {
+      id: "evt_addon_ref",
+      type: "charge.refunded",
+      livemode: false,
+      data: {
+        object: {
+          id: "ch_addon_1",
+          payment_intent: "pi_addon_1",
+          amount: 20_000,
+          amount_refunded: 15_000,
+          metadata: { organization_id: @org_a.id.to_s, golfer_id: golfer.id.to_s },
+          refunds: { data: [{ id: "re_addon_1", amount: 15_000, status: "succeeded", created: Time.current.to_i }] }
+        }
+      }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: addon_ref, headers: signed_stripe_headers(addon_ref, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+
+    golfer.reload
+    assert_equal 20_000, golfer.payment_amount_cents
+    assert_equal 15_000, golfer.refund_amount_cents
+    assert_equal "paid", golfer.payment_status
+  end
+
+  test "B5 & B6: dispute terminal guard, partial dispute amount in settlement, and cent-exact raffle partial + multi-refund + single reversal" do
+    don = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Partial Dispute Donor",
+      amount_cents: 10_000,
+      payment_type: "stripe",
+      payment_method: "stripe",
+      payment_status: "paid",
+      stripe_payment_intent_id: "pi_pdisp_1",
+      stripe_account_origin: "platform_test",
+      paid_at: 1.hour.ago
+    )
+
+    # Partial dispute ($30 on $100 donation)
+    open_dp = {
+      id: "evt_pdisp_open",
+      type: "charge.dispute.created",
+      livemode: false,
+      data: { object: { id: "dp_pdisp_1", payment_intent: "pi_pdisp_1", amount: 3_000, status: "needs_response", created: Time.current.to_i } }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: open_dp, headers: signed_stripe_headers(open_dp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 3_000, Settlements::Calculator.call(@tournament_a).breakdown_json.dig("disputes", "amount_cents")
+
+    # Close as won -> late created event MUST NOT reopen it!
+    won_dp = {
+      id: "evt_pdisp_won",
+      type: "charge.dispute.closed",
+      livemode: false,
+      data: { object: { id: "dp_pdisp_1", payment_intent: "pi_pdisp_1", amount: 3_000, status: "won", created: Time.current.to_i } }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: won_dp, headers: signed_stripe_headers(won_dp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", don.reload.payment_status
+
+    post "/api/v1/webhooks/stripe", params: open_dp, headers: signed_stripe_headers(open_dp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", don.reload.payment_status
+    assert_equal "won", don.dispute_status
+
+    # B6: Raffle cent-exact $5 partial refund + two separate $10 refund.updated + single refund failure
+    rt1 = @tournament_a.raffle_tickets.create!(ticket_number: 401, purchaser_name: "Batch Buyer", purchaser_email: "rb@example.com", price_cents: 1_000, payment_status: "paid", stripe_payment_intent_id: "pi_rbatch_b6", purchased_at: 1.hour.ago)
+    rt2 = @tournament_a.raffle_tickets.create!(ticket_number: 402, purchaser_name: "Batch Buyer", purchaser_email: "rb@example.com", price_cents: 1_000, payment_status: "paid", stripe_payment_intent_id: "pi_rbatch_b6", purchased_at: 1.hour.ago)
+
+    # $5 partial refund via refund.updated -> records exact 500 cents
+    r_500 = { id: "evt_rb_500", type: "refund.updated", livemode: false, data: { object: { id: "re_rb_1", payment_intent: "pi_rbatch_b6", amount: 500, status: "succeeded", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: r_500, headers: signed_stripe_headers(r_500, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 500, rt1.reload.refund_amount_cents + rt2.reload.refund_amount_cents
+    assert_equal 500, Settlements::Calculator.call(@tournament_a).breakdown_json.dig("raffle", "refund_cents")
+
+    # Second refund ($15) sums to 2000 -> BOTH tickets refunded
+    r_1500 = { id: "evt_rb_1500", type: "refund.updated", livemode: false, data: { object: { id: "re_rb_2", payment_intent: "pi_rbatch_b6", amount: 1_500, status: "succeeded", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: r_1500, headers: signed_stripe_headers(r_1500, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal %w[refunded refunded], [rt1.reload.payment_status, rt2.reload.payment_status]
+
+    # Opening a dispute on already-refunded raffle tickets does NOT overwrite refunded
+    rb_disp = { id: "evt_rb_disp", type: "charge.dispute.created", livemode: false, data: { object: { id: "dp_rb_1", payment_intent: "pi_rbatch_b6", amount: 2_000, status: "needs_response", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: rb_disp, headers: signed_stripe_headers(rb_disp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal %w[refunded refunded], [rt1.reload.payment_status, rt2.reload.payment_status]
+
+    # Reversing ONLY re_rb_2 leaves re_rb_1 (500 cents) intact and restores tickets to paid
+    r_1500_fail = { id: "evt_rb_1500_fail", type: "refund.failed", livemode: false, data: { object: { id: "re_rb_2", payment_intent: "pi_rbatch_b6", amount: 1_500, status: "failed", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: r_1500_fail, headers: signed_stripe_headers(r_1500_fail, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 500, rt1.reload.refund_amount_cents + rt2.reload.refund_amount_cents
+    assert_equal %w[paid paid], [rt1.payment_status, rt2.payment_status]
+  end
+
+  test "B7: metadata fallback ignores record bound to different payment_intent and platform livemode mismatch is rejected" do
+    don = @tournament_a.donations.create!(
+      organization: @org_a,
+      donor_name: "Bound PI Donor",
+      amount_cents: 10_000,
+      payment_type: "stripe",
+      payment_method: "stripe",
+      payment_status: "paid",
+      stripe_payment_intent_id: "pi_original_bound",
+      stripe_account_origin: "platform_test",
+      paid_at: 1.hour.ago
+    )
+
+    # Wrong PI with matching donation_id in metadata -> MUST be ignored!
+    wrong_pi = {
+      id: "evt_wrong_pi",
+      type: "charge.refunded",
+      livemode: false,
+      data: {
+        object: {
+          id: "ch_other_1",
+          payment_intent: "pi_other_session",
+          amount: 10_000,
+          amount_refunded: 10_000,
+          metadata: { donation_id: don.id.to_s, organization_id: @org_a.id.to_s },
+          refunds: { data: [{ id: "re_wrong_pi", amount: 10_000, status: "succeeded", created: Time.current.to_i }] }
+        }
+      }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: wrong_pi, headers: signed_stripe_headers(wrong_pi, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", don.reload.payment_status
+    assert_equal 0, don.refund_amount_cents
+
+    # Matching PI but livemode: true (platform_live) against platform_test record -> MUST be ignored!
+    wrong_livemode = {
+      id: "evt_wrong_live",
+      type: "charge.refunded",
+      livemode: true,
+      data: {
+        object: {
+          id: "ch_wrong_live",
+          payment_intent: "pi_original_bound",
+          amount: 10_000,
+          amount_refunded: 10_000,
+          refunds: { data: [{ id: "re_wrong_live", amount: 10_000, status: "succeeded", created: Time.current.to_i }] }
+        }
+      }
+    }.to_json
+    post "/api/v1/webhooks/stripe", params: wrong_livemode, headers: signed_stripe_headers(wrong_livemode, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", don.reload.payment_status
+    assert_equal 0, don.refund_amount_cents
   end
 
   private

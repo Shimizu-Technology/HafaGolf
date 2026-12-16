@@ -267,13 +267,14 @@ module Api
       def refund
         organization = nil
         payment_config = nil
+        gross = 0
         with_user_rls_context do
           organization = @tournament.organization
           payment_config = organization.effective_payment_config
+          gross = @sponsor.payment_amount_cents.to_i
+          gross = @sponsor.sponsor_tier&.price_cents.to_i if gross <= 0
         end
 
-        gross = @sponsor.payment_amount_cents.to_i
-        gross = @sponsor.sponsor_tier&.price_cents.to_i if gross <= 0
         remaining = [gross - @sponsor.refund_amount_cents.to_i, 0].max
 
         unless @sponsor.payment_status == "paid" && remaining.positive?
@@ -314,6 +315,9 @@ module Api
               return
             end
 
+            client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
+            idempotency_key = client_key ? "sponsor-refund-#{@sponsor.id}-#{client_key}" : "sponsor-refund-#{@sponsor.id}-#{SecureRandom.uuid}"
+
             begin
               stripe_refund = adapter.create_refund(
                 payment_intent: @sponsor.stripe_payment_intent_id,
@@ -325,7 +329,7 @@ module Api
                   sponsor_id: @sponsor.id.to_s,
                   item_type: "sponsorship"
                 },
-                idempotency_key: "sponsor-refund-#{@sponsor.id}-#{@sponsor.refund_amount_cents.to_i}-#{requested_cents}"
+                idempotency_key: idempotency_key
               )
             rescue Stripe::StripeError => e
               Rails.logger.error("Stripe sponsor refund error for sponsor #{@sponsor.id}: #{e.message}")
@@ -335,13 +339,19 @@ module Api
           end
         end
 
-        updated = Payments::StripeReconciler.apply_admin_refund!(
-          record: @sponsor,
-          amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
-          admin: current_user,
-          refund_id: stripe_refund&.id,
-          reason: reason
-        )
+        begin
+          updated = Payments::StripeReconciler.apply_admin_refund!(
+            record: @sponsor,
+            amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+            admin: current_user,
+            refund_id: stripe_refund&.id,
+            refund_status: stripe_refund&.status || "succeeded",
+            reason: reason
+          )
+        rescue Payments::StripeReconciler::InvalidRefundError => e
+          render json: { error: e.message }, status: :unprocessable_entity
+          return
+        end
 
         serialized = with_user_rls_context { admin_sponsor_response(updated.reload) }
         render json: {

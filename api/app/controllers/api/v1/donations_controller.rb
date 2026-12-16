@@ -335,6 +335,9 @@ module Api
               return
             end
 
+            client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
+            idempotency_key = client_key ? "donation-refund-#{donation.id}-#{client_key}" : "donation-refund-#{donation.id}-#{SecureRandom.uuid}"
+
             begin
               stripe_refund = adapter.create_refund(
                 payment_intent: donation.stripe_payment_intent_id,
@@ -346,7 +349,7 @@ module Api
                   donation_id: donation.id.to_s,
                   item_type: "donation"
                 },
-                idempotency_key: "donation-refund-#{donation.id}-#{donation.refund_amount_cents}-#{requested_cents}"
+                idempotency_key: idempotency_key
               )
             rescue Stripe::StripeError => e
               Rails.logger.error("Stripe donation refund error for donation #{donation.id}: #{e.message}")
@@ -356,13 +359,19 @@ module Api
           end
         end
 
-        updated = Payments::StripeReconciler.apply_admin_refund!(
-          record: donation,
-          amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
-          admin: current_admin,
-          refund_id: stripe_refund&.id,
-          reason: reason
-        )
+        begin
+          updated = Payments::StripeReconciler.apply_admin_refund!(
+            record: donation,
+            amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+            admin: current_admin,
+            refund_id: stripe_refund&.id,
+            refund_status: stripe_refund&.status || "succeeded",
+            reason: reason
+          )
+        rescue Payments::StripeReconciler::InvalidRefundError => e
+          render json: { error: e.message }, status: :unprocessable_entity
+          return
+        end
 
         render json: {
           donation: updated.admin_json,

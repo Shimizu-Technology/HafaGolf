@@ -173,15 +173,38 @@ describe('DonationsAdminPanel', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
-    expect(refundSpy).toHaveBeenCalledWith(42, 11, {
-      amount_cents: 6000,
-      reason: 'Donor requested refund',
-    });
+    expect(refundSpy).toHaveBeenCalledWith(
+      42,
+      11,
+      expect.objectContaining({
+        amount_cents: 6000,
+        reason: 'Donor requested refund',
+        idempotency_key: expect.any(String),
+      }),
+    );
   });
 
   it('hides refund button for non-org-admin roles', async () => {
     mockUseAdmin.mockReturnValue({
       currentAdmin: { id: 2, role: 'tournament_admin', org_role: 'volunteer' },
+      isSuperAdmin: false,
+    });
+    vi.spyOn(api, 'getAdminDonations').mockResolvedValue(sampleResponse);
+
+    await act(async () => {
+      root.render(<DonationsAdminPanel tournamentId={42} orgSlug="demo" tournamentSlug="open" />);
+    });
+
+    expect(mount.textContent).toContain('Elena Cruz');
+    const refundButtons = Array.from(mount.querySelectorAll('button')).filter(
+      (btn) => btn.textContent?.trim() === 'Refund',
+    );
+    expect(refundButtons).toHaveLength(0);
+  });
+
+  it('hides refund button when global role is org_admin but target org membership is volunteer', async () => {
+    mockUseAdmin.mockReturnValue({
+      currentAdmin: { id: 3, role: 'org_admin', org_role: 'volunteer' },
       isSuperAdmin: false,
     });
     vi.spyOn(api, 'getAdminDonations').mockResolvedValue(sampleResponse);

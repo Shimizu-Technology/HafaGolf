@@ -141,7 +141,7 @@ module Api
             expected_mode: expected_mode,
             account_origin: resolved_account_origin(event, expected_mode: expected_mode, account_origin: account_origin)
           )
-        when "refund.updated", "charge.refund.updated"
+        when "refund.updated", "charge.refund.updated", "refund.failed"
           Payments::StripeReconciler.reconcile_refund_updated(
             event.data.object,
             scope_organization_id: scope_organization_id,
@@ -307,7 +307,7 @@ module Api
             golfer.update!(backfill) if backfill.any?
             next
           end
-          next if golfer.payment_status == "paid"
+          next if golfer.payment_status == "paid" && golfer.paid_at.present?
 
           attrs = {
             payment_status: "paid",
@@ -318,6 +318,10 @@ module Api
             paid_at: golfer.paid_at || Time.current
           }
           attrs[:payment_amount_cents] = session.amount_total if session.respond_to?(:amount_total) && session.amount_total.present?
+          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : golfer.payment_amount_cents.to_i
+          if final_amount.positive? && golfer.refund_amount_cents.to_i >= final_amount
+            attrs[:payment_status] = "refunded"
+          end
 
           golfer.update!(golfer.paid_registration_attributes(attrs))
           updated = true
@@ -368,7 +372,7 @@ module Api
             registration.update!(backfill) if backfill.any?
             next
           end
-          next if registration.payment_status == "paid"
+          next if registration.payment_status == "paid" && registration.paid_at.present?
 
           attrs = {
             payment_status: "paid",
@@ -381,6 +385,10 @@ module Api
           }
           attrs[:registration_status] = "confirmed" if registration.registration_status == "pending"
           attrs[:payment_amount_cents] = session.amount_total if session.respond_to?(:amount_total) && session.amount_total.present?
+          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : registration.payment_amount_cents.to_i
+          if final_amount.positive? && registration.refund_amount_cents.to_i >= final_amount
+            attrs[:payment_status] = "refunded"
+          end
 
           registration.update!(attrs)
           updated = true
@@ -448,7 +456,7 @@ module Api
             sponsor.update!(backfill) if backfill.any?
             next
           end
-          next if sponsor.payment_status == "paid"
+          next if sponsor.payment_status == "paid" && sponsor.paid_at.present?
 
           attrs = {
             payment_status: "paid",
@@ -461,6 +469,11 @@ module Api
           }
           if session.respond_to?(:amount_total) && session.amount_total.present?
             attrs[:payment_amount_cents] = session.amount_total.to_i
+          end
+          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : sponsor.payment_amount_cents.to_i
+          if final_amount.positive? && sponsor.refund_amount_cents.to_i >= final_amount
+            attrs[:payment_status] = "refunded"
+            attrs[:active] = false
           end
 
           sponsor.update!(attrs)
@@ -522,7 +535,7 @@ module Api
             donation.update!(backfill) if backfill.any?
             next
           end
-          next if donation.payment_status == "paid" && donation.stripe_payment_intent_id.present? && donation.stripe_account_origin.present?
+          next if donation.payment_status == "paid" && donation.paid_at.present? && donation.stripe_payment_intent_id.present? && donation.stripe_account_origin.present?
 
           attrs = {
             payment_status: "paid",

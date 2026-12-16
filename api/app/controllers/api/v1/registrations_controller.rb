@@ -438,6 +438,9 @@ module Api
               return
             end
 
+            client_key = request.headers["Idempotency-Key"].to_s.strip.presence || params[:idempotency_key].to_s.strip.presence
+            idempotency_key = client_key ? "registration-refund-#{@registration.id}-#{client_key}" : "registration-refund-#{@registration.id}-#{SecureRandom.uuid}"
+
             begin
               stripe_refund = adapter.create_refund(
                 payment_intent: @registration.stripe_payment_intent_id,
@@ -449,7 +452,7 @@ module Api
                   registration_id: @registration.id.to_s,
                   item_type: "registration"
                 },
-                idempotency_key: "registration-refund-#{@registration.id}-#{@registration.refund_amount_cents.to_i}-#{requested_cents}"
+                idempotency_key: idempotency_key
               )
             rescue Stripe::StripeError => e
               Rails.logger.error("Stripe registration refund error for registration #{@registration.id}: #{e.message}")
@@ -459,13 +462,19 @@ module Api
           end
         end
 
-        updated = Payments::StripeReconciler.apply_admin_refund!(
-          record: @registration,
-          amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
-          admin: current_user,
-          refund_id: stripe_refund&.id,
-          reason: reason
-        )
+        begin
+          updated = Payments::StripeReconciler.apply_admin_refund!(
+            record: @registration,
+            amount_cents: stripe_refund ? stripe_refund.amount.to_i : requested_cents,
+            admin: current_user,
+            refund_id: stripe_refund&.id,
+            refund_status: stripe_refund&.status || "succeeded",
+            reason: reason
+          )
+        rescue Payments::StripeReconciler::InvalidRefundError => e
+          render json: { error: e.message }, status: :unprocessable_entity
+          return
+        end
 
         serialized = with_user_rls_context { RegistrationSerializer.new(updated.reload).as_json }
         render json: {

@@ -45,8 +45,7 @@ export const DonationsAdminPanel: React.FC<DonationsAdminPanelProps> = ({
   const canRefundDonations =
     isSuperAdmin ||
     currentAdmin?.org_role === 'admin' ||
-    currentAdmin?.org_role === 'org_admin' ||
-    currentAdmin?.role === 'org_admin';
+    currentAdmin?.org_role === 'org_admin';
 
   const startRefresh = useLatestRequest(String(tournamentId));
 
@@ -572,6 +571,11 @@ const RefundDonationModal: React.FC<{
   const [amountDollars, setAmountDollars] = useState((remainingCents / 100).toFixed(2));
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [idempotencyKey] = useState(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -587,6 +591,7 @@ const RefundDonationModal: React.FC<{
       const result = await api.refundDonation(tournamentId, donation.id, {
         amount_cents: amountCents,
         reason: reason.trim() || undefined,
+        idempotency_key: idempotencyKey,
       });
       toast.success(result.message || 'Refund processed');
       onRefunded();

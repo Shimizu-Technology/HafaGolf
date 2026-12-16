@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_140100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -112,11 +112,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "stripe_refund_id"
-    t.text "refund_reason"
+    t.string "refund_reason"
     t.bigint "refunded_by_id"
     t.jsonb "stripe_refund_ids", default: {}, null: false
     t.string "dispute_id"
     t.string "dispute_status"
+    t.integer "dispute_amount_cents", default: 0, null: false
     t.datetime "disputed_at"
     t.index ["dispute_id"], name: "index_donations_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["organization_id"], name: "index_donations_on_organization_id"
@@ -124,6 +125,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.index ["stripe_payment_intent_id"], name: "index_donations_on_stripe_payment_intent_id", where: "(stripe_payment_intent_id IS NOT NULL)"
     t.index ["tournament_id"], name: "index_donations_on_tournament_id"
     t.check_constraint "amount_cents > 0", name: "chk_donations_amount_positive"
+    t.check_constraint "dispute_amount_cents >= 0", name: "donations_dispute_amount_non_negative"
+    t.check_constraint "jsonb_typeof(stripe_refund_ids) = 'object'::text", name: "donations_stripe_refund_ids_object"
     t.check_constraint "refund_amount_cents >= 0", name: "chk_donations_refund_non_negative"
     t.check_constraint "stripe_fee_cents IS NULL OR stripe_fee_cents >= 0", name: "chk_donations_stripe_fee_non_negative"
   end
@@ -231,6 +234,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.jsonb "stripe_refund_ids", default: {}, null: false
     t.string "dispute_id"
     t.string "dispute_status"
+    t.integer "dispute_amount_cents", default: 0, null: false
     t.datetime "disputed_at"
     t.index ["dispute_id"], name: "index_golfers_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["employee_number_record_id"], name: "index_golfers_on_employee_number_record_id"
@@ -246,6 +250,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.index ["tournament_id", "email"], name: "index_golfers_on_tournament_id_and_email"
     t.index ["tournament_id", "email"], name: "index_golfers_on_tournament_id_and_email_public_unique", unique: true, where: "(((COALESCE(registration_source, 'public'::character varying))::text <> 'admin'::text) AND ((registration_status)::text IS DISTINCT FROM 'cancelled'::text))"
     t.index ["tournament_id"], name: "index_golfers_on_tournament_id"
+    t.check_constraint "dispute_amount_cents >= 0", name: "golfers_dispute_amount_non_negative"
+    t.check_constraint "jsonb_typeof(stripe_refund_ids) = 'object'::text", name: "golfers_stripe_refund_ids_object"
     t.check_constraint "stripe_fee_cents IS NULL OR stripe_fee_cents >= 0", name: "chk_golfers_stripe_fee_non_negative"
   end
 
@@ -447,10 +453,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.datetime "voided_at"
     t.bigint "registration_id"
     t.bigint "team_member_id"
+    t.integer "refund_amount_cents", default: 0, null: false
     t.datetime "refunded_at"
     t.string "stripe_refund_id"
+    t.jsonb "stripe_refund_ids", default: {}, null: false
     t.string "dispute_id"
     t.string "dispute_status"
+    t.integer "dispute_amount_cents", default: 0, null: false
     t.datetime "disputed_at"
     t.index ["dispute_id"], name: "index_raffle_tickets_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["golfer_id"], name: "index_raffle_tickets_on_golfer_id"
@@ -466,6 +475,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.index ["tournament_id", "sequence_number"], name: "index_raffle_tickets_on_tournament_id_and_sequence_number", unique: true
     t.index ["tournament_id", "ticket_number"], name: "index_raffle_tickets_on_tournament_id_and_ticket_number", unique: true
     t.index ["tournament_id"], name: "index_raffle_tickets_on_tournament_id"
+    t.check_constraint "dispute_amount_cents >= 0", name: "raffle_tickets_dispute_amount_non_negative"
+    t.check_constraint "jsonb_typeof(stripe_refund_ids) = 'object'::text", name: "raffle_tickets_stripe_refund_ids_object"
+    t.check_constraint "refund_amount_cents >= 0", name: "raffle_tickets_refund_amount_non_negative"
   end
 
   create_table "registrations", force: :cascade do |t|
@@ -513,6 +525,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.jsonb "stripe_refund_ids", default: {}, null: false
     t.string "dispute_id"
     t.string "dispute_status"
+    t.integer "dispute_amount_cents", default: 0, null: false
     t.datetime "disputed_at"
     t.index "tournament_id, lower((contact_email)::text)", name: "index_registrations_on_tournament_lower_email_public_unique", unique: true, where: "((contact_email IS NOT NULL) AND ((COALESCE(registration_source, 'public'::character varying))::text <> 'admin'::text) AND ((registration_status)::text IS DISTINCT FROM 'cancelled'::text))"
     t.index ["dispute_id"], name: "index_registrations_on_dispute_id", where: "(dispute_id IS NOT NULL)"
@@ -527,6 +540,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.index ["stripe_refund_id"], name: "index_registrations_on_stripe_refund_id_unique", unique: true, where: "(stripe_refund_id IS NOT NULL)"
     t.index ["tournament_id", "registration_status"], name: "index_registrations_on_tournament_id_and_status"
     t.index ["tournament_id"], name: "index_registrations_on_tournament_id"
+    t.check_constraint "dispute_amount_cents >= 0", name: "registrations_dispute_amount_non_negative"
+    t.check_constraint "jsonb_typeof(stripe_refund_ids) = 'object'::text", name: "registrations_stripe_refund_ids_object"
   end
 
   create_table "scores", force: :cascade do |t|
@@ -634,11 +649,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.text "check_notes"
     t.datetime "invoiced_at"
     t.string "stripe_refund_id"
-    t.text "refund_reason"
+    t.string "refund_reason"
     t.bigint "refunded_by_id"
     t.jsonb "stripe_refund_ids", default: {}, null: false
     t.string "dispute_id"
     t.string "dispute_status"
+    t.integer "dispute_amount_cents", default: 0, null: false
     t.datetime "disputed_at"
     t.index ["access_token"], name: "index_sponsors_on_access_token", unique: true, where: "(access_token IS NOT NULL)"
     t.index ["dispute_id"], name: "index_sponsors_on_dispute_id", where: "(dispute_id IS NOT NULL)"
@@ -652,6 +668,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.index ["tournament_id", "position"], name: "index_sponsors_on_tournament_id_and_position"
     t.index ["tournament_id", "tier"], name: "index_sponsors_on_tournament_id_and_tier"
     t.index ["tournament_id"], name: "index_sponsors_on_tournament_id"
+    t.check_constraint "dispute_amount_cents >= 0", name: "sponsors_dispute_amount_non_negative"
+    t.check_constraint "jsonb_typeof(stripe_refund_ids) = 'object'::text", name: "sponsors_stripe_refund_ids_object"
     t.check_constraint "refund_amount_cents >= 0", name: "chk_sponsors_refund_non_negative"
     t.check_constraint "stripe_fee_cents IS NULL OR stripe_fee_cents >= 0", name: "chk_sponsors_stripe_fee_non_negative"
   end
