@@ -14,7 +14,6 @@ class ClicksendClient
     def send_sms(to:, body:, from: nil, source: nil)
       username = ENV["CLICKSEND_USERNAME"]
       api_key  = ENV["CLICKSEND_API_KEY"]
-      sender   = from.to_s.strip.presence || ENV["CLICKSEND_SENDER_ID"].to_s.strip.presence || DEFAULT_SENDER_ID
       sms_source = source.to_s.strip.presence || DEFAULT_SOURCE
 
       if username.blank? || api_key.blank?
@@ -22,19 +21,18 @@ class ClicksendClient
         return { success: false, error: "missing_credentials" }
       end
 
-      sender = sender[0...11] if sender.length > 11
-
       formatted_to = normalize_phone(to)
+      sender = sender_for(formatted_to, from)
       encoded_body = body.gsub("$", "USD ")
 
       payload = {
         messages: [
           {
             source: sms_source,
-            from: sender,
+            from: sender&.slice(0, 11),
             body: encoded_body,
             to: formatted_to
-          }
+          }.compact
         ]
       }
 
@@ -134,6 +132,20 @@ class ClicksendClient
 
       normalized = MessageDelivery.normalize_status(text)
       %w[accepted delivered delayed].include?(normalized) && !MessageDelivery.failure_status_text?(text)
+    end
+
+    private
+
+    def sender_for(recipient, from)
+      explicit_sender = from.to_s.strip.presence
+      return explicit_sender if explicit_sender
+
+      # Omit from for Guam unless configured, so ClickSend can assign a sender for that route.
+      if recipient.match?(/\A\+1671\d{7}\z/)
+        ENV["CLICKSEND_GUAM_SENDER_ID"].to_s.strip.presence
+      else
+        ENV["CLICKSEND_SENDER_ID"].to_s.strip.presence || DEFAULT_SENDER_ID
+      end
     end
   end
 end

@@ -134,56 +134,49 @@ class ClicksendClientTest < ActiveSupport::TestCase
   end
 
   test "send_sms parameterizes from and source with HafaGolf defaults and 11-char truncation" do
-    previous_user = ENV["CLICKSEND_USERNAME"]
-    previous_key = ENV["CLICKSEND_API_KEY"]
-    previous_sender = ENV["CLICKSEND_SENDER_ID"]
-    ENV["CLICKSEND_USERNAME"] = "test_user"
-    ENV["CLICKSEND_API_KEY"] = "test_key"
-    ENV["CLICKSEND_SENDER_ID"] = nil
-
-    captured_payloads = []
-    fake_response = Struct.new(:code, :body).new(
-      "200",
-      {
-        "response_code" => "SUCCESS",
-        "response_msg" => "Messages queued.",
-        "data" => { "messages" => [ { "message_id" => "sms_param_1", "status_code" => "200", "status_text" => "Success" } ] }
-      }.to_json
-    )
-    fake_http = Object.new
-    fake_http.define_singleton_method(:use_ssl=) { |_| }
-    fake_http.define_singleton_method(:open_timeout=) { |_| }
-    fake_http.define_singleton_method(:read_timeout=) { |_| }
-    fake_http.define_singleton_method(:request) do |req|
-      captured_payloads << JSON.parse(req.body)
-      fake_response
-    end
-
-    with_singleton_method(Net::HTTP, :new, ->(*_) { fake_http }) do
-      # Default sender & source
-      ClicksendClient.send_sms(to: "6715550123", body: "Hello")
-      # ENV fallback sender
+    messages = capture_sms_requests do
+      ClicksendClient.send_sms(to: "2025550123", body: "Hello")
       ENV["CLICKSEND_SENDER_ID"] = "EnvSender"
-      ClicksendClient.send_sms(to: "6715550123", body: "Hello 2")
-      # Explicit from (over 11 chars -> truncated) and custom source
-      ClicksendClient.send_sms(to: "6715550123", body: "Hello 3", from: "VeryLongSenderName", source: "custom_src")
+      ClicksendClient.send_sms(to: "2025550123", body: "Hello 2")
+      ClicksendClient.send_sms(to: "2025550123", body: "Hello 3", from: "VeryLongSenderName", source: "custom_src")
     end
 
-    msg1 = captured_payloads[0].fetch("messages").first
+    msg1, msg2, msg3 = messages
     assert_equal "HafaGolf", msg1.fetch("from")
     assert_equal "hafagolf", msg1.fetch("source")
 
-    msg2 = captured_payloads[1].fetch("messages").first
     assert_equal "EnvSender", msg2.fetch("from")
     assert_equal "hafagolf", msg2.fetch("source")
 
-    msg3 = captured_payloads[2].fetch("messages").first
     assert_equal "VeryLongSen", msg3.fetch("from")
     assert_equal "custom_src", msg3.fetch("source")
-  ensure
-    ENV["CLICKSEND_USERNAME"] = previous_user
-    ENV["CLICKSEND_API_KEY"] = previous_key
-    ENV["CLICKSEND_SENDER_ID"] = previous_sender
+  end
+
+  test "send_sms lets ClickSend assign Guam senders by default even with a global toll-free sender" do
+    messages = capture_sms_requests do
+      ENV["CLICKSEND_SENDER_ID"] = "18005550123"
+      ClicksendClient.send_sms(to: "(671) 555-0123", body: "Hello")
+      ENV["CLICKSEND_GUAM_SENDER_ID"] = " "
+      ClicksendClient.send_sms(to: "+1 671 555 0124", body: "Hello 2")
+      ClicksendClient.send_sms(to: "+1 670 555 0123", body: "Hello 3")
+    end
+
+    assert_equal ["+16715550123", "+16715550124", "+16705550123"], messages.map { |message| message.fetch("to") }
+    assert_not messages[0].key?("from")
+    assert_not messages[1].key?("from")
+    assert_equal "18005550123", messages[2].fetch("from")
+  end
+
+  test "send_sms supports a Guam-specific sender and keeps the caller's explicit override" do
+    messages = capture_sms_requests do
+      ENV["CLICKSEND_SENDER_ID"] = "EnvSender"
+      ENV["CLICKSEND_GUAM_SENDER_ID"] = " IslandGolf "
+      ClicksendClient.send_sms(to: "+16715550123", body: "Hello")
+      ClicksendClient.send_sms(to: "+16715550123", body: "Hello 2", from: "EventGolf")
+      ClicksendClient.send_sms(to: "+12025550123", body: "Hello 3")
+    end
+
+    assert_equal ["IslandGolf", "EventGolf", "EnvSender"], messages.map { |message| message.fetch("from") }
   end
 
   test "RaffleSmsService and SmsService pass organization sms_sender_id to ClicksendClient" do
@@ -241,6 +234,39 @@ class ClicksendClientTest < ActiveSupport::TestCase
   end
 
   private
+
+  def capture_sms_requests
+    credentials = {
+      "CLICKSEND_USERNAME" => "test_user",
+      "CLICKSEND_API_KEY" => "test_key",
+      "CLICKSEND_SENDER_ID" => nil,
+      "CLICKSEND_GUAM_SENDER_ID" => nil
+    }
+    previous_env = ENV.to_h.slice(*credentials.keys)
+    ENV.update(credentials)
+    messages = []
+    fake_response = Struct.new(:code, :body).new(
+      "200",
+      {
+        "response_code" => "SUCCESS",
+        "response_msg" => "Messages queued.",
+        "data" => { "messages" => [ { "message_id" => "sms_param_1", "status_code" => "200", "status_text" => "Success" } ] }
+      }.to_json
+    )
+    fake_http = Object.new
+    fake_http.define_singleton_method(:use_ssl=) { |_| }
+    fake_http.define_singleton_method(:open_timeout=) { |_| }
+    fake_http.define_singleton_method(:read_timeout=) { |_| }
+    fake_http.define_singleton_method(:request) do |request|
+      messages.concat(JSON.parse(request.body).fetch("messages"))
+      fake_response
+    end
+
+    with_singleton_method(Net::HTTP, :new, ->(*_) { fake_http }) { yield }
+    messages
+  ensure
+    credentials.each_key { |key| ENV[key] = previous_env[key] }
+  end
 
   def with_singleton_method(klass, method_name, replacement)
     original = klass.method(method_name)
