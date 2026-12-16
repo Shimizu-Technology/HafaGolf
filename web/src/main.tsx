@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
 import { initializeMonitoring } from './monitoring';
 import { isPlatformHomeUrl } from './utils/adminHost';
+// Keep the theme rules before Tailwind utilities, even when the router loads later.
+import './components/themes/crest/crest.css';
 import './index.css';
 
 void initializeMonitoring();

@@ -1,35 +1,3 @@
-@font-face {
-  font-family: 'HafaGolf Display';
-  src: url('../../assets/fonts/crest/barlow-condensed-700.woff2') format('woff2');
-  font-weight: 600 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'HafaGolf Text';
-  src: url('../../assets/fonts/crest/plus-jakarta-sans-var.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'HafaGolf Display Fallback';
-  src: local('Arial Narrow'), local('Arial'), local('Roboto');
-  size-adjust: 82%;
-  ascent-override: 110%;
-  descent-override: 26%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: 'HafaGolf Text Fallback';
-  src: local('Arial'), local('Roboto');
-  size-adjust: 104%;
-  ascent-override: 98%;
-  descent-override: 22%;
-  line-gap-override: 0%;
-}
-
 .ph-root {
   --ph-evergreen: #0b3b2e;
   --ph-fairway: #0f4c3a;
@@ -44,7 +12,7 @@
   --ph-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   background: var(--ph-paper);
   color: var(--ph-ink);
-  font-family: 'HafaGolf Text', 'HafaGolf Text Fallback', sans-serif;
+  font-family: 'Crest Text', 'Crest Text Fallback', sans-serif;
 }
 
 .ph-dark {
@@ -59,7 +27,7 @@
 }
 
 .ph-display {
-  font-family: 'HafaGolf Display', 'HafaGolf Display Fallback', sans-serif;
+  font-family: 'Crest Display', 'Crest Display Fallback', sans-serif;
   font-weight: 700;
   line-height: 0.99;
 }
