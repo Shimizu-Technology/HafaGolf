@@ -33,6 +33,16 @@
   descent-override: 26%;
   line-gap-override: 0%;
 }
+/* The semibold figures need a wider fallback to match scorecard line breaks. */
+@font-face {
+  font-family: 'Crest Display Fallback';
+  src: local('Arial Narrow'), local('Arial'), local('Helvetica Neue'), local('Roboto');
+  font-weight: 600;
+  size-adjust: 87%;
+  ascent-override: 104%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
 @font-face {
   font-family: 'Crest Text Fallback';
   src: local('Arial'), local('Helvetica Neue'), local('Roboto');

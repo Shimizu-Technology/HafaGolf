@@ -26,11 +26,19 @@ import { GolferVerifyPage } from './pages/GolferVerifyPage';
 import { GolferDashboardPage } from './pages/GolferDashboardPage';
 import { ScorecardPage } from './pages/ScorecardPage';
 import { OrgTournamentPage } from './pages/OrgTournamentPage';
-import { OrgRegistrationPage } from './pages/OrgRegistrationPage';
 import { OrgRegistrationSuccessPage } from './pages/OrgRegistrationSuccessPage';
 import { RaffleBoardPage } from './pages/RaffleBoardPage';
-import { SponsorCheckoutPage } from './pages/SponsorCheckoutPage';
-import { DonationsPage } from './pages/DonationsPage';
+
+// Keep the registration and giving flows off the tournament's initial route bundle.
+const OrgRegistrationPage = lazy(() =>
+  import('./pages/OrgRegistrationPage').then((module) => ({ default: module.OrgRegistrationPage }))
+);
+const SponsorCheckoutPage = lazy(() =>
+  import('./pages/SponsorCheckoutPage').then((module) => ({ default: module.SponsorCheckoutPage }))
+);
+const DonationsPage = lazy(() =>
+  import('./pages/DonationsPage').then((module) => ({ default: module.DonationsPage }))
+);
 
 const LazyAdminRoutesApp = lazy(() => import('./admin/AdminRoutesApp'));
 const LazyLeaderboardPage = lazy(() =>
@@ -62,6 +70,14 @@ function TenantPublicWrapper({ children }: { children: React.ReactNode }) {
     <OrganizationProvider isPublicRoute fallbackPath="" orgSlug={localOrgOverride}>
       {children}
     </OrganizationProvider>
+  );
+}
+
+function DeferredPublicPage({ children }: { children: React.ReactNode }) {
+  return (
+    <TenantPublicWrapper>
+      <Suspense fallback={<div className="min-h-screen bg-white" />}>{children}</Suspense>
+    </TenantPublicWrapper>
   );
 }
 
@@ -266,13 +282,13 @@ export const appRoutes = createRoutesFromElements(
     <Route path="/golfer/dashboard" element={<GolferAuthProvider><GolferDashboardPage /></GolferAuthProvider>} />
     <Route path="/golfer/scorecard" element={<GolferAuthProvider><ScorecardPage /></GolferAuthProvider>} />
 
-    <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<TenantPublicWrapper><SponsorCheckoutPage /></TenantPublicWrapper>} />
-    <Route path="/:orgSlug/sponsor" element={<TenantPublicWrapper><SponsorCheckoutPage /></TenantPublicWrapper>} />
-    <Route path="/:orgSlug/tournaments/:tournamentSlug/donate" element={<TenantPublicWrapper><DonationsPage /></TenantPublicWrapper>} />
-    <Route path="/:orgSlug/donate" element={<TenantPublicWrapper><DonationsPage /></TenantPublicWrapper>} />
+    <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<DeferredPublicPage><SponsorCheckoutPage /></DeferredPublicPage>} />
+    <Route path="/:orgSlug/sponsor" element={<DeferredPublicPage><SponsorCheckoutPage /></DeferredPublicPage>} />
+    <Route path="/:orgSlug/tournaments/:tournamentSlug/donate" element={<DeferredPublicPage><DonationsPage /></DeferredPublicPage>} />
+    <Route path="/:orgSlug/donate" element={<DeferredPublicPage><DonationsPage /></DeferredPublicPage>} />
 
     <Route path="/:tournamentSlug" element={<TenantPublicWrapper><OrgTournamentPage /></TenantPublicWrapper>} />
-    <Route path="/:tournamentSlug/register" element={<TenantPublicWrapper><OrgRegistrationPage /></TenantPublicWrapper>} />
+    <Route path="/:tournamentSlug/register" element={<DeferredPublicPage><OrgRegistrationPage /></DeferredPublicPage>} />
     <Route path="/:tournamentSlug/success" element={<TenantPublicWrapper><OrgRegistrationSuccessPage /></TenantPublicWrapper>} />
     <Route
       path="/:tournamentSlug/leaderboard"

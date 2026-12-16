@@ -92,14 +92,13 @@ function useShotgunLine(enabled: boolean) {
       window.removeEventListener('resize', onScroll);
     };
 
-    paint();
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) startListening();
-          else {
-            paint();
+          else if (listening) {
             stopListening();
+            onScroll();
           }
         }
       },
