@@ -1674,6 +1674,42 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_equal 2_000, mp_calc_after.gross_cents
     assert_equal 1_000, mp_calc_after.refund_cents
     assert_equal 0, mp_calc_after.breakdown_json.dig("disputes", "amount_cents")
+    assert_equal 1, ActivityLog.where(tournament_id: t_mixed_part.id, action: "payment_dispute_resolved").count
+
+    # Reassignment case: pending $10 refund fails while $10 dispute is open -> dispute.updated moves holder from winner to anchor WITHOUT double-counting!
+    t_reassign = @org_a.tournaments.create!(name: "Reassign Dispute 2027", slug: "reas-disp-#{SecureRandom.hex(2)}", year: 2027, status: "open", registration_open: true, public_listed: true, entry_fee: 10_000, max_capacity: 72)
+    rt_ra_anchor = t_reassign.raffle_tickets.create!(
+      ticket_number: 801, purchaser_name: "RA Anchor", purchaser_email: "ra@example.com",
+      price_cents: 1_000, payment_status: "paid", is_winner: false,
+      stripe_payment_intent_id: "pi_ra_1", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    rt_ra_win = t_reassign.raffle_tickets.create!(
+      ticket_number: 802, purchaser_name: "RA Winner", purchaser_email: "ra@example.com",
+      price_cents: 1_000, payment_status: "paid", is_winner: true,
+      stripe_payment_intent_id: "pi_ra_1", stripe_account_origin: "platform_test", purchased_at: 1.hour.ago
+    )
+    ra_ref = { id: "evt_ra_ref", type: "refund.created", livemode: false, data: { object: { id: "re_ra_1", payment_intent: "pi_ra_1", amount: 1_000, status: "pending", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: ra_ref, headers: signed_stripe_headers(ra_ref, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "refunded", rt_ra_anchor.reload.payment_status
+
+    ra_disp = { id: "evt_ra_disp", type: "charge.dispute.created", livemode: false, data: { object: { id: "dp_ra_1", payment_intent: "pi_ra_1", amount: 1_000, status: "needs_response", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: ra_disp, headers: signed_stripe_headers(ra_disp, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 1_000, rt_ra_win.reload.dispute_amount_cents
+
+    # Pending refund fails -> anchor becomes paid again; next dispute.updated moves holder to anchor and MUST clear winner to 0!
+    ra_fail = { id: "evt_ra_fail", type: "refund.failed", livemode: false, data: { object: { id: "re_ra_1", payment_intent: "pi_ra_1", amount: 1_000, status: "failed", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: ra_fail, headers: signed_stripe_headers(ra_fail, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", rt_ra_anchor.reload.payment_status
+
+    ra_upd = { id: "evt_ra_upd", type: "charge.dispute.updated", livemode: false, data: { object: { id: "dp_ra_1", payment_intent: "pi_ra_1", amount: 1_000, status: "under_review", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: ra_upd, headers: signed_stripe_headers(ra_upd, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal 1_000, rt_ra_anchor.reload.dispute_amount_cents
+    assert_equal 0, rt_ra_win.reload.dispute_amount_cents
+    assert_equal 1_000, Settlements::Calculator.call(t_reassign).breakdown_json.dig("disputes", "amount_cents")
 
     # Subsequent stale 7000 anonymous snapshot after 3000 tombstone + 4000 valid refund MUST stay 4000 (never 7000!)
     don_post_tomb = @tournament_a.donations.create!(

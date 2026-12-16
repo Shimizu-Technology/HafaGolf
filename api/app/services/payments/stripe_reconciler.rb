@@ -891,87 +891,109 @@ module Payments
             next unless raffle_batch_binding_matches?(locked, payment_intent_id: payment_intent_id, account_origin: account_origin)
 
             anchor = locked.first
-            if dispute_id.present? && anchor.dispute_id == dispute_id &&
-               TERMINAL_DISPUTE_STATUSES.include?(anchor.dispute_status.to_s)
+            if dispute_id.present? && locked.any? { |t| t.dispute_id == dispute_id && TERMINAL_DISPUTE_STATUSES.include?(t.dispute_status.to_s) }
               next
             end
 
             batch_gross = locked.sum { |t| t.price_cents.to_i }
             effective_dispute_cents = dispute_amount.positive? ? [dispute_amount, batch_gross].min : batch_gross
 
-            # Always record terminal dispute metadata on anchor AND clear any non-anchor winner dispute hold on won!
-            if resolved_won && dispute_id.present?
-              locked.each do |t|
-                next unless t.id == anchor.id || t.dispute_id == dispute_id || t.dispute_amount_cents.to_i.positive?
+            # Single-holder invariant: at most ONE ticket in `locked` holds `effective_dispute_cents`.
+            # Any previous holder (e.g. winner ticket when a refunded anchor later reverts to paid) is cleared to 0
+            # in this same transaction so Settlements::Calculator can never double-count a single dispute.
+            holder = if resolved_won
+                       nil
+                     else
+                       locked.find { |t| t.payment_status != "refunded" && !t.is_winner? } ||
+                         locked.find { |t| t.payment_status != "refunded" }
+                     end
 
-                clear_attrs = {
-                  dispute_id: dispute_id,
-                  dispute_status: dispute_status,
-                  dispute_amount_cents: 0
-                }
-                if account_origin.present? && t.respond_to?(:stripe_account_origin=) && t.stripe_account_origin.blank?
-                  clear_attrs[:stripe_account_origin] = account_origin
-                end
-                t.update!(clear_attrs) unless no_material_change?(t, clear_attrs)
-              end
-            end
-
-            eligible_for_open = locked.reject { |t| t.payment_status == "refunded" || t.is_winner? }
-            dispute_amount_holder = eligible_for_open.first
-
-            # Winner-only / partially-refunded-anchor batch: keep `is_winner` and `payment_status` intact,
-            # but record dispute metadata + exact `dispute_amount_cents` on any remaining non-refunded ticket
-            # so Settlements::Calculator holds the disputed charge out of organizer proceeds.
-            if !resolved_won && dispute_amount_holder.nil?
-              winner_holder = locked.find { |t| t.payment_status != "refunded" }
-              if winner_holder
-                winner_attrs = {
-                  dispute_id: dispute_id.presence || winner_holder.dispute_id,
-                  dispute_status: dispute_status,
-                  disputed_at: winner_holder.disputed_at || event_time,
-                  dispute_amount_cents: effective_dispute_cents
-                }
-                unless no_material_change?(winner_holder, winner_attrs)
-                  winner_holder.update!(winner_attrs)
-                  updated_tickets << winner_holder
-                end
-              end
-            end
+            should_log_audit = false
 
             locked.each do |ticket|
-              # Never overwrite an already-refunded ticket into disputed or restore a fully refunded ticket to paid!
-              next if ticket.payment_status == "refunded"
-              next if ticket.is_winner? && !resolved_won
+              if resolved_won
+                if ticket.payment_status == "disputed"
+                  fully_refunded_ticket = ticket.price_cents.to_i.positive? && ticket.refund_amount_cents.to_i >= ticket.price_cents.to_i && !ticket.is_winner?
+                  attrs = {
+                    payment_status: fully_refunded_ticket ? "refunded" : "paid",
+                    dispute_id: dispute_id.presence || ticket.dispute_id,
+                    dispute_status: dispute_status,
+                    dispute_amount_cents: 0
+                  }
+                  if account_origin.present? && ticket.respond_to?(:stripe_account_origin=) && ticket.stripe_account_origin.blank?
+                    attrs[:stripe_account_origin] = account_origin
+                  end
+                  next if no_material_change?(ticket, attrs)
 
-              fully_refunded_ticket = ticket.price_cents.to_i.positive? && ticket.refund_amount_cents.to_i >= ticket.price_cents.to_i && !ticket.is_winner?
-              target_status = resolved_won ? (fully_refunded_ticket ? "refunded" : "paid") : "disputed"
-              next if resolved_won && ticket.payment_status != "disputed"
+                  ticket.update!(attrs)
+                  updated_tickets << ticket
+                  should_log_audit = true
+                elsif dispute_id.present? && (ticket.id == anchor.id || ticket.dispute_id == dispute_id || ticket.dispute_amount_cents.to_i.positive?)
+                  had_open_hold = ticket.dispute_amount_cents.to_i.positive? ||
+                                  (ticket.dispute_id == dispute_id && !TERMINAL_DISPUTE_STATUSES.include?(ticket.dispute_status.to_s))
+                  attrs = {
+                    dispute_id: dispute_id,
+                    dispute_status: dispute_status,
+                    dispute_amount_cents: 0
+                  }
+                  if account_origin.present? && ticket.respond_to?(:stripe_account_origin=) && ticket.stripe_account_origin.blank?
+                    attrs[:stripe_account_origin] = account_origin
+                  end
+                  next if no_material_change?(ticket, attrs)
 
-              attrs = {
-                payment_status: target_status,
-                dispute_id: dispute_id.presence || ticket.dispute_id,
-                dispute_status: dispute_status
-              }
-              attrs[:disputed_at] = ticket.disputed_at || event_time unless resolved_won
-              if account_origin.present? && ticket.respond_to?(:stripe_account_origin=) && ticket.stripe_account_origin.blank?
-                attrs[:stripe_account_origin] = account_origin
+                  ticket.update!(attrs)
+                  updated_tickets << ticket
+                  should_log_audit = true if had_open_hold
+                end
+              else
+                target_dispute_cents = (holder && ticket.id == holder.id) ? effective_dispute_cents : 0
+
+                if ticket.payment_status == "refunded"
+                  # Never overwrite refunded status; only clear any stale dispute_amount_cents.
+                  if ticket.dispute_amount_cents.to_i.positive?
+                    ticket.update!(dispute_amount_cents: 0)
+                    updated_tickets << ticket
+                  end
+                elsif ticket.is_winner?
+                  # Preserve winner status & payment_status; hold exact dispute cents only if this winner is the chosen holder,
+                  # and clear any previous winner hold to 0 whenever a non-winner becomes the holder.
+                  if holder && ticket.id == holder.id
+                    attrs = {
+                      dispute_id: dispute_id.presence || ticket.dispute_id,
+                      dispute_status: dispute_status,
+                      disputed_at: ticket.disputed_at || event_time,
+                      dispute_amount_cents: effective_dispute_cents
+                    }
+                    next if no_material_change?(ticket, attrs)
+
+                    ticket.update!(attrs)
+                    updated_tickets << ticket
+                    should_log_audit = true
+                  elsif ticket.dispute_amount_cents.to_i.positive?
+                    ticket.update!(dispute_amount_cents: 0)
+                    updated_tickets << ticket
+                  end
+                else
+                  attrs = {
+                    payment_status: "disputed",
+                    dispute_id: dispute_id.presence || ticket.dispute_id,
+                    dispute_status: dispute_status,
+                    disputed_at: ticket.disputed_at || event_time,
+                    dispute_amount_cents: target_dispute_cents
+                  }
+                  if account_origin.present? && ticket.respond_to?(:stripe_account_origin=) && ticket.stripe_account_origin.blank?
+                    attrs[:stripe_account_origin] = account_origin
+                  end
+                  next if no_material_change?(ticket, attrs)
+
+                  ticket.update!(attrs)
+                  updated_tickets << ticket
+                  should_log_audit = true
+                end
               end
-              # Store exact batch dispute amount on the first actually-disputed ticket so Settlement never falls back to face value
-              attrs[:dispute_amount_cents] = if resolved_won
-                                               0
-                                             elsif dispute_amount_holder && ticket.id == dispute_amount_holder.id
-                                               effective_dispute_cents
-                                             else
-                                               0
-                                             end
-
-              next if no_material_change?(ticket, attrs)
-
-              ticket.update!(attrs)
-              updated_tickets << ticket
             end
 
-            if updated_tickets.any?
+            if updated_tickets.any? && should_log_audit
               ActivityLog.log(
                 admin: nil,
                 action: resolved_won ? "payment_dispute_resolved" : "payment_disputed",
