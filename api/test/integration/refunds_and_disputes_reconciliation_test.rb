@@ -1737,7 +1737,14 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal "lost", rt_lw_win.reload.dispute_status
 
-    # Stripe late win (lost -> won) MUST clear the hold and release settlement
+    # Non-closing `charge.dispute.updated` carrying `won` after `lost` MUST NOT write `won` without clearing the hold!
+    lw_upd_won = { id: "evt_lw_upd_won", type: "charge.dispute.updated", livemode: false, data: { object: { id: "dp_lw_1", payment_intent: "pi_lw_1", amount: 1_000, status: "won", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: lw_upd_won, headers: signed_stripe_headers(lw_upd_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "lost", rt_lw_win.reload.dispute_status
+    assert_equal 1_000, rt_lw_win.dispute_amount_cents
+
+    # Stripe late win (`charge.dispute.closed` with `won`) MUST clear the hold and release settlement
     lw_won = { id: "evt_lw_won", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_lw_1", payment_intent: "pi_lw_1", amount: 1_000, status: "won", created: Time.current.to_i } } }.to_json
     post "/api/v1/webhooks/stripe", params: lw_won, headers: signed_stripe_headers(lw_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
     assert_response :ok
@@ -1756,6 +1763,32 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_equal "won", rt_lw_win.reload.dispute_status
     assert_equal 0, rt_lw_win.dispute_amount_cents
+
+    # Same delivery order on single-record Donation: closed(lost) -> updated(won) ignored -> closed(won) clears hold!
+    don_lw = @tournament_a.donations.create!(
+      organization: @org_a, donor_name: "Late Win Donor", amount_cents: 5_000,
+      payment_type: "stripe", payment_method: "stripe", payment_status: "paid",
+      stripe_payment_intent_id: "pi_don_lw_1", stripe_account_origin: "platform_test", paid_at: 1.hour.ago
+    )
+    don_lw_lost = { id: "evt_don_lw_lost", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_don_lw_1", payment_intent: "pi_don_lw_1", amount: 5_000, status: "lost", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: don_lw_lost, headers: signed_stripe_headers(don_lw_lost, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "disputed", don_lw.reload.payment_status
+    assert_equal "lost", don_lw.dispute_status
+    assert_equal 5_000, don_lw.dispute_amount_cents
+
+    don_lw_upd_won = { id: "evt_don_lw_upd_won", type: "charge.dispute.updated", livemode: false, data: { object: { id: "dp_don_lw_1", payment_intent: "pi_don_lw_1", amount: 5_000, status: "won", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: don_lw_upd_won, headers: signed_stripe_headers(don_lw_upd_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "lost", don_lw.reload.dispute_status
+    assert_equal 5_000, don_lw.dispute_amount_cents
+
+    don_lw_won = { id: "evt_don_lw_won", type: "charge.dispute.closed", livemode: false, data: { object: { id: "dp_don_lw_1", payment_intent: "pi_don_lw_1", amount: 5_000, status: "won", created: Time.current.to_i } } }.to_json
+    post "/api/v1/webhooks/stripe", params: don_lw_won, headers: signed_stripe_headers(don_lw_won, ENV["PLATFORM_STRIPE_WEBHOOK_SECRET"])
+    assert_response :ok
+    assert_equal "paid", don_lw.reload.payment_status
+    assert_equal "won", don_lw.dispute_status
+    assert_equal 0, don_lw.dispute_amount_cents
 
     # Subsequent stale 7000 anonymous snapshot after 3000 tombstone + 4000 valid refund MUST stay 4000 (never 7000!)
     don_post_tomb = @tournament_a.donations.create!(

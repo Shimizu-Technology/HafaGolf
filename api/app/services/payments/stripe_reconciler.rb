@@ -581,11 +581,12 @@ module Payments
             next unless binding_matches_under_lock?(record, payment_intent_id: payment_intent_id, account_origin: account_origin)
 
             # Dispute state monotonicity: reject stale open events or terminal overwrites,
-            # while allowing Stripe's documented late-win transition (`lost` -> `won`).
+            # while allowing Stripe's documented late-win transition (`lost` -> `won`) on `charge.dispute.closed`.
             if dispute_id.present? && record.dispute_id == dispute_id &&
-               dispute_transition_blocked?(record.dispute_status.to_s, dispute_status.to_s)
+               dispute_transition_blocked?(record.dispute_status.to_s, dispute_status.to_s, resolved_won: resolved_won)
               next
             end
+            next if !resolved_won && WON_DISPUTE_STATUSES.include?(dispute_status.to_s)
 
             gross = record_charge_cents(record, fallback: dispute_amount)
             fully_refunded = gross.positive? && record.refund_amount_cents.to_i >= gross
@@ -892,7 +893,8 @@ module Payments
             next unless raffle_batch_binding_matches?(locked, payment_intent_id: payment_intent_id, account_origin: account_origin)
 
             anchor = locked.first
-            if dispute_id.present? && locked.any? { |t| t.dispute_id == dispute_id && dispute_transition_blocked?(t.dispute_status.to_s, dispute_status.to_s) }
+            next if !resolved_won && WON_DISPUTE_STATUSES.include?(dispute_status.to_s)
+            if dispute_id.present? && locked.any? { |t| t.dispute_id == dispute_id && dispute_transition_blocked?(t.dispute_status.to_s, dispute_status.to_s, resolved_won: resolved_won) }
               next
             end
 
@@ -1509,9 +1511,10 @@ module Payments
         timestamps.any? ? Time.zone.at(timestamps.max) : nil
       end
 
-      def dispute_transition_blocked?(current_status, incoming_status)
+      def dispute_transition_blocked?(current_status, incoming_status, resolved_won:)
+        return true if !resolved_won && WON_DISPUTE_STATUSES.include?(incoming_status)
         return false unless TERMINAL_DISPUTE_STATUSES.include?(current_status)
-        return false if current_status == "lost" && incoming_status == "won"
+        return false if current_status == "lost" && incoming_status == "won" && resolved_won
 
         true
       end
