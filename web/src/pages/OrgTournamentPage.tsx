@@ -89,7 +89,7 @@ export function OrgTournamentPage() {
   }, [orgLoading, orgSlug, tournamentSlug]);
 
   if (orgLoading || isLoading) {
-    return <LineLoading label="Loading tournament" />;
+    return <LineLoading label="Loading tournament" skin={pack.line?.opening === 'mission' ? pack.line.skin : undefined} />;
   }
 
   if (error || !tournament) {
@@ -748,6 +748,7 @@ export function OrgTournamentPage() {
                 || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl))
           }
           photoUrl={branding.eventPhotoUrl}
+          organizationPhotoUrl={resolvePublicImageUrl(organization?.brand_kit?.banner_url || organization?.banner_url)}
           links={{
             hub: hubHref,
             event: withPreservedOrgParam(`/${tournament.slug}`, location.search),

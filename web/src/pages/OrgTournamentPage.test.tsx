@@ -100,7 +100,13 @@ describe('public theme pack layouts', () => {
   });
 
   it('uses the mission line opening with a scorecard, published artwork and support actions', async () => {
-    await renderTournament('charity-bright');
+    await renderTournament('charity-bright', {
+      event_schedule: '7:00 am — Check-in\n8:00 am — Shotgun start',
+      sponsors: [
+        { ...tournament.sponsors![0], website_url: 'javascript:alert(1)' },
+        { id: 2, name: 'Island Golf', tier: 'gold', tier_display: 'Gold', major: true, website_url: 'https://island-golf.example/' },
+      ],
+    });
 
     const page = mount.querySelector('[data-line-skin="charity-bright"]')!;
     const header = page.querySelector('[data-hero-variant="line"]')!;
@@ -108,7 +114,11 @@ describe('public theme pack layouts', () => {
     expect(header.querySelector('[data-photo-slot="event-photo"] img')?.getAttribute('src')).toBe('/images/event.jpg');
     expect(header.querySelector('[data-scorecard="facts"]')?.textContent).toContain('Apr 15');
     expect(page.querySelector('[data-signature="shotgun-line"]')).toBeNull();
-    expect(page.querySelector('.line-mission-mark')).toBeTruthy();
+    expect(page.querySelector('.line-mission-trail')).toBeTruthy();
+    expect(page.querySelectorAll('.line-mission-trail-stop')).toHaveLength(2);
+    expect(page.querySelectorAll('#partners li')).toHaveLength(2);
+    expect(page.querySelector('#partners li:first-child a')).toBeNull();
+    expect(page.querySelector('#partners li:last-child a')?.getAttribute('href')).toBe('https://island-golf.example/');
     expect(page.querySelectorAll('[data-photo-slot="story-photos"] figure')).toHaveLength(3);
     expect(page.querySelector('#give')?.textContent).toContain('See the raffle prizes');
     expect(page.querySelector('#give')?.textContent).toContain('Donate');

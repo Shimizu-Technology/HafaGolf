@@ -1,8 +1,24 @@
 import type { ReactNode } from 'react';
-import { LineButton, LineFooter, LinePageHeader } from './LinePrimitives';
+import { LineButton, LineFooter, LinePageHeader, type LineNavLink } from './LinePrimitives';
 import { AlertCircle } from 'lucide-react';
 
-export function LineLoading({ label }: { label: string }) {
+function preloadLineFont(label: HTMLParagraphElement | null) {
+  if (!label) return;
+  const { fontFamily, fontWeight } = getComputedStyle(label);
+  void label.ownerDocument.fonts?.load(`${fontWeight} 12px ${fontFamily}`).catch(() => {});
+}
+
+export function LineLoading({ label, skin }: { label: string; skin?: string }) {
+  if (skin) {
+    return (
+      <div data-line-skin={skin} className="line-root min-h-screen px-6 pt-16">
+        <p ref={preloadLineFont} role="status" className="line-label line-section-rule line-muted mx-auto max-w-lg border-[color:var(--line-rule)] pt-4">
+          {label}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-white">
       <div className="text-center" role="status">
@@ -26,24 +42,25 @@ export function LineUnavailable({ title, message, children }: { title: string; m
   );
 }
 
-export function LineClosedPage({ skin, page, orgName, logoUrl, homeTo, backTo, title, message }: {
+export function LineClosedPage({ skin, page, orgName, logoUrl, homeTo, backTo, title, message, links }: {
   skin: string;
   page: 'sponsor' | 'donate';
   orgName: string;
   logoUrl: string | null;
   homeTo: string;
   backTo: string;
+  links: LineNavLink[];
   title: string;
   message: string;
 }) {
   return (
-    <div className="line-root min-h-screen" data-line-skin={skin} data-line-page={page}>
-      <LinePageHeader orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} title={title} />
-      <main className="line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+    <div className="line-root flex min-h-screen flex-col" data-line-skin={skin} data-line-page={page}>
+      <LinePageHeader orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} title={title} links={links} />
+      <main className="line-on-paper mx-auto w-full max-w-6xl flex-1 px-5 py-12 sm:px-8 sm:py-16">
         <p className="line-section-rule max-w-xl border-[color:var(--line-rule)] pt-5 text-lg">{message}</p>
         <LineButton to={backTo} variant="brand" className="mt-6">Back to Tournament</LineButton>
       </main>
-      <LineFooter orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} />
+      <LineFooter orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} links={links} />
     </div>
   );
 }

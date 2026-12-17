@@ -4,6 +4,7 @@ import type { Tournament } from '../../../services/api';
 import type { ThemePackDefinition } from '../../../utils/themePacks';
 import { withPreservedOrgParam } from '../../../utils/homepageConfig';
 import { LineEmblem, LineFooter, LineSection, LineTopBar, type LineNavLink } from './LinePrimitives';
+import { LineSponsorList } from './LineSponsorList';
 import { LineEventList } from './LineEventList';
 
 interface LineLandingOrg {
@@ -39,7 +40,7 @@ function isOwnSite(url?: string | null, primaryHost?: string | null): boolean {
   }
 }
 
-/** crest-classic organization home: crest opening, a dated list of events, contact, footer. */
+/** Organization opening, upcoming and past events, and contact links. */
 export function LineLanding({ organization, tournaments, pack, logoUrl, bannerUrl, search, error, featuredSponsors }: LineLandingProps) {
   const missionOpening = pack.line?.opening === 'mission';
   const featured = tournaments.find((t) => t.status === 'open' || t.status === 'in_progress') || tournaments[0];
@@ -58,6 +59,7 @@ export function LineLanding({ organization, tournaments, pack, logoUrl, bannerUr
       ]
     : [];
   const website = organization.website_url && !isOwnSite(organization.website_url, organization.primary_host) ? organization.website_url : null;
+  const showLineSponsors = missionOpening && featuredSponsors?.show_public_sponsors !== false && Boolean(featuredSponsors?.sponsors?.length);
   const hasContact = Boolean(organization.contact_email || organization.contact_phone || website);
 
   return (
@@ -85,7 +87,7 @@ export function LineLanding({ organization, tournaments, pack, logoUrl, bannerUr
               {missionOpening && lead && <p className="line-label mb-4 text-[color:var(--line-accent)]">{lead}</p>}
               <h1 className="line-display break-words text-[3.6rem] sm:text-7xl lg:text-8xl">{organization.name}</h1>
               {!missionOpening && lead && <p className="mt-5 max-w-2xl text-lg text-white/85 sm:text-xl">{lead}</p>}
-              {mission && <p className="mt-3 max-w-2xl text-base text-white/70">{mission}</p>}
+              {mission && <p className="mt-3 max-w-2xl text-base text-[color:var(--line-on-brand-detail)]">{mission}</p>}
             </div>
             {missionOpening && bannerUrl && (
               <figure className="line-artwork line-artwork-photo m-0 border-b-4 border-[color:var(--line-accent)]">
@@ -102,10 +104,12 @@ export function LineLanding({ organization, tournaments, pack, logoUrl, bannerUr
           <LineEventList tournaments={tournaments} search={search} />
         </LineSection>
 
-        {featuredSponsors && <PublicSponsors tournament={featuredSponsors} pack={pack} featuredOnly />}
+        {featuredSponsors && (missionOpening
+          ? showLineSponsors && <LineSponsorList tournament={featuredSponsors} number="02" featured />
+          : <PublicSponsors tournament={featuredSponsors} pack={pack} featuredOnly />)}
 
         {hasContact && (
-          <LineSection id="contact" number="02" title="Get in touch" ground="paper-2">
+          <LineSection id="contact" number={showLineSponsors ? "03" : "02"} title="Get in touch" ground="paper-2">
             <ul className="m-0 flex list-none flex-col gap-2 p-0 text-lg sm:flex-row sm:flex-wrap sm:gap-x-10">
               {organization.contact_email && (
                 <li>

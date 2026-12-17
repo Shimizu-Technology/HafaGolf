@@ -235,6 +235,11 @@ export function SponsorCheckoutPage() {
         logoUrl={branding.reversedLogoUrl || branding.organizationLogoUrl}
         homeTo={withPreservedOrgParam('/', search)}
         backTo={withPreservedOrgParam(backHref, search)}
+        links={lineNavLinks(tournament, {
+          event: withPreservedOrgParam(backHref, search),
+          sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
+          donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
+        })}
         title="Sponsorship Checkout Unavailable"
         message="Online sponsorship checkout is not currently enabled for this tournament."
       />

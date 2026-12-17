@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
+import './fonts.css';
 import './line.css';
 import '../crest/skin.css';
 import '../charity/skin.css';
@@ -229,7 +230,7 @@ export function LineFooter({ orgName, logoUrl, homeTo, links = [] }: LineFooterP
       <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-8">
         <div className="flex items-center gap-4">
           <LineEmblem logoUrl={logoUrl} name={orgName} size="md" className={logoUrl ? "line-brand-emblem" : undefined} decorative />
-          <div>
+          <div className="line-footer-brand-name">
             <Link to={homeTo} className="line-heading inline-flex min-h-[44px] items-center text-xl uppercase tracking-[0.06em]">
               {orgName}
             </Link>
@@ -257,18 +258,19 @@ export function LineFooter({ orgName, logoUrl, homeTo, links = [] }: LineFooterP
   );
 }
 
-export function LineOpeningArtwork({ logoUrl, orgName, photoUrl, photoAlt, showBadge = true, photoFirst = true }: {
+export function LineOpeningArtwork({ logoUrl, orgName, photoUrl, photoAlt, showBadge = true, photoFirst = true, isPhotograph = false }: {
   logoUrl: string | null;
   orgName: string;
   photoUrl: string | null;
   photoAlt: string;
   showBadge?: boolean;
   photoFirst?: boolean;
+  isPhotograph?: boolean;
 }) {
   return (
   <div className={photoFirst ? "order-first lg:order-none" : undefined} data-photo-slot="event-photo">
     {photoUrl ? (
-      <div className="line-artwork relative overflow-hidden border border-[color:var(--line-accent-soft)]">
+      <div className={`line-artwork relative overflow-hidden border border-[color:var(--line-accent-soft)]${isPhotograph ? ' line-artwork-photo' : ''}`}>
         <img src={photoUrl} alt={photoAlt} className="aspect-[4/3] w-full object-cover" />
         {showBadge && (
           <span className="absolute bottom-3 left-3 bg-[color:var(--line-brand)] p-1.5">

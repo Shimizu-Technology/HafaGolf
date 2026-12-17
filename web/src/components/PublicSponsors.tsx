@@ -2,6 +2,7 @@ import { ExternalLink, Star } from 'lucide-react';
 import { SponsorMonogram } from './sponsors/SponsorMonogram';
 import type { Sponsor, SponsorTier, Tournament } from '../services/api';
 import type { ThemePackDefinition } from '../utils/themePacks';
+import { safeExternalUrl } from '../utils/publicLinks';
 
 const FALLBACK_SPONSOR_TIERS: SponsorTier[] = [
   { key: 'title', label: 'Title Sponsors', sort_order: 0 },
@@ -118,21 +119,6 @@ function SponsorGrid({
 // ---------------------------------------------------------------------------
 // Hole sponsor grid (static)
 // ---------------------------------------------------------------------------
-
-function safeExternalUrl(raw?: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString();
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
 
 function HoleSponsorGrid({
   sponsors,

@@ -152,10 +152,12 @@ describe('Raffle Board', () => {
   it('uses charity line facts on the public raffle and keeps ticket lookup functional', async () => {
     fixtureTheme = 'charity-bright';
     lookup.mockResolvedValue(Response.json({ status: 'entered', ticket_number: 'TIX-2001', prize: null }));
-    await render();
+    await render('?org=test-org');
 
-    expect(mount.querySelector('[data-line-page="raffle"][data-line-skin="charity-bright"] [data-scorecard="facts"]'))
-      .toBeTruthy();
+    const page = mount.querySelector('[data-line-page="raffle"][data-line-skin="charity-bright"]');
+    expect(page?.querySelector('[data-scorecard="facts"]')).toBeTruthy();
+    expect(page?.textContent).toContain('Golf Bag');
+    expect(page?.querySelector('a[href="/spring-open?org=test-org"]')?.textContent).toContain('Back to Tournament');
     fillTicket('TIX-2001');
     await act(async () => button('Check Ticket').click());
     expect(lookup.mock.calls[0][0]).toContain('ticket_number=TIX-2001');
@@ -191,7 +193,9 @@ describe('Raffle Board', () => {
   });
 
   it('toggles TV mode for a signed-in user with event draw access', async () => {
+    fixtureTheme = 'charity-bright';
     await render('?source=banquet&operator=1', true);
+    expect(mount.querySelector('[data-line-page="raffle"]')).toBeNull();
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/tournaments\/42\/raffle\/draw_readiness$/),
       expect.objectContaining({
