@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api, type PricedSponsorTier, type Tournament } from '../../../services/api';
+import { LineSponsorList } from './LineSponsorList';
+import { LineSchedule } from './LineSchedule';
 import { PublicSponsors } from '../../PublicSponsors';
-import { isSectionEnabled, type ResolvedHomepageConfig } from '../../../utils/homepageConfig';
+import { isSectionEnabled, resolveEffectiveHeroRender, type ResolvedHomepageConfig } from '../../../utils/homepageConfig';
 import type { ThemePackDefinition } from '../../../utils/themePacks';
 import type { TournamentPublicStatus } from '../../../utils/tournamentStatus';
 import { LineButton, LineFooter, LineOpeningArtwork, LineSection, LineTextLink, LineTopBar } from './LinePrimitives';
@@ -23,6 +25,7 @@ export interface LineOrgInfo {
   name?: string | null;
   description?: string | null;
   payment_mode?: Tournament['payment_mode'] | null;
+  settings?: { homepage_mission?: string | null } | null;
 }
 
 interface LineEventPageProps {
@@ -32,6 +35,7 @@ interface LineEventPageProps {
   status: TournamentPublicStatus;
   logoUrl: string | null;
   photoUrl: string | null;
+  organizationPhotoUrl?: string | null;
   links: LineEventLinks;
   registerCtaLabel: string;
   isWaitlistOnly: boolean;
@@ -47,6 +51,7 @@ export function LineEventPage({
   status,
   logoUrl,
   photoUrl,
+  organizationPhotoUrl,
   links,
   registerCtaLabel,
   isWaitlistOnly,
@@ -87,6 +92,11 @@ export function LineEventPage({
     };
   }, [sponsorEnabled, tournament.id]);
 
+  const missionOpening = pack.line?.opening === 'mission';
+  const heroArtwork = resolveEffectiveHeroRender(homepageConfig, Boolean(photoUrl));
+  const heroBackground = missionOpening && heroArtwork.showFullBleedPhoto ? photoUrl : null;
+  const openingArtwork = missionOpening && (heroBackground || homepageConfig.artwork_display === 'none') ? null : photoUrl;
+  const mission = pack.line?.opening === 'mission' ? organization?.settings?.homepage_mission || organization?.description : null;
   const orgName = organization?.name || tournament.name;
   const nav = lineNavLinks(tournament, links);
   const facts = buildEventFacts(tournament);
@@ -110,6 +120,8 @@ export function LineEventPage({
     ? { to: links.register, label: registerCtaLabel }
     : status.isPreOpen && sponsorEnabled
     ? { to: links.sponsor, label: 'Become a sponsor' }
+    : missionOpening && showRaffle
+    ? { to: links.raffle, label: 'View raffle' }
     : null;
   const secondary = tournament.can_register
     ? sponsorEnabled
@@ -124,7 +136,17 @@ export function LineEventPage({
 
   return (
     <div data-line-skin={pack.line?.skin} className="line-root min-h-screen" data-theme-pack={pack.id} data-line-page="event">
-      <header className="bg-[color:var(--line-brand)] text-white" data-hero-variant="crest">
+      <header
+        className={heroBackground ? 'relative isolate bg-[color:var(--line-brand)] text-white' : 'bg-[color:var(--line-brand)] text-white'}
+        data-hero-variant={missionOpening ? 'line' : 'crest'}
+        data-artwork-display={missionOpening ? homepageConfig.artwork_display : undefined}
+      >
+        {heroBackground && (
+          <>
+            <img src={heroBackground} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+            <div className="absolute inset-0 -z-10 bg-[color:var(--line-deepest)] opacity-80" aria-hidden="true" />
+          </>
+        )}
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <LineTopBar orgName={orgName} logoUrl={logoUrl} homeTo={links.hub} links={nav} />
           <div className="grid gap-8 pb-10 pt-8 sm:pt-12 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-center lg:gap-12 lg:pb-14">
@@ -137,10 +159,11 @@ export function LineEventPage({
                 </p>
               </div>
               <h1 className="line-display mt-4 break-words text-[3.4rem] sm:text-7xl lg:text-[5.75rem]">{tournament.name}</h1>
+              {mission && <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/90">{mission}</p>}
               {tournament.location_name && (
                 <p className="mt-5 text-lg text-white/80">
                   {tournament.location_name}
-                  {tournament.location_address && <span className="block text-base text-white/60">{tournament.location_address}</span>}
+                  {tournament.location_address && <span className="block text-base text-[color:var(--line-on-brand-secondary)]">{tournament.location_address}</span>}
                 </p>
               )}
               {(primary || secondary) && (
@@ -158,7 +181,9 @@ export function LineEventPage({
                 </div>
               )}
             </div>
-            <LineOpeningArtwork logoUrl={logoUrl} orgName={orgName} photoUrl={photoUrl} photoAlt={tournament.name} />
+            {(!missionOpening || openingArtwork) && (
+              <LineOpeningArtwork logoUrl={logoUrl} orgName={orgName} photoUrl={openingArtwork} photoAlt={tournament.name} showBadge={!missionOpening} photoFirst={!missionOpening} isPhotograph={Boolean(organizationPhotoUrl && openingArtwork === organizationPhotoUrl)} />
+            )}
           </div>
           {isSectionEnabled(homepageConfig, 'key_stats_bar') && (
             <div className="pb-10 sm:pb-14">
@@ -191,13 +216,7 @@ export function LineEventPage({
           <LineSection id="the-day" number={nextNumber()} title="The day">
             {lead && <p className="max-w-3xl text-xl leading-relaxed text-[color:var(--line-ink)] sm:text-2xl">{lead}</p>}
             {schedule.length > 0 && (
-              <ol className="mt-8 max-w-2xl list-none divide-y divide-[color:var(--line-rule)] border-y border-[color:var(--line-rule)] p-0">
-                {schedule.map((line, index) => (
-                  <li key={index} className="py-3 text-base">
-                    {line}
-                  </li>
-                ))}
-              </ol>
+              <LineSchedule schedule={schedule} showTrail={pack.line?.signature === 'mission-marker'} />
             )}
             {storyPhotos.length > 0 && (
               <div className="mt-10 grid gap-4 sm:grid-cols-3" data-photo-slot="story-photos">
@@ -224,14 +243,16 @@ export function LineEventPage({
                     <p key={line}>{line}</p>
                   ))}
                 </div>
-                <div className="mt-10">
-                  <HoleCard
-                    totalHoles={tournament.total_holes}
-                    signature={pack.line?.signature === 'shotgun-line'}
-                    tone="deep"
-                    caption={holeTierCaption(holeTier, tournament.total_holes)}
-                  />
-                </div>
+                {(!missionOpening || holeTier) && (
+                  <div className="mt-10">
+                    <HoleCard
+                      totalHoles={tournament.total_holes}
+                      signature={pack.line?.signature === 'shotgun-line'}
+                      tone="deep"
+                      caption={holeTierCaption(holeTier, tournament.total_holes)}
+                    />
+                  </div>
+                )}
               </>
             )}
             {showActions && (
@@ -269,7 +290,10 @@ export function LineEventPage({
           </LineSection>
         )}
 
-        {isSectionEnabled(homepageConfig, 'sponsor_wall') && <PublicSponsors tournament={tournament} pack={pack} />}
+        {isSectionEnabled(homepageConfig, 'sponsor_wall') && (missionOpening
+          ? tournament.show_public_sponsors !== false && Boolean(tournament.sponsors?.length)
+            && <LineSponsorList tournament={tournament} number={nextNumber()} />
+          : <PublicSponsors tournament={tournament} pack={pack} />)}
 
         {(showDonationAction || showRaffle) && (
           <LineSection id="give" number={nextNumber()} title="Give" ground="paper-2">

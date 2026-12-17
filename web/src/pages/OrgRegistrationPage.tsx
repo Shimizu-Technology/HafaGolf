@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
 import { Button, Card } from '../components/ui';
 import { LiabilityWaiver } from '../components/LiabilityWaiver';
 import { PublicHero } from '../components/PublicHero';
@@ -123,6 +123,7 @@ function StepIndicator({ stepNames, currentStep }: { stepNames: string[]; curren
 
 export const OrgRegistrationPage: React.FC = () => {
   const navigate = useNavigate();
+  const { search: lineSearch } = useLocation();
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const { organization, isLoading: orgLoading } = useOrganization();
   const orgSlug = organization?.slug || (!orgLoading ? getDefaultOrgSlug() : '');
@@ -564,14 +565,14 @@ export const OrgRegistrationPage: React.FC = () => {
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
   const isLine = Boolean(branding.themePack.line);
-  const lineSearch = typeof window !== 'undefined' ? window.location.search : '';
   const lineLinks = {
     hub: withPreservedOrgParam('/', lineSearch),
     event: withPreservedOrgParam(`/${tournament.slug}`, lineSearch),
     sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, lineSearch),
     donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, lineSearch),
   };
-  const lineLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const lineLogoUrl = (branding.themePack.line?.opening === 'mission' && branding.reversedLogoUrl)
+    || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
   const lineOrgName = organization?.name || tournament.name;
 
   if (!tournament.can_register && isLine) {
@@ -594,6 +595,7 @@ export const OrgRegistrationPage: React.FC = () => {
         : isPreOpen
           ? `Online player registration for ${tournament.name} has not opened yet.`
           : `Registration for ${tournament.name} is currently closed.`;
+    const missionOpening = branding.themePack.line?.opening === 'mission';
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
@@ -605,7 +607,7 @@ export const OrgRegistrationPage: React.FC = () => {
     const methodText =
       methods.length > 1 ? `${methods.slice(0, -1).join(', ')}, or ${methods[methods.length - 1]}` : methods[0];
     return (
-      <div data-line-skin={branding.themePack.line?.skin} className="line-root min-h-screen" data-theme-pack={branding.themePackId} data-line-page="register">
+      <div data-line-skin={branding.themePack.line?.skin} className={missionOpening ? "line-root flex min-h-screen flex-col" : "line-root min-h-screen"} data-theme-pack={branding.themePackId} data-line-page="register">
         <SignedInAdminBar />
         <LinePageHeader
           orgName={lineOrgName}
@@ -620,7 +622,15 @@ export const OrgRegistrationPage: React.FC = () => {
         >
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
         </LinePageHeader>
-        <main className="line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+        <main className={`line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16${missionOpening ? ' w-full flex-1' : ''}`}>
+          {missionOpening && !isPreOpen && !sponsorOn && !donateOn && (
+            <div className="flex flex-wrap gap-4">
+              <LineButton to={lineLinks.event} variant="brand">Back to Tournament</LineButton>
+              {tournament.raffle_enabled && (
+                <LineTextLink to={withPreservedOrgParam(`/${tournament.slug}/raffle`, lineSearch)}>View raffle</LineTextLink>
+              )}
+            </div>
+          )}
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
             {isPreOpen && (isOfflineMode || methodText) && (
               <div className="border-t-2 border-[color:var(--line-brand)] pt-4">

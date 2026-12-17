@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DonationsPage } from './DonationsPage';
+import { OrgRegistrationPage } from './OrgRegistrationPage';
 import { SponsorCheckoutPage } from './SponsorCheckoutPage';
 import { api } from '../services/api';
 
@@ -53,13 +55,14 @@ function setNativeValue(el: HTMLInputElement, value: string) {
 }
 
 describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
-  it('allows reserving a sponsor tier by check and renders a printable invoice', async () => {
+  it.each([undefined, 'charity-bright'])('renders a printable sponsor check invoice for theme %s', async (theme) => {
     vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
       id: 77,
       name: 'Island Charity Classic 2027',
       slug: 'classic-2027',
       year: 2027,
       status: 'open',
+      theme_preset: theme,
       event_date: '2027-06-15',
       location_name: 'Country Club of the Pacific',
       features: { sponsors: true, sponsor_checkout: true },
@@ -149,6 +152,7 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
     });
     await flush();
 
+    expect(Boolean(mount.querySelector('[data-line-page="sponsor"]'))).toBe(Boolean(theme));
     const sponsorBtn = Array.from(mount.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Sponsor This Tier')
     );
@@ -195,4 +199,78 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
     expect(invoiceEl!.textContent).toContain('Pacific Coral Builders');
     expect(invoiceEl!.textContent).toContain('Print / Save Invoice PDF');
   });
+});
+
+it.each([
+  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', 'Sponsorship Checkout Unavailable', SponsorCheckoutPage],
+  ['/island-club/tournaments/classic-2027/donate', 'donate', 'Donations Unavailable', DonationsPage],
+] as const)('styles the charity closed state for %s without loading a disabled flow', async (url, page, heading, Page) => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright',
+    features: { sponsor_checkout: false, donations: false },
+  } as never);
+  const sponsorTiers = vi.spyOn(api, 'getSponsorTiers');
+  const donations = vi.spyOn(api, 'getDonationsSummary');
+
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path={`/:orgSlug/tournaments/:tournamentSlug/${page}`} element={<Page />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  });
+
+  const screen = mount.querySelector(`[data-line-page="${page}"][data-line-skin="charity-bright"]`);
+  expect(screen?.querySelector('h1')?.textContent).toBe(heading);
+  expect(screen?.querySelector('form')).toBeNull();
+  expect(sponsorTiers).not.toHaveBeenCalled();
+  expect(donations).not.toHaveBeenCalled();
+});
+
+it('renders an enabled donation form on the charity line', async () => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright',
+    features: { donations: true },
+  } as never);
+  vi.spyOn(api, 'getDonationsSummary').mockResolvedValue({
+    total_raised_cents: 0, donor_count: 0, recent_donations: [], payment_mode: 'platform_collect',
+    external_donation_url: null, tax_receipt_enabled: false, tax_org_name: null, tax_org_ein: null,
+  });
+
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/island-club/tournaments/classic-2027/donate']}>
+        <Routes>
+          <Route path="/:orgSlug/tournaments/:tournamentSlug/donate" element={<DonationsPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  });
+
+  expect(mount.querySelector('[data-line-page="donate"][data-line-skin="charity-bright"] form')).toBeTruthy();
+});
+
+it('offers the raffle from closed charity registration and preserves the local tenant query', async () => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright',
+    status: 'completed', can_register: false, team_size: 4, raffle_enabled: true,
+    features: { sponsor_checkout: false, donations: false },
+  } as never);
+  vi.spyOn(api, 'getTournamentAddOns').mockResolvedValue({ add_ons: [] });
+
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/classic-2027/register?org=island-club']}>
+        <Routes>
+          <Route path="/:tournamentSlug/register" element={<OrgRegistrationPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  });
+
+  const main = mount.querySelector('[data-line-page="register"][data-line-skin="charity-bright"] main');
+  expect(main?.querySelector('a[href="/classic-2027/raffle?org=island-club"]')?.textContent).toBe('View raffle');
+  expect(main?.querySelector('form')).toBeNull();
 });

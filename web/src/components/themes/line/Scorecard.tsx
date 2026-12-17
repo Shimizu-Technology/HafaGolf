@@ -31,7 +31,7 @@ export function ScorecardFacts({ facts, className = '' }: { facts: ScorecardFact
         >
           <dt className="line-label text-[color:var(--line-accent)]">{fact.label}</dt>
           <dd className="line-num mt-1.5 text-2xl leading-none text-white sm:text-[1.7rem]">{fact.value}</dd>
-          {fact.detail && <dd className="mt-1.5 text-sm leading-snug text-white/70">{fact.detail}</dd>}
+          {fact.detail && <dd className="mt-1.5 text-sm leading-snug text-[color:var(--line-on-brand-detail)]">{fact.detail}</dd>}
         </div>
       ))}
     </dl>

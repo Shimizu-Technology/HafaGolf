@@ -53,7 +53,7 @@ function TicketResultBanner({ result }: { result: TicketResult }) {
   );
 }
 
-export function RaffleTicketCheck({ tournamentId }: { tournamentId: string }) {
+export function RaffleTicketCheck({ tournamentId, lineLayout = false }: { tournamentId: string; lineLayout?: boolean }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef<AbortController | null>(null);
@@ -107,7 +107,7 @@ export function RaffleTicketCheck({ tournamentId }: { tournamentId: string }) {
   };
 
   return (
-    <section aria-labelledby={`${id}-title`} className="mb-6 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm sm:mb-8 sm:p-6">
+    <section aria-labelledby={`${id}-title`} className={lineLayout ? "line-on-paper mb-8 border-y border-[color:var(--line-rule)] py-5" : "mb-6 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm sm:mb-8 sm:p-6"}>
       <h2 id={`${id}-title`} className="flex items-center gap-2 text-xl font-bold text-neutral-950">
         <Ticket className="h-6 w-6 shrink-0 text-brand-600" aria-hidden="true" />
         Check My Ticket

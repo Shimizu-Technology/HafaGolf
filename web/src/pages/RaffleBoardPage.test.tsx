@@ -35,6 +35,7 @@ describe('Raffle Board', () => {
   let router: ReturnType<typeof createMemoryRouter>;
   let holdOnScreen: boolean;
   let drawAccessStatus: number;
+  let fixtureTheme: string | undefined;
   let lookup: ReturnType<typeof vi.fn<(url: string, options?: RequestInit) => Promise<Response>>>;
 
   beforeEach(() => {
@@ -45,6 +46,7 @@ describe('Raffle Board', () => {
     root = createRoot(mount);
     holdOnScreen = true;
     drawAccessStatus = 200;
+    fixtureTheme = undefined;
     isLocalDevHost.mockReturnValue(true);
     lookup = vi.fn();
     vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
@@ -53,7 +55,7 @@ describe('Raffle Board', () => {
       }
       if (url.includes('/raffle/check_ticket?')) return lookup(url, options);
       if (url.endsWith('/raffle/board')) return Response.json({ ...board, tournament: { ...tournament, raffle_hold_winner_on_screen: holdOnScreen } });
-      if (url.endsWith('/tournaments/spring-open')) return Response.json(tournament);
+      if (url.endsWith('/tournaments/spring-open')) return Response.json({ ...tournament, theme_preset: fixtureTheme });
       throw new Error(`Unexpected fetch: ${url}`);
     }));
   });
@@ -147,6 +149,27 @@ describe('Raffle Board', () => {
     expect(mount.querySelector('[role="status"]')?.textContent).toBe('');
   });
 
+  it('uses charity line facts on the public raffle and keeps ticket lookup functional', async () => {
+    fixtureTheme = 'charity-bright';
+    lookup.mockResolvedValue(Response.json({ status: 'entered', ticket_number: 'TIX-2001', prize: null }));
+    await render('?org=test-org');
+
+    const page = mount.querySelector('[data-line-page="raffle"][data-line-skin="charity-bright"]');
+    expect(page?.querySelector('[data-scorecard="facts"]')).toBeTruthy();
+    expect(page?.textContent).toContain('Golf Bag');
+    expect(page?.querySelector('a[href="/spring-open?org=test-org"]')?.textContent).toContain('Back to Tournament');
+    fillTicket('TIX-2001');
+    await act(async () => button('Check Ticket').click());
+    expect(lookup.mock.calls[0][0]).toContain('ticket_number=TIX-2001');
+    expect(mount.querySelector('[role="status"]')?.textContent).toContain('Your ticket is active');
+  });
+
+  it('does not apply the public charity skin in projector mode', async () => {
+    fixtureTheme = 'charity-bright';
+    await render('?display=tv');
+    expect(mount.querySelector('[data-line-page="raffle"]')).toBeNull();
+  });
+
   it('hides TV and Hold Winner operator controls from public attendees', async () => {
     await render();
     expect(mount.textContent).not.toContain('TV / Projector Mode');
@@ -170,7 +193,9 @@ describe('Raffle Board', () => {
   });
 
   it('toggles TV mode for a signed-in user with event draw access', async () => {
+    fixtureTheme = 'charity-bright';
     await render('?source=banquet&operator=1', true);
+    expect(mount.querySelector('[data-line-page="raffle"]')).toBeNull();
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/tournaments\/42\/raffle\/draw_readiness$/),
       expect.objectContaining({
@@ -264,7 +289,7 @@ describe('Raffle Board', () => {
         if (failBoard) throw new Error('Wi-Fi hiccup');
         return Response.json(board);
       }
-      if (url.endsWith('/tournaments/spring-open')) return Response.json(tournament);
+      if (url.endsWith('/tournaments/spring-open')) return Response.json({ ...tournament, theme_preset: fixtureTheme });
       throw new Error(`Unexpected fetch: ${url}`);
     }));
 

@@ -1,0 +1,119 @@
+/* Mission-led line skin. The tenant Brand Kit supplies blue and its accent. */
+[data-line-skin="charity-bright"] {
+  --line-paper: #f7fbff;
+  --line-paper-alt: #e9f4fc;
+  --line-ink: #102b4b;
+  --line-muted: #425c75;
+  --line-rule: rgb(16 43 75 / 0.2);
+  --line-rule-strong: rgb(16 43 75 / 0.36);
+  --line-brand: rgb(var(--brand-600-rgb));
+  --line-deep: rgb(var(--brand-800-rgb));
+  --line-deepest: rgb(var(--brand-950-rgb));
+  --line-accent: #fbd872;
+  --line-accent-soft: rgb(255 255 255 / 0.42);
+  --line-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --line-display: 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  --line-text: 'Line Text', 'Line Text Fallback', Arial, sans-serif;
+  --line-display-case: none;
+  --line-display-tracking: -0.015em;
+  --line-rule-weight: 1px;
+  --line-emblem-frame: none;
+  --line-marker: '✦ ';
+  --line-on-brand: #fff;
+  --line-on-brand-detail: #edf5ff;
+  --line-on-brand-secondary: #e6f1ff;
+  --line-on-accent: #102b4b;
+}
+
+div:has(> [data-line-skin="charity-bright"]) > [data-public-shell-footer] {
+  font-family: 'Line Text', 'Line Text Fallback', Arial, sans-serif;
+}
+
+[data-line-skin="charity-bright"] :is(.line-heading, .line-num) {
+  font-weight: 700;
+}
+
+[data-line-skin="charity-bright"] .line-topbar .line-brand-emblem + .line-brand-name,
+[data-line-skin="charity-bright"] .line-brand-emblem + .line-footer-brand-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-line-skin="charity-bright"] .line-brand-emblem {
+  width: min(10.5rem, 48vw);
+  height: auto;
+  max-height: 3rem;
+}
+
+[data-line-skin="charity-bright"] .line-display {
+  line-height: 1.04;
+  font-size: clamp(2.75rem, 7.5vw, 6.25rem);
+}
+
+[data-line-skin="charity-bright"] .line-heading {
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+[data-line-skin="charity-bright"] .line-topbar a {
+  text-transform: none;
+}
+
+[data-line-skin="charity-bright"] .line-btn {
+  border-radius: 4px;
+}
+
+[data-line-skin="charity-bright"] .line-artwork img {
+  object-fit: contain;
+}
+
+[data-line-skin="charity-bright"] .line-artwork {
+  background: var(--line-deep);
+}
+
+[data-line-skin="charity-bright"] .line-artwork-photo img {
+  object-fit: cover;
+}
+
+[data-line-skin="charity-bright"] .font-theme-heading {
+  font-family: var(--line-display);
+}
+
+.line-mission-trail {
+  position: absolute;
+  inset: 1.5rem auto 1.5rem 0.375rem;
+  width: 2px;
+}
+
+.line-mission-trail-rule {
+  display: block;
+  height: 100%;
+  background: var(--line-brand);
+  transform-origin: top;
+  transition: transform 520ms var(--line-ease-out);
+}
+
+.line-mission-trail[data-reveal-state="pending"] .line-mission-trail-rule {
+  transform: scaleY(0);
+}
+
+.line-mission-trail-stop {
+  position: absolute;
+  left: -1.75rem;
+  top: 1rem;
+  color: var(--line-brand);
+  background: var(--line-paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-mission-trail-rule {
+    transition: none;
+    transform: none;
+  }
+}
