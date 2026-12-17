@@ -33,12 +33,15 @@ afterEach(() => {
 });
 
 describe('PlatformHomePage', () => {
-  it('links organizers to the console and gives each public site its own logo and tab panel', () => {
+  it('routes prospective organizers to contact and gives each public site its own logo and tab panel', () => {
     act(() => root.render(<PlatformHomePage />));
 
     expect(container.querySelector('h1')?.textContent).toBe(HERO_HEADLINE);
     const signIn = Array.from(container.querySelectorAll('header a')).find((a) => a.textContent?.includes('Organizer Sign In'));
     expect(signIn?.getAttribute('href')).toBe('/admin');
+    const inquiry = container.querySelector<HTMLAnchorElement>('.ph-hero .ph-action-brass');
+    expect(inquiry?.textContent?.trim()).toBe('Plan a tournament');
+    expect(inquiry?.getAttribute('href')).toBe('/contact');
     expect(tabs().map((tab) => tab.textContent)).toEqual(['Alumni', 'Charity', 'Memorial']);
     expect(tabs().every((tab) => tab.querySelector('img'))).toBe(true);
     expect(panel()?.querySelector('a')?.href).toBe('https://fd-golf.shimizu-technology.com/');

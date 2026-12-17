@@ -1,11 +1,11 @@
-import { ArrowDown, ArrowUpRight } from 'lucide-react';
+import { ArrowDown, ArrowRight } from 'lucide-react';
 import { StyleSwitcher } from './StyleSwitcher';
 
 const HERO_PRODUCT = 'Golf tournament software';
 const HERO_PROMISE = 'built for event day.';
 export const HERO_HEADLINE = `${HERO_PRODUCT} ${HERO_PROMISE}`;
 
-export function PlatformHero({ consoleHref }: { consoleHref: string }) {
+export function PlatformHero() {
   return (
     <section id="top" className="ph-hero ph-dark" aria-labelledby="ph-home-title">
       <div className="ph-wrap ph-hero-grid">
@@ -19,8 +19,8 @@ export function PlatformHero({ consoleHref }: { consoleHref: string }) {
             Give your tournament a public site in its own colors.
           </p>
           <div className="ph-actions">
-            <a className="ph-action ph-action-brass" href={consoleHref}>
-              Open Organizer Console <ArrowUpRight aria-hidden="true" size={18} />
+            <a className="ph-action ph-action-brass" href="/contact">
+              Plan a tournament <ArrowRight aria-hidden="true" size={18} />
             </a>
             <a className="ph-action ph-action-text" href="#tournament-day">
               See how it works <ArrowDown aria-hidden="true" size={16} />

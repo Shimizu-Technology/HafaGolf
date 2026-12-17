@@ -18,7 +18,7 @@ export function PlatformHomePage() {
     <div className="ph-root min-h-screen">
       <PlatformHeader consoleHref={consoleHref} home directory={hasDirectoryEvents} />
       <main id="platform-content" tabIndex={-1}>
-        <PlatformHero consoleHref={consoleHref} />
+        <PlatformHero />
         <TournamentsDirectory onHasTournamentsChange={setHasDirectoryEvents} />
         <TournamentDayFlow />
         <section className="ph-closing" aria-labelledby="ph-closing-heading">
