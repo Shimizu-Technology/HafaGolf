@@ -1,102 +1,79 @@
 import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { THEME_PACKS } from '../../utils/themePacks';
-import { FINE_POINTER_QUERY, useMediaQuery, useTiltCard } from './motion';
-import { SAMPLE_STYLES } from './sampleData';
-import { TournamentPreviewCard } from './TournamentPreviewCard';
+import { ArrowUpRight } from 'lucide-react';
+import examples from '../../../content/platform-tournament-examples.json';
 
-/**
- * Signature moment one: switch a sample tournament between three real theme packs. With a mouse
- * and motion allowed, the preview leans toward the pointer and turns when dragged.
- */
-export function StyleSwitcher({ motionOk }: { motionOk: boolean }) {
+export function StyleSwitcher() {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [interacted, setInteracted] = useState(false);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const finePointer = useMediaQuery(FINE_POINTER_QUERY);
-  const tiltEnabled = motionOk && finePointer;
-  const tilt = useTiltCard(cardRef, tiltEnabled);
-  const active = SAMPLE_STYLES[activeIndex];
 
-  const select = (index: number, focus = false) => {
-    const next = (index + SAMPLE_STYLES.length) % SAMPLE_STYLES.length;
-    setActiveIndex(next);
-    if (focus) tabRefs.current[next]?.focus();
-  };
+  function select(index: number) {
+    setInteracted(true);
+    setActiveIndex(index);
+  }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const moves: Record<string, number> = {
-      ArrowRight: activeIndex + 1,
-      ArrowLeft: activeIndex - 1,
+      ArrowRight: (activeIndex + 1) % examples.length,
+      ArrowLeft: (activeIndex + examples.length - 1) % examples.length,
       Home: 0,
-      End: SAMPLE_STYLES.length - 1,
+      End: examples.length - 1,
     };
-    if (!(event.key in moves)) return;
+    const next = moves[event.key];
+    if (typeof next !== 'number') return;
     event.preventDefault();
-    select(moves[event.key], true);
-  };
+    select(next);
+    tabRefs.current[next]?.focus();
+  }
 
   return (
-    <div className="w-full">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="ph-ui text-sm font-semibold text-[var(--ph-ink)]">
-          Preview tournament styles
-        </p>
-        <p className="text-xs text-[var(--ph-ink-muted)]">Sample tournaments · all names fictional</p>
+    <section className="ph-sheet" aria-labelledby="ph-sheet-title" data-interacted={interacted ? "" : undefined}>
+      <div className="ph-sheet-head">
+        <p className="ph-label">The tee sheet</p>
+        <h2 className="ph-display" id="ph-sheet-title">Tournament sites</h2>
       </div>
-
-      <div
-        role="tablist"
-        aria-label="Tournament style"
-        className="mt-3 grid grid-cols-3 gap-1 rounded-full border border-[var(--ph-line)] bg-white p-1"
-      >
-        {SAMPLE_STYLES.map((style, index) => {
-          const selected = index === activeIndex;
-          return (
-            <button
-              key={style.id}
-              ref={(el) => {
-                tabRefs.current[index] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`ph-style-tab-${style.id}`}
-              aria-selected={selected}
-              aria-controls="ph-style-panel"
-              tabIndex={selected ? 0 : -1}
-              onClick={() => select(index)}
-              onKeyDown={onKeyDown}
-              className={`ph-ui min-h-[44px] rounded-full px-3 text-sm font-semibold transition-colors duration-150 ${
-                selected
-                  ? 'bg-[var(--ph-evergreen)] text-white'
-                  : 'text-[var(--ph-ink-muted)] hover:bg-[var(--ph-paper)] hover:text-[var(--ph-ink)]'
-              }`}
-            >
-              {style.label}
-            </button>
-          );
-        })}
+      <div role="tablist" aria-label="Tournament style" className="ph-sheet-tabs">
+        {examples.map((example, index) => (
+          <button
+            key={example.id}
+            ref={(el) => { tabRefs.current[index] = el; }}
+            type="button"
+            role="tab"
+            id={`ph-style-tab-${example.id}`}
+            aria-selected={index === activeIndex}
+            aria-controls={`ph-style-panel-${example.id}`}
+            tabIndex={index === activeIndex ? 0 : -1}
+            onClick={() => select(index)}
+            onKeyDown={onKeyDown}
+          >
+            <img src={example.logo} alt="" width="104" height="54" />
+            <span className="ph-label">{example.label}</span>
+          </button>
+        ))}
       </div>
-
-      <div
-        id="ph-style-panel"
-        role="tabpanel"
-        tabIndex={0}
-        aria-labelledby={`ph-style-tab-${active.id}`}
-        className="ph-tilt-stage mt-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ph-evergreen)] focus-visible:ring-offset-4 rounded-2xl"
-        data-tilt={tiltEnabled ? 'on' : 'off'}
-        {...tilt}
-      >
-        <div ref={cardRef} className="ph-tilt-card">
-          <div key={active.id} className="ph-card-enter">
-            <TournamentPreviewCard style={active} />
+      {examples.map((example, index) => (
+        <div
+          key={example.id}
+          id={`ph-style-panel-${example.id}`}
+          role="tabpanel"
+          tabIndex={0}
+          aria-labelledby={`ph-style-tab-${example.id}`}
+          hidden={index !== activeIndex}
+          className="ph-sheet-panel"
+        >
+          <div className="ph-sheet-selection">
+            <div>
+              <h3 className="ph-display">{example.name}</h3>
+              <p>{example.host}</p>
+            </div>
+            <a href={example.href}>
+              Visit site <span className="sr-only">for {example.name}</span>
+              <ArrowUpRight aria-hidden="true" size={16} />
+            </a>
           </div>
         </div>
-      </div>
-      <p className="mt-4 text-sm leading-relaxed text-[var(--ph-ink-muted)]">
-        <span className="font-semibold text-[var(--ph-ink)]">{THEME_PACKS[active.packId].name}:</span>{' '}
-        {THEME_PACKS[active.packId].idealFor}.
-      </p>
-    </div>
+      ))}
+    </section>
   );
 }

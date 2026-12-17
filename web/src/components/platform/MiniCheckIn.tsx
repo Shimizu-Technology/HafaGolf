@@ -28,10 +28,10 @@ export function MiniCheckIn() {
     setStatus((prev) => ({ ...prev, [id]: { ...prev[id], [field]: !prev[id][field] } }));
 
   return (
-    <div className="rounded-2xl border border-[var(--ph-line)] bg-white p-4 text-[var(--ph-ink)] shadow-sm sm:p-5">
+    <div className="ph-checkin border-t-2 border-[var(--ph-evergreen)] bg-[var(--ph-paper)] p-3.5 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="ph-ui text-sm font-semibold text-[var(--ph-ink)]">
+          <p className="text-sm font-semibold text-[var(--ph-ink)]">
             Morning check-in preview
           </p>
           <p className="mt-0.5 text-xs text-[var(--ph-ink-muted)]">Demo data · all names fictional</p>
@@ -39,7 +39,7 @@ export function MiniCheckIn() {
         <button
           type="button"
           onClick={() => setStatus(INITIAL_STATUS)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[var(--ph-ink-muted)] hover:bg-[var(--ph-paper)] hover:text-[var(--ph-ink)]"
+          className="inline-flex min-h-[44px] items-center gap-1.5 px-3 text-sm font-medium text-[var(--ph-ink-muted)] hover:bg-[var(--ph-paper)] hover:text-[var(--ph-ink)]"
         >
           <RotateCcw aria-hidden="true" className="h-4 w-4" />
           Reset
@@ -59,17 +59,17 @@ export function MiniCheckIn() {
         const golfers = SAMPLE_GOLFERS.filter((golfer) => laneFor(golfer.lastName) === lane);
         return (
           <section key={lane} aria-label={`Lane ${lane}`} className="mt-4">
-            <h4 className="ph-ui text-xs font-semibold text-[var(--ph-ink-muted)]">
+            <h4 className="text-xs font-semibold text-[var(--ph-ink-muted)]">
               Lane {lane}
             </h4>
-            <ul className="mt-2 divide-y divide-[var(--ph-line)] rounded-xl border border-[var(--ph-line)]">
+            <ul className="mt-2 divide-y divide-[var(--ph-line)] border-y border-[var(--ph-line)]">
               {golfers.map((golfer) => {
                 const golferStatus = status[golfer.id];
                 const name = `${golfer.firstName} ${golfer.lastName}`;
                 return (
-                  <li key={golfer.id} className="flex flex-wrap items-center gap-2 px-3 py-2 sm:flex-nowrap">
-                    <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-                      <p className="truncate text-[15px] font-semibold">{name}</p>
+                  <li key={golfer.id} className="flex flex-wrap items-center gap-2 py-2 md:flex-nowrap">
+                    <div className="min-w-0 flex-1 basis-full md:basis-auto">
+                      <p className="text-[15px] font-semibold">{name}</p>
                       <p className="text-xs text-[var(--ph-ink-muted)]">{golfer.team}</p>
                     </div>
                     <StatusToggle
@@ -125,7 +125,7 @@ function StatusToggle({
       aria-pressed={pressed}
       aria-label={label}
       onClick={onClick}
-      className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 motion-safe:transition-[color,background-color,border-color,transform] motion-safe:active:scale-[0.97] sm:flex-none ${
+      className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 border px-3 text-sm font-semibold motion-safe:transition-transform motion-safe:active:scale-[0.97] md:flex-none ${
         pressed ? onClass : 'border-[var(--ph-line)] bg-white text-[var(--ph-ink)] hover:border-[#cfc6b2]'
       }`}
     >

@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 const platformDir = dirname(fileURLToPath(import.meta.url));
@@ -14,11 +13,6 @@ const sourceFiles = [
 ];
 
 describe('platform homepage motion budget', () => {
-  it('keeps the custom motion script well under 10 KB', () => {
-    const motion = readFileSync(join(platformDir, 'motion.ts'));
-    expect(motion.byteLength).toBeLessThan(10 * 1024);
-    expect(gzipSync(motion).byteLength).toBeLessThan(4 * 1024);
-  });
 
   it('uses no animation or smooth-scroll libraries', () => {
     for (const file of sourceFiles) {

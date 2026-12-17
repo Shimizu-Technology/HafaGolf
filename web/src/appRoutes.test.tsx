@@ -100,13 +100,13 @@ describe('root and platform routing', () => {
     expect(container.querySelector('footer')).not.toBeNull();
   });
 
-  it('renders legal and contact pages on /privacy, /terms, and /contact', async () => {
-    expect(await visit('https://golf.shimizu-technology.com/privacy')).toBe('Privacy Policy');
-    act(() => root.unmount());
-    root = createRoot(container);
-    expect(await visit('https://golf.shimizu-technology.com/terms')).toBe('Terms of Service');
-    act(() => root.unmount());
-    root = createRoot(container);
-    expect(await visit('https://golf.shimizu-technology.com/contact')).toBe('Talk with the HafaGolf team.');
+  it.each([
+    ['/privacy', 'Privacy Policy'],
+    ['/terms', 'Terms of Service'],
+    ['/contact', 'Talk with the HafaGolf team'],
+  ])('renders the platform page and its sole footer on %s', async (path, heading) => {
+    expect(await visit(`https://golf.shimizu-technology.com${path}`)).toBe(heading);
+    expect(container.querySelectorAll('footer')).toHaveLength(1);
+    expect(container.querySelector('footer nav[aria-label="Footer"]')).not.toBeNull();
   });
 });

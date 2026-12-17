@@ -108,7 +108,7 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
     }
   });
 
-  test('platform home renders real hero packs with no overflow, Super Admin wears neutral branding, and settings splits Organization tab', async ({ page }) => {
+  test('platform home renders the public tee sheet with no overflow, Super Admin wears neutral branding, and settings splits Organization tab', async ({ page }) => {
     const state = createInitialE2eState();
     await installE2eHarness(page, state);
 
@@ -124,13 +124,19 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
       expect(overflow, `Platform home overflowed horizontally at ${viewport.width}px`).toBeLessThanOrEqual(1);
     }
 
-    // Style Switcher cycles through real theme pack hero variants
-    await expect(page.locator('[data-preview-pack="memorial-formal"] [data-hero-variant="ceremonial"]')).toBeVisible();
+    // The tee sheet switches the visible public tournament link.
+    const example = page.getByRole('tabpanel');
+    await expect(example.getByRole('link', { name: 'Visit site for FD Alumni Golf' })).toHaveAttribute(
+      'href', 'https://fd-golf.shimizu-technology.com/',
+    );
     await page.getByRole('tab', { name: 'Charity' }).click();
-    await expect(page.locator('[data-preview-pack="charity-bright"] [data-hero-variant="celebratory"]')).toBeVisible();
-    await page.getByRole('tab', { name: 'Alumni' }).click();
-    await expect(page.locator('[data-preview-pack="crest-classic"] [data-hero-variant="crest"]')).toBeVisible();
-    await expect(page.locator('body')).not.toContainText('Reserve a foursome');
+    await expect(example.getByRole('link', { name: 'Visit site for Golf for Wishes' })).toHaveAttribute(
+      'href', 'https://golfforwishes.com/',
+    );
+    await page.getByRole('tab', { name: 'Memorial' }).click();
+    await expect(example.getByRole('link', { name: 'Visit site for GIAA Memorial Golf' })).toHaveAttribute(
+      'href', 'https://giaa-tournament.netlify.app/',
+    );
 
     // 2. Super Admin console stays neutral platform teal (#0f766e), not tenant color (#1b4332)
     await page.setViewportSize({ width: 1440, height: 900 });

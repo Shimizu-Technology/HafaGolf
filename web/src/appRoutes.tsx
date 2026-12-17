@@ -12,6 +12,7 @@ import {
   buildAdminRedirectUrl,
   isAdminHost,
   isLocalDevHost,
+  isPlatformHomeUrl,
   shouldRenderPlatformHome,
 } from './utils/adminHost';
 
@@ -70,16 +71,16 @@ const LazyLeaderboardPage = lazy(() =>
   import('./pages/LeaderboardPage').then((module) => ({ default: module.LeaderboardPage }))
 );
 // The platform homepage (and its editorial motion) loads only where it renders, so tenant sites never fetch it.
-const LazyPlatformHomePage = lazy(() =>
+const LazyPlatformHomePage = lazyPublicPage(() =>
   import('./pages/PlatformHomePage').then((module) => ({ default: module.PlatformHomePage }))
 );
-const LazyPrivacyPolicyPage = lazy(() =>
+const LazyPrivacyPolicyPage = lazyPublicPage(() =>
   import('./pages/PrivacyPolicyPage').then((module) => ({ default: module.PrivacyPolicyPage }))
 );
-const LazyTermsOfServicePage = lazy(() =>
+const LazyTermsOfServicePage = lazyPublicPage(() =>
   import('./pages/TermsOfServicePage').then((module) => ({ default: module.TermsOfServicePage }))
 );
-const LazyContactPage = lazy(() =>
+const LazyContactPage = lazyPublicPage(() =>
   import('./pages/ContactPage').then((module) => ({ default: module.ContactPage }))
 );
 
@@ -208,12 +209,20 @@ function AdminBoundaryRoute() {
   );
 }
 
-function PlatformHomeRoute() {
+function DeferredPlatformPage({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#faf8f3]" />}>
-      <LazyPlatformHomePage />
+    <Suspense fallback={
+      <div className="min-h-screen bg-[#faf8f3] p-6 text-[#142d25]">
+        <p role="status">Loading HafaGolf…</p>
+      </div>
+    }>
+      {children}
     </Suspense>
   );
+}
+
+function PlatformHomeRoute() {
+  return <DeferredPlatformPage><LazyPlatformHomePage /></DeferredPlatformPage>;
 }
 
 function RootRoute() {
@@ -238,6 +247,8 @@ function AppLayout() {
     matchPath('/admin/events/:tournamentSlug/raffle/projector', pathname);
   const isRaffleTvMode = isRaffleBoard &&
     (displayMode === 'tv' || displayMode === 'projector' || params.get('operator') === '1');
+  const isPlatformPage = ['/privacy', '/terms', '/contact'].includes(normalizedPath.replace(/\/+$/, '')) ||
+    isPlatformHomeUrl(window.location.hostname, pathname, search);
   const isStaticFlow =
     normalizedPath === '/admin' ||
     normalizedPath.startsWith('/admin/') ||
@@ -249,7 +260,7 @@ function AppLayout() {
       <div data-static-flow={isStaticFlow || undefined} className="min-h-screen flex flex-col">
         <Toaster position="top-right" />
         <Outlet />
-      {!isRaffleTvMode && (
+      {!isRaffleTvMode && !isPlatformPage && (
       <footer data-public-shell-footer className="py-4 text-center border-t border-gray-100 bg-white mt-auto">
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-600">
           <a
@@ -284,25 +295,19 @@ export const appRoutes = createRoutesFromElements(
     <Route
       path="/privacy"
       element={
-        <Suspense fallback={<div className="min-h-screen bg-[#faf8f3]" />}>
-          <LazyPrivacyPolicyPage />
-        </Suspense>
+        <DeferredPlatformPage><LazyPrivacyPolicyPage /></DeferredPlatformPage>
       }
     />
     <Route
       path="/terms"
       element={
-        <Suspense fallback={<div className="min-h-screen bg-[#faf8f3]" />}>
-          <LazyTermsOfServicePage />
-        </Suspense>
+        <DeferredPlatformPage><LazyTermsOfServicePage /></DeferredPlatformPage>
       }
     />
     <Route
       path="/contact"
       element={
-        <Suspense fallback={<div className="min-h-screen bg-[#faf8f3]" />}>
-          <LazyContactPage />
-        </Suspense>
+        <DeferredPlatformPage><LazyContactPage /></DeferredPlatformPage>
       }
     />
 
