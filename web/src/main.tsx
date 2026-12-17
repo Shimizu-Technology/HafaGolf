@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
 import { initializeMonitoring } from './monitoring';
 import { isPlatformHomeUrl } from './utils/adminHost';
-// Keep the theme rules before Tailwind utilities, even when the router loads later.
-import './components/themes/crest/crest.css';
+// Match LinePrimitives' stylesheet order ahead of Tailwind without loading tenant code.
+import './components/themes/line/fonts.css';
+import './components/themes/line/line.css';
+import './components/themes/crest/skin.css';
+import './components/themes/charity/skin.css';
 import './index.css';
 
 void initializeMonitoring();

@@ -12,7 +12,7 @@
   --ph-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   background: var(--ph-paper);
   color: var(--ph-ink);
-  font-family: 'Crest Text', 'Crest Text Fallback', sans-serif;
+  font-family: 'Line Text', 'Line Text Fallback', sans-serif;
 }
 
 .ph-dark {
