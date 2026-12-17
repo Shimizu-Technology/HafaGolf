@@ -210,7 +210,10 @@ export function buildFaq(
 }
 
 export function findHoleTier(tiers: PricedSponsorTier[]): PricedSponsorTier | null {
-  return tiers.find((tier) => tier.key === 'hole') ?? null;
+  return tiers.find((tier) => tier.key === 'hole')
+    ?? tiers.find((tier) => tier.key === 'hole_sponsor')
+    ?? tiers.find((tier) => /\bhole\b/i.test(tier.label) && !/\bhole[\s-]+in[\s-]+one\b/i.test(tier.label))
+    ?? null;
 }
 
 export function holeTierCaption(tier: PricedSponsorTier | null, totalHoles?: number | null): string | undefined {

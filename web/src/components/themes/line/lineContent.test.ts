@@ -36,14 +36,26 @@ describe('crest public event copy', () => {
       .toContainEqual(answer);
   });
 
-  it('uses only the canonical key, independent of tier order or label', () => {
-    const prize = { key: 'contest', label: 'Hole-in-One Sponsor' } as PricedSponsorTier;
+  it('prefers the canonical key before legacy labels and Hole-in-One in either order', () => {
+    const prize = { key: 'hole_in_one_sponsor', label: 'Hole-in-One Sponsor' } as PricedSponsorTier;
     const legacy = { key: 'tee_box', label: 'Hole Sponsor' } as PricedSponsorTier;
     const hole = { key: 'hole', label: 'Tee Box Sponsor' } as PricedSponsorTier;
 
     expect(findHoleTier([prize, legacy, hole])).toBe(hole);
-    expect(findHoleTier([hole, prize])).toBe(hole);
-    expect(findHoleTier([prize, legacy])).toBeNull();
+    expect(findHoleTier([hole, prize, legacy])).toBe(hole);
+    expect(findHoleTier([prize, legacy])).toBe(legacy);
     expect(findHoleTier([prize])).toBeNull();
+  });
+
+  it('recognizes the key derived from a blank-key Hole Sponsor in either order', () => {
+    const derived = { key: 'hole_sponsor', label: 'Tee Box Sponsor' } as PricedSponsorTier;
+    const legacy = { key: 'tee_box', label: 'Hole Sponsor' } as PricedSponsorTier;
+    const prize = { key: 'hole_in_one_sponsor', label: 'Hole-in-One Sponsor' } as PricedSponsorTier;
+    const canonical = { key: 'hole', label: 'Hole' } as PricedSponsorTier;
+
+    expect(findHoleTier([legacy, prize, derived])).toBe(derived);
+    expect(findHoleTier([derived, prize, legacy])).toBe(derived);
+    expect(findHoleTier([derived, canonical])).toBe(canonical);
+    expect(findHoleTier([canonical, derived])).toBe(canonical);
   });
 });
