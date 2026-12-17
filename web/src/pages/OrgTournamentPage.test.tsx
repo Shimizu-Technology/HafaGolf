@@ -151,6 +151,17 @@ describe('public theme pack layouts', () => {
     expect(header.querySelector('[data-photo-slot="event-photo"]')).toBeNull();
   });
 
+  it('honors disabled artwork and logo on the charity line opening', async () => {
+    await renderTournament('charity-bright', {
+      homepage_config: { archetype: 'charity-showcase', artwork_display: 'none', logo_display: 'none' },
+    });
+
+    const header = mount.querySelector('[data-hero-variant="line"]')!;
+    expect(header.getAttribute('data-artwork-display')).toBe('none');
+    expect(header.querySelector('img')).toBeNull();
+    expect(header.querySelector('a[href="/"]')?.textContent).toContain('Highland Golf Club');
+  });
+
   it('shows the crest, the scorecard facts once, registration progress, and one primary action on crest-classic', async () => {
     await renderTournament('crest-classic', {
       homepage_config: { sections: [{ key: 'story_strip', enabled: true }] },
