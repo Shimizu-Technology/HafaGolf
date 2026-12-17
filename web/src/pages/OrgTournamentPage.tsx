@@ -741,10 +741,11 @@ export function OrgTournamentPage() {
           pack={pack}
           status={status}
           logoUrl={
-            branding.eventEmblemUrl ||
+            (pack.line.opening !== 'mission' && branding.eventEmblemUrl) ||
             (homepageConfig.logo_display === 'none'
               ? null
-              : branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl))
+              : (pack.line.opening === 'mission' && branding.reversedLogoUrl)
+                || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl))
           }
           photoUrl={branding.eventPhotoUrl}
           links={{

@@ -12,6 +12,7 @@ vi.mock('../components/OrganizationProvider', () => ({
     organization: {
       name: 'Highland Golf Club',
       slug: 'highland',
+      settings: { homepage_mission: 'A community day in support of local families.' },
       logo_url: '/images/organizer.png',
       reversed_logo_url: '/images/reversed.png',
     },
@@ -98,33 +99,46 @@ describe('public theme pack layouts', () => {
     expect(mount.textContent).not.toContain('Story & Impact');
   });
 
-  it('uses charity-showcase 2-column framed flyer (object-contain) by default, with story strip, support actions, and early sponsor wall', async () => {
+  it('uses the mission line opening with a scorecard, published artwork and support actions', async () => {
     await renderTournament('charity-bright');
 
-    const header = mount.querySelector('[data-hero-variant="celebratory"]')!;
-    expect(header.getAttribute('data-artwork-display')).toBe('showcase_split');
-    expect(header.querySelector('img[src="/images/event.jpg"]')?.classList).toContain('object-contain');
-    expect(header.querySelector('[data-status-pill="open"]')).toBeTruthy();
-    expect(mount.querySelectorAll('figure')).toHaveLength(3);
-    expect(mount.textContent).toContain('Third story');
-    expect(mount.textContent).toContain('Support the Cause');
-    expect(mount.textContent).toContain('View Raffle Board');
-    expect(mount.textContent).toContain('Donate Now');
-    const partnersIndex = mount.textContent!.indexOf('Community Partners');
-    const detailsIndex = mount.textContent!.indexOf('Tournament Details');
-    expect(partnersIndex).toBeGreaterThanOrEqual(0);
-    expect(detailsIndex).toBeGreaterThanOrEqual(0);
-    expect(partnersIndex).toBeLessThan(detailsIndex);
+    const page = mount.querySelector('[data-line-skin="charity-bright"]')!;
+    const header = page.querySelector('[data-hero-variant="line"]')!;
+    expect(header.textContent).toContain('A community day in support of local families.');
+    expect(header.querySelector('[data-photo-slot="event-photo"] img')?.getAttribute('src')).toBe('/images/event.jpg');
+    expect(header.querySelector('[data-scorecard="facts"]')?.textContent).toContain('Apr 15');
+    expect(page.querySelector('[data-signature="shotgun-line"]')).toBeNull();
+    expect(page.querySelector('.line-mission-mark')).toBeTruthy();
+    expect(page.querySelectorAll('[data-photo-slot="story-photos"] figure')).toHaveLength(3);
+    expect(page.querySelector('#give')?.textContent).toContain('See the raffle prizes');
+    expect(page.querySelector('#give')?.textContent).toContain('Donate');
+    expect(page.textContent).toContain('Community Partners');
   });
 
-  it('supports scenic-photo full-bleed background photography with reversed logo when explicitly configured', async () => {
+  it('keeps an enabled raffle easy to find after registration closes', async () => {
+    await renderTournament('charity-bright', {
+      status: 'completed',
+      can_register: false,
+      registration_open: false,
+      features: { ...tournament.features!, sponsor_checkout: false, donations: false },
+    });
+
+    const header = mount.querySelector('[data-hero-variant="line"]')!;
+    expect(header.querySelector('a[href="/spring-open/raffle"]')?.textContent).toContain('View raffle');
+    expect(header.querySelector('a[href$="/sponsor"]')).toBeNull();
+    expect(header.querySelector('a[href$="/donate"]')).toBeNull();
+  });
+
+  it('honors scenic-photo full-bleed artwork and the reversed wordmark on the line layout', async () => {
     await renderTournament('charity-bright', {
       homepage_config: { archetype: 'scenic-photo', hero_surface: 'photo_scrim', artwork_display: 'full_bleed_bg' },
     });
 
-    const header = mount.querySelector('[data-hero-variant="celebratory"]')!;
+    const header = mount.querySelector('[data-hero-variant="line"]')!;
+    expect(header.getAttribute('data-artwork-display')).toBe('full_bleed_bg');
     expect(header.querySelector('img[src="/images/event.jpg"]')?.classList).toContain('object-cover');
-    expect(header.querySelector('img[alt="Highland Golf Club"]')?.getAttribute('src')).toBe('/images/reversed.png');
+    expect(header.querySelector('img[src="/images/reversed.png"]')).toBeTruthy();
+    expect(header.querySelector('[data-photo-slot="event-photo"]')).toBeNull();
   });
 
   it('shows the crest, the scorecard facts once, registration progress, and one primary action on crest-classic', async () => {
@@ -199,7 +213,7 @@ describe('public theme pack layouts', () => {
     expect(header.querySelector('a[href="/spring-open/register"]')).toBeTruthy();
   });
 
-  it('shows explicit reversed logo in charity showcase_split mode when selected', async () => {
+  it('uses the reversed wordmark in the charity showcase when selected', async () => {
     await renderTournament('charity-bright', {
       homepage_config: {
         archetype: 'charity-showcase',
@@ -208,9 +222,8 @@ describe('public theme pack layouts', () => {
       },
     });
 
-    const header = mount.querySelector('[data-hero-variant="celebratory"]')!;
-    expect(header.querySelector('img[alt="Highland Golf Club"]')?.getAttribute('src')).toBe('/images/reversed.png');
-    expect(header.querySelector('img[src="/images/event.jpg"]')?.classList).toContain('object-contain');
+    const header = mount.querySelector('[data-hero-variant="line"]')!;
+    expect(header.querySelector('img[src="/images/reversed.png"]')).toBeTruthy();
   });
 
   it('collapses crest-classic visual frame when all crest, logo, and photo sources are absent', async () => {

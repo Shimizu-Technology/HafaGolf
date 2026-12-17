@@ -61,7 +61,8 @@ export interface ThemePackSurfaceStyles {
 
 export interface LineTheme {
   skin: string;
-  signature: 'shotgun-line' | 'none';
+  signature: 'shotgun-line' | 'mission-marker' | 'none';
+  opening?: 'mission';
 }
 
 export interface ThemePackDefinition {
@@ -150,6 +151,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
 
   'charity-bright': {
     id: 'charity-bright',
+    line: { skin: 'charity-bright', signature: 'mission-marker', opening: 'mission' },
     name: 'Charity Bright',
     shortTagline: 'Full-width photography & a community spotlight',
     description:

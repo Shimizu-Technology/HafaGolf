@@ -571,7 +571,8 @@ export const OrgRegistrationPage: React.FC = () => {
     sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, lineSearch),
     donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, lineSearch),
   };
-  const lineLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const lineLogoUrl = (branding.themePack.line?.opening === 'mission' && branding.reversedLogoUrl)
+    || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
   const lineOrgName = organization?.name || tournament.name;
 
   if (!tournament.can_register && isLine) {

@@ -13,7 +13,7 @@
   font-display: swap;
 }
 @font-face {
-  font-family: 'Crest Text';
+  font-family: 'Line Text';
   src: url('../../../assets/fonts/crest/plus-jakarta-sans-var.woff2') format('woff2');
   font-weight: 400 700;
   font-style: normal;
@@ -39,7 +39,7 @@
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: 'Crest Text Fallback';
+  font-family: 'Line Text Fallback';
   src: local('Arial'), local('Helvetica Neue'), local('Roboto');
   size-adjust: 104%;
   ascent-override: 98%;
@@ -61,7 +61,7 @@
   --line-accent-soft: rgb(var(--accent-600-rgb) / 0.45);
   --line-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --line-display: 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
-  --line-text: 'Crest Text', 'Crest Text Fallback', Arial, sans-serif;
+  --line-text: 'Line Text', 'Line Text Fallback', Arial, sans-serif;
 
   --line-display-case: uppercase;
   --line-display-tracking: 0.005em;

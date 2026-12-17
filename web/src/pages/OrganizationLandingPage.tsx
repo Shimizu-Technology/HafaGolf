@@ -169,7 +169,7 @@ export function OrganizationLandingPage() {
           organization={organization}
           tournaments={tournaments}
           pack={pack}
-          logoUrl={branding.organizationLogoUrl}
+          logoUrl={(pack.line.opening === 'mission' && branding.reversedLogoUrl) || branding.organizationLogoUrl}
           bannerUrl={resolvePublicImageUrl(branding.bannerUrl)}
           search={location.search}
           error={error}

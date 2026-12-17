@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LineButton, LineFooter, LinePageHeader } from './LinePrimitives';
 import { AlertCircle } from 'lucide-react';
 
 export function LineLoading({ label }: { label: string }) {
@@ -21,6 +22,28 @@ export function LineUnavailable({ title, message, children }: { title: string; m
         <p className="mt-3 text-neutral-500 leading-relaxed">{message}</p>
         <div className="mt-6">{children}</div>
       </div>
+    </div>
+  );
+}
+
+export function LineClosedPage({ skin, page, orgName, logoUrl, homeTo, backTo, title, message }: {
+  skin: string;
+  page: 'sponsor' | 'donate';
+  orgName: string;
+  logoUrl: string | null;
+  homeTo: string;
+  backTo: string;
+  title: string;
+  message: string;
+}) {
+  return (
+    <div className="line-root min-h-screen" data-line-skin={skin} data-line-page={page}>
+      <LinePageHeader orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} title={title} />
+      <main className="line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+        <p className="line-section-rule max-w-xl border-[color:var(--line-rule)] pt-5 text-lg">{message}</p>
+        <LineButton to={backTo} variant="brand" className="mt-6">Back to Tournament</LineButton>
+      </main>
+      <LineFooter orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} />
     </div>
   );
 }

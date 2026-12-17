@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DonationsPage } from './DonationsPage';
 import { SponsorCheckoutPage } from './SponsorCheckoutPage';
 import { api } from '../services/api';
 
@@ -195,4 +196,32 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
     expect(invoiceEl!.textContent).toContain('Pacific Coral Builders');
     expect(invoiceEl!.textContent).toContain('Print / Save Invoice PDF');
   });
+});
+
+it.each([
+  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', 'Sponsorship Checkout Unavailable', SponsorCheckoutPage],
+  ['/island-club/tournaments/classic-2027/donate', 'donate', 'Donations Unavailable', DonationsPage],
+] as const)('styles the charity closed state for %s without loading a disabled flow', async (url, page, heading, Page) => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright',
+    features: { sponsor_checkout: false, donations: false },
+  } as never);
+  const sponsorTiers = vi.spyOn(api, 'getSponsorTiers');
+  const donations = vi.spyOn(api, 'getDonationsSummary');
+
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path={`/:orgSlug/tournaments/:tournamentSlug/${page}`} element={<Page />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  });
+
+  const screen = mount.querySelector(`[data-line-page="${page}"][data-line-skin="charity-bright"]`);
+  expect(screen?.querySelector('h1')?.textContent).toBe(heading);
+  expect(screen?.querySelector('form')).toBeNull();
+  expect(sponsorTiers).not.toHaveBeenCalled();
+  expect(donations).not.toHaveBeenCalled();
 });

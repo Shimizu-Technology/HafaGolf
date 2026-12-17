@@ -30,6 +30,7 @@ import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
 import { lineNavLinks, findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
 import { LineTierTable } from '../components/themes/line/LineTierTable';
@@ -225,6 +226,21 @@ export function SponsorCheckoutPage() {
 
   const backHref = tournament ? `/${tournament.slug}` : '/';
 
+  if (pack.line?.opening === 'mission' && featureDisabled && tournament) {
+    return (
+      <LineClosedPage
+        skin={pack.line.skin}
+        page="sponsor"
+        orgName={organization?.name || tournament.name}
+        logoUrl={branding.reversedLogoUrl || branding.organizationLogoUrl}
+        homeTo={withPreservedOrgParam('/', search)}
+        backTo={withPreservedOrgParam(backHref, search)}
+        title="Sponsorship Checkout Unavailable"
+        message="Online sponsorship checkout is not currently enabled for this tournament."
+      />
+    );
+  }
+
   if (featureDisabled) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-6">
@@ -275,7 +291,8 @@ export function SponsorCheckoutPage() {
     sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
     donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
   };
-  const lineLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const lineLogoUrl = (pack.line?.opening === 'mission' && branding.reversedLogoUrl)
+      || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
   const lineHoleTier = isLine ? findHoleTier(tiers) : null;
   const tierActionLabel = (tier: PricedSponsorTier) =>
     tier.sold_out

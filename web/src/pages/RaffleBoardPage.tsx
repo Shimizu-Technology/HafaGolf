@@ -24,6 +24,9 @@ import {
   Timer,
   ArrowRight,
 } from 'lucide-react';
+import { LineTopBar } from '../components/themes/line/LinePrimitives';
+import { ScorecardFacts } from '../components/themes/line/Scorecard';
+import { resolveTournamentBranding } from '../utils/branding';
 import { RaffleTicketCheck } from '../components/RaffleTicketCheck';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { useClerkAuthBridge } from '../contexts/ClerkAuthBridge';
@@ -68,6 +71,7 @@ interface RaffleBoardData {
     id: string;
     name: string;
     raffle_enabled: boolean;
+    theme_preset?: string | null;
     raffle_draw_time: string | null;
     raffle_description: string | null;
     raffle_hold_winner_on_screen?: boolean;
@@ -284,7 +288,13 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       const boardData = await boardRes.json();
 
       hasDataRef.current = true;
-      setData(boardData);
+      setData({
+        ...boardData,
+        tournament: {
+          ...boardData.tournament,
+          theme_preset: tournamentData.theme_preset ?? tournamentData.tournament?.theme_preset,
+        },
+      });
       setSpotlightPrefs((current) =>
         applyServerHoldPreference(current, boardData.tournament?.raffle_hold_winner_on_screen)
       );
@@ -780,8 +790,15 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
     );
   }
 
+  const raffleBranding = resolveTournamentBranding(organization, tournament);
+  const line = raffleBranding.themePack.line;
+  const lineRaffle = !fromAdminProjector && !isOperator && line?.opening === 'mission' ? line : null;
   return (
-    <div className="min-h-screen bg-neutral-100 text-neutral-900">
+    <div
+      className={lineRaffle ? 'line-root min-h-screen' : 'min-h-screen bg-neutral-100 text-neutral-900'}
+      data-line-skin={lineRaffle?.skin}
+      data-line-page={lineRaffle ? 'raffle' : undefined}
+    >
       <SignedInAdminBar />
       {liveDraw && (
         <div
@@ -928,8 +945,20 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       {/* ================================================================= */}
       {/* HERO HEADER                                                        */}
       {/* ================================================================= */}
-      <div className="relative bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 text-brand-foreground">
+      <div className={lineRaffle
+        ? 'bg-[color:var(--line-brand)] text-[color:var(--line-on-brand)]'
+        : 'relative bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 text-brand-foreground'}
+      >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          {lineRaffle && (
+            <div className="mb-7">
+              <LineTopBar
+                orgName={organization?.name || tournament.name}
+                logoUrl={raffleBranding.reversedLogoUrl || raffleBranding.organizationLogoUrl}
+                homeTo="/"
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1 basis-64">
               <Link
@@ -939,8 +968,8 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
                 <ChevronLeft className="w-4 h-4" />
                 Back to Tournament
               </Link>
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2 sm:gap-3">
-                <Gift className="w-6 h-6 sm:w-7 sm:h-7 text-accent-300 shrink-0" strokeWidth={1.5} />
+              <h1 className={lineRaffle ? 'line-display break-words' : 'text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2 sm:gap-3'}>
+                {!lineRaffle && <Gift className="w-6 h-6 sm:w-7 sm:h-7 text-accent-300 shrink-0" strokeWidth={1.5} />}
                 <span className="min-w-0 break-words">{tournament.name} Raffle</span>
               </h1>
               {tournament.raffle_description && (
@@ -1023,48 +1052,59 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       {/* ================================================================= */}
       {/* STATS BAR                                                          */}
       {/* ================================================================= */}
-      <div className="bg-white border-b border-neutral-200 shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
-            <div className="flex items-center gap-3 p-3 sm:p-0">
-              <div className="w-10 h-10 rounded-xl bg-accent-500/10 flex items-center justify-center shrink-0">
-                <Gift className="w-5 h-5 text-accent-500" strokeWidth={1.5} />
+      {lineRaffle ? (
+        <div className="bg-[color:var(--line-brand)] px-4 pb-8 sm:px-6 lg:px-8">
+          <ScorecardFacts className="mx-auto max-w-5xl" facts={[
+            { label: 'Prizes', value: String(stats.total_prizes) },
+            { label: 'Won', value: String(stats.prizes_won) },
+            { label: 'Remaining', value: String(stats.prizes_remaining) },
+            { label: 'Tickets Sold', value: String(stats.total_tickets_sold) },
+          ]} />
+        </div>
+      ) : (
+        <div className="bg-white border-b border-neutral-200 shadow-sm">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
+              <div className="flex items-center gap-3 p-3 sm:p-0">
+                <div className="w-10 h-10 rounded-xl bg-accent-500/10 flex items-center justify-center shrink-0">
+                  <Gift className="w-5 h-5 text-accent-500" strokeWidth={1.5} />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.total_prizes}</p>
+                  <p className="text-xs text-neutral-500">Prizes</p>
+                </div>
               </div>
-              <div className="min-w-0 break-words">
-                <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.total_prizes}</p>
-                <p className="text-xs text-neutral-500">Prizes</p>
+              <div className="flex items-center gap-3 p-3 sm:p-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0">
+                  <Trophy className="w-5 h-5 text-emerald-600" strokeWidth={1.5} />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.prizes_won}</p>
+                  <p className="text-xs text-neutral-500">Won</p>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 sm:p-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0">
-                <Trophy className="w-5 h-5 text-emerald-600" strokeWidth={1.5} />
+              <div className="flex items-center gap-3 p-3 sm:p-0">
+                <div className="w-10 h-10 rounded-xl bg-brand-600/10 flex items-center justify-center shrink-0">
+                  <Star className="w-5 h-5 text-brand-600" strokeWidth={1.5} />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.prizes_remaining}</p>
+                  <p className="text-xs text-neutral-500">Remaining</p>
+                </div>
               </div>
-              <div className="min-w-0 break-words">
-                <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.prizes_won}</p>
-                <p className="text-xs text-neutral-500">Won</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 sm:p-0">
-              <div className="w-10 h-10 rounded-xl bg-brand-600/10 flex items-center justify-center shrink-0">
-                <Star className="w-5 h-5 text-brand-600" strokeWidth={1.5} />
-              </div>
-              <div className="min-w-0 break-words">
-                <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.prizes_remaining}</p>
-                <p className="text-xs text-neutral-500">Remaining</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 sm:p-0">
-              <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center shrink-0">
-                <Ticket className="w-5 h-5 text-neutral-600" strokeWidth={1.5} />
-              </div>
-              <div className="min-w-0 break-words">
-                <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.total_tickets_sold}</p>
-                <p className="text-xs text-neutral-500">Tickets Sold</p>
+              <div className="flex items-center gap-3 p-3 sm:p-0">
+                <div className="w-10 h-10 rounded-xl bg-neutral-100 flex items-center justify-center shrink-0">
+                  <Ticket className="w-5 h-5 text-neutral-600" strokeWidth={1.5} />
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-xl sm:text-2xl font-bold text-neutral-900">{stats.total_tickets_sold}</p>
+                  <p className="text-xs text-neutral-500">Tickets Sold</p>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* ================================================================= */}
       {/* MAIN CONTENT                                                       */}
@@ -1154,24 +1194,30 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
             <p className="text-neutral-500">No prizes match those filters.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <div className={lineRaffle ? "divide-y divide-[color:var(--line-rule)] border-y border-[color:var(--line-rule)]" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"}>
             {paginatedPrizes.map((prize) => (
               <div
                 key={prize.id}
-                className={`relative flex flex-col bg-white rounded-2xl border border-neutral-200 overflow-hidden transition-shadow duration-200 ${
-                  prize.won ? 'border-neutral-300' : 'hover:shadow-md'
-                }`}
+                className={lineRaffle
+                  ? 'grid gap-4 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start'
+                  : `relative flex flex-col bg-white rounded-2xl border border-neutral-200 overflow-hidden transition-shadow duration-200 ${
+                    prize.won ? 'border-neutral-300' : 'hover:shadow-md'
+                  }`}
               >
-                <div className="relative h-44 sm:h-48">
+                {(!lineRaffle || prize.image_url) && (
+                <div className={lineRaffle ? "relative h-36 sm:col-span-2 sm:max-w-xs" : "relative h-44 sm:h-48"}>
                   <PrizeArtwork key={prize.image_url} prize={prize} />
                   <div className="absolute top-3 left-3">
                     <TierBadge prize={prize} />
                   </div>
                 </div>
 
+                )}
+
                 {/* Prize Info — flex-1 so cards stretch equally */}
                 <div className="flex min-w-0 flex-1 flex-col break-words p-4 sm:p-5">
-                  <h3 className="text-base font-bold text-neutral-900 leading-snug">{prize.name}</h3>
+                  {lineRaffle && !prize.image_url && <p className="line-label line-muted mb-2">{prize.tier_display}</p>}
+                  <h3 className={lineRaffle ? 'line-heading text-2xl' : 'text-base font-bold text-neutral-900 leading-snug'}>{prize.name}</h3>
                   {prize.description && (
                     <p className="text-sm text-neutral-500 mt-1 line-clamp-2">{prize.description}</p>
                   )}

@@ -41,6 +41,7 @@ function isOwnSite(url?: string | null, primaryHost?: string | null): boolean {
 
 /** crest-classic organization home: crest opening, a dated list of events, contact, footer. */
 export function LineLanding({ organization, tournaments, pack, logoUrl, bannerUrl, search, error, featuredSponsors }: LineLandingProps) {
+  const missionOpening = pack.line?.opening === 'mission';
   const featured = tournaments.find((t) => t.status === 'open' || t.status === 'in_progress') || tournaments[0];
   const lead = organization.settings?.homepage_tagline || organization.description || null;
   const mission = organization.settings?.homepage_mission || null;
@@ -63,10 +64,10 @@ export function LineLanding({ organization, tournaments, pack, logoUrl, bannerUr
     <div data-line-skin={pack.line?.skin} className="line-root min-h-screen" data-theme-pack={pack.id} data-line-page="home">
       <header
         className="relative bg-[color:var(--line-brand)] text-white"
-        data-hero-variant="crest"
+        data-hero-variant={missionOpening ? "line" : "crest"}
         data-photo-slot="org-banner"
       >
-        {bannerUrl && (
+        {bannerUrl && !missionOpening && (
           <>
             <img src={bannerUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
             <div
@@ -78,13 +79,19 @@ export function LineLanding({ organization, tournaments, pack, logoUrl, bannerUr
         )}
         <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
           <LineTopBar orgName={organization.name} logoUrl={logoUrl} homeTo={homeTo} links={nav} />
-          <div className="grid gap-8 pb-14 pt-10 sm:pb-20 sm:pt-16 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center lg:gap-14">
-            <LineEmblem logoUrl={logoUrl} name={organization.name} size="xl" className="!h-32 !w-32 sm:!h-44 sm:!w-44 lg:!h-56 lg:!w-56" />
+          <div className={`grid gap-8 pb-14 pt-10 sm:pb-20 sm:pt-16 lg:items-center lg:gap-14 ${missionOpening ? 'lg:grid-cols-2' : 'lg:grid-cols-[auto_minmax(0,1fr)]'}`}>
+            {!missionOpening && <LineEmblem logoUrl={logoUrl} name={organization.name} size="xl" className="!h-32 !w-32 sm:!h-44 sm:!w-44 lg:!h-56 lg:!w-56" />}
             <div className="min-w-0">
+              {missionOpening && lead && <p className="line-label mb-4 text-[color:var(--line-accent)]">{lead}</p>}
               <h1 className="line-display break-words text-[3.6rem] sm:text-7xl lg:text-8xl">{organization.name}</h1>
-              {lead && <p className="mt-5 max-w-2xl text-lg text-white/85 sm:text-xl">{lead}</p>}
+              {!missionOpening && lead && <p className="mt-5 max-w-2xl text-lg text-white/85 sm:text-xl">{lead}</p>}
               {mission && <p className="mt-3 max-w-2xl text-base text-white/70">{mission}</p>}
             </div>
+            {missionOpening && bannerUrl && (
+              <figure className="line-artwork line-artwork-photo m-0 border-b-4 border-[color:var(--line-accent)]">
+                <img src={bannerUrl} alt="" className="aspect-[4/3] w-full object-cover" />
+              </figure>
+            )}
           </div>
         </div>
       </header>

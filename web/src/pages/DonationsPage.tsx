@@ -18,6 +18,7 @@ import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { formatDate, formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
 import { lineNavLinks } from '../components/themes/line/lineContent';
 
@@ -171,6 +172,21 @@ export function DonationsPage() {
 
   const backHref = tournament ? `/${tournament.slug}` : '/';
 
+  if (pack.line?.opening === 'mission' && featureDisabled && tournament) {
+    return (
+      <LineClosedPage
+        skin={pack.line.skin}
+        page="donate"
+        orgName={organization?.name || tournament.name}
+        logoUrl={branding.reversedLogoUrl || branding.organizationLogoUrl}
+        homeTo={withPreservedOrgParam('/', search)}
+        backTo={withPreservedOrgParam(backHref, search)}
+        title="Donations Unavailable"
+        message="Online donations are not currently enabled for this event."
+      />
+    );
+  }
+
   if (featureDisabled) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-6">
@@ -219,7 +235,8 @@ export function DonationsPage() {
       donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
     };
     const crestNav = lineNavLinks(tournament, lineLinks);
-    const lineLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+    const lineLogoUrl = (pack.line?.opening === 'mission' && branding.reversedLogoUrl)
+      || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
     const isOffline = summary.payment_mode === 'offline';
     const hasGifts = summary.total_raised_cents > 0 && summary.donor_count > 0;
     const labelClass = 'block text-sm font-semibold text-[color:var(--line-ink)] mb-1.5';

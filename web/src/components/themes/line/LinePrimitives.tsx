@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
 import './line.css';
 import '../crest/skin.css';
+import '../charity/skin.css';
 import { lineInitials, type LineNavLink } from './lineContent';
 
 export type { LineNavLink };
@@ -35,7 +36,7 @@ export function LineEmblem({ logoUrl, name, size, className = '', decorative = f
       <img
         src={logoUrl}
         alt={decorative ? '' : name ? `${name} logo` : 'Organization logo'}
-        className={`${EMBLEM_SIZES[size]} shrink-0 object-contain ${className}`}
+        className={`line-emblem ${EMBLEM_SIZES[size]} shrink-0 object-contain ${className}`}
         width={size === 'xl' ? 256 : size === 'lg' ? 128 : size === 'md' ? 56 : 36}
         height={size === 'xl' ? 256 : size === 'lg' ? 128 : size === 'md' ? 56 : 36}
         decoding="async"
@@ -69,10 +70,10 @@ interface LineTopBarProps {
 /** Thin bar inside the brand opening: emblem + name home link, page links on wider screens. */
 export function LineTopBar({ orgName, logoUrl, homeTo, links = [] }: LineTopBarProps) {
   return (
-    <div className="flex min-h-[64px] items-center justify-between gap-4 border-b border-[color:var(--line-accent-soft)] py-2">
+    <div className="line-topbar flex min-h-[64px] items-center justify-between gap-4 border-b border-[color:var(--line-accent-soft)] py-2">
       <Link to={homeTo} className="flex min-h-[44px] items-center gap-3 text-white">
-        <LineEmblem logoUrl={logoUrl} name={orgName} size="sm" decorative />
-        <span className="line-heading text-lg uppercase tracking-[0.06em]">{orgName}</span>
+        <LineEmblem logoUrl={logoUrl} name={orgName} size="sm" className={logoUrl ? "line-brand-emblem" : undefined} decorative />
+        <span className="line-brand-name line-heading text-lg uppercase tracking-[0.06em]">{orgName}</span>
       </Link>
       {links.length > 0 && (
         <nav aria-label="Event pages" className="hidden items-center gap-7 sm:flex">
@@ -227,7 +228,7 @@ export function LineFooter({ orgName, logoUrl, homeTo, links = [] }: LineFooterP
     <footer className="bg-[color:var(--line-deepest)] text-white">
       <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-8">
         <div className="flex items-center gap-4">
-          <LineEmblem logoUrl={logoUrl} name={orgName} size="md" decorative />
+          <LineEmblem logoUrl={logoUrl} name={orgName} size="md" className={logoUrl ? "line-brand-emblem" : undefined} decorative />
           <div>
             <Link to={homeTo} className="line-heading inline-flex min-h-[44px] items-center text-xl uppercase tracking-[0.06em]">
               {orgName}
@@ -256,20 +257,24 @@ export function LineFooter({ orgName, logoUrl, homeTo, links = [] }: LineFooterP
   );
 }
 
-export function LineOpeningArtwork({ logoUrl, orgName, photoUrl, photoAlt }: {
+export function LineOpeningArtwork({ logoUrl, orgName, photoUrl, photoAlt, showBadge = true, photoFirst = true }: {
   logoUrl: string | null;
   orgName: string;
   photoUrl: string | null;
   photoAlt: string;
+  showBadge?: boolean;
+  photoFirst?: boolean;
 }) {
   return (
-  <div className="order-first lg:order-none" data-photo-slot="event-photo">
+  <div className={photoFirst ? "order-first lg:order-none" : undefined} data-photo-slot="event-photo">
     {photoUrl ? (
-      <div className="relative overflow-hidden border border-[color:var(--line-accent-soft)]">
+      <div className="line-artwork relative overflow-hidden border border-[color:var(--line-accent-soft)]">
         <img src={photoUrl} alt={photoAlt} className="aspect-[4/3] w-full object-cover" />
-        <span className="absolute bottom-3 left-3 bg-[color:var(--line-brand)] p-1.5">
-          <LineEmblem logoUrl={logoUrl} name={orgName} size="md" decorative />
-        </span>
+        {showBadge && (
+          <span className="absolute bottom-3 left-3 bg-[color:var(--line-brand)] p-1.5">
+            <LineEmblem logoUrl={logoUrl} name={orgName} size="md" decorative />
+          </span>
+        )}
       </div>
     ) : (
       <div className="flex items-center lg:justify-center line-emblem-frame lg:border lg:border-[color:var(--line-accent-soft)] lg:p-2">
