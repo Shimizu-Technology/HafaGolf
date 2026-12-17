@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
 import { Button, Card } from '../components/ui';
 import { LiabilityWaiver } from '../components/LiabilityWaiver';
 import { PublicHero } from '../components/PublicHero';
@@ -31,9 +31,9 @@ import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
 import { useApplyBranding, resolvePublicImageUrl } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
-import { CrestButton, CrestFooter, CrestPageHeader, CrestTextLink } from '../components/themes/crest/CrestPrimitives';
-import { buildEventFacts, crestNavLinks, readableFee } from '../components/themes/crest/crestContent';
-import { ScorecardFacts } from '../components/themes/crest/Scorecard';
+import { LineButton, LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
+import { buildEventFacts, lineNavLinks, readableFee } from '../components/themes/line/lineContent';
+import { ScorecardFacts } from '../components/themes/line/Scorecard';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { isFeatureEnabled } from '../utils/features';
 import {
@@ -123,6 +123,7 @@ function StepIndicator({ stepNames, currentStep }: { stepNames: string[]; curren
 
 export const OrgRegistrationPage: React.FC = () => {
   const navigate = useNavigate();
+  const { search: lineSearch } = useLocation();
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const { organization, isLoading: orgLoading } = useOrganization();
   const orgSlug = organization?.slug || (!orgLoading ? getDefaultOrgSlug() : '');
@@ -563,18 +564,18 @@ export const OrgRegistrationPage: React.FC = () => {
   const totalAtCapacity = isAtCapacity(tournament);
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
-  const isCrest = branding.themePackId === 'crest-classic';
-  const crestSearch = typeof window !== 'undefined' ? window.location.search : '';
-  const crestLinks = {
-    hub: withPreservedOrgParam('/', crestSearch),
-    event: withPreservedOrgParam(`/${tournament.slug}`, crestSearch),
-    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, crestSearch),
-    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, crestSearch),
+  const isLine = Boolean(branding.themePack.line);
+  const lineLinks = {
+    hub: withPreservedOrgParam('/', lineSearch),
+    event: withPreservedOrgParam(`/${tournament.slug}`, lineSearch),
+    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, lineSearch),
+    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, lineSearch),
   };
-  const crestLogoUrl = branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
-  const crestOrgName = organization?.name || tournament.name;
+  const lineLogoUrl = (branding.themePack.line?.opening === 'mission' && branding.reversedLogoUrl)
+    || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const lineOrgName = organization?.name || tournament.name;
 
-  if (!tournament.can_register && isCrest) {
+  if (!tournament.can_register && isLine) {
     const publicOnlyFull = publicFull && !totalAtCapacity;
     const tournamentStatus = getTournamentPublicStatus(tournament);
     const isPreOpen = tournamentStatus.isPreOpen;
@@ -594,6 +595,7 @@ export const OrgRegistrationPage: React.FC = () => {
         : isPreOpen
           ? `Online player registration for ${tournament.name} has not opened yet.`
           : `Registration for ${tournament.name} is currently closed.`;
+    const missionOpening = branding.themePack.line?.opening === 'mission';
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
@@ -605,37 +607,45 @@ export const OrgRegistrationPage: React.FC = () => {
     const methodText =
       methods.length > 1 ? `${methods.slice(0, -1).join(', ')}, or ${methods[methods.length - 1]}` : methods[0];
     return (
-      <div className="crest-root min-h-screen" data-theme-pack={branding.themePackId} data-crest-page="register">
+      <div data-line-skin={branding.themePack.line?.skin} className={missionOpening ? "line-root flex min-h-screen flex-col" : "line-root min-h-screen"} data-theme-pack={branding.themePackId} data-line-page="register">
         <SignedInAdminBar />
-        <CrestPageHeader
-          orgName={crestOrgName}
-          logoUrl={crestLogoUrl}
-          homeTo={crestLinks.hub}
-          links={crestNavLinks(tournament, crestLinks)}
-          backTo={crestLinks.event}
+        <LinePageHeader
+          orgName={lineOrgName}
+          logoUrl={lineLogoUrl}
+          homeTo={lineLinks.hub}
+          links={lineNavLinks(tournament, lineLinks)}
+          backTo={lineLinks.event}
           backLabel={tournament.name}
           eyebrow="Player registration"
           title={title}
           subtitle={subtitle}
         >
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
-        </CrestPageHeader>
-        <main className="crest-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+        </LinePageHeader>
+        <main className={`line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16${missionOpening ? ' w-full flex-1' : ''}`}>
+          {missionOpening && !isPreOpen && !sponsorOn && !donateOn && (
+            <div className="flex flex-wrap gap-4">
+              <LineButton to={lineLinks.event} variant="brand">Back to Tournament</LineButton>
+              {tournament.raffle_enabled && (
+                <LineTextLink to={withPreservedOrgParam(`/${tournament.slug}/raffle`, lineSearch)}>View raffle</LineTextLink>
+              )}
+            </div>
+          )}
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
             {isPreOpen && (isOfflineMode || methodText) && (
-              <div className="border-t-2 border-[color:var(--crest-maroon)] pt-4">
-                <h2 className="crest-heading text-3xl text-[color:var(--crest-maroon)]">When it opens</h2>
+              <div className="border-t-2 border-[color:var(--line-brand)] pt-4">
+                <h2 className="line-heading text-3xl text-[color:var(--line-brand)]">When it opens</h2>
                 <p className="mt-3 text-lg">
                   {readableFee(tournament)}{isOfflineMode ? '. Pay on tournament day.' : `, paid by ${methodText}.`}
                 </p>
                 {tournament.team_size && tournament.team_size > 1 && !tournament.allow_partial_teams && (
-                  <p className="mt-2 crest-muted">Register your whole team of {tournament.team_size} together.</p>
+                  <p className="mt-2 line-muted">Register your whole team of {tournament.team_size} together.</p>
                 )}
               </div>
             )}
             {(sponsorOn || donateOn) && (
-              <div className="border-t-2 border-[color:var(--crest-maroon)] pt-4">
-                <h2 className="crest-heading text-3xl text-[color:var(--crest-maroon)]">Help now</h2>
+              <div className="border-t-2 border-[color:var(--line-brand)] pt-4">
+                <h2 className="line-heading text-3xl text-[color:var(--line-brand)]">Help now</h2>
                 <p className="mt-3 text-lg">
                   {sponsorOn && donateOn
                     ? 'Sponsorships and donations are open now.'
@@ -645,33 +655,33 @@ export const OrgRegistrationPage: React.FC = () => {
                 </p>
                 <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
                   {sponsorOn && (
-                    <CrestButton to={crestLinks.sponsor} variant="maroon">
+                    <LineButton to={lineLinks.sponsor} variant="brand">
                       Become a sponsor
-                    </CrestButton>
+                    </LineButton>
                   )}
                   {donateOn && (
-                    <CrestTextLink to={crestLinks.donate} className="justify-center text-[color:var(--crest-maroon)] sm:justify-start">
+                    <LineTextLink to={lineLinks.donate} className="justify-center text-[color:var(--line-brand)] sm:justify-start">
                       Donate
-                    </CrestTextLink>
+                    </LineTextLink>
                   )}
                 </div>
               </div>
             )}
           </div>
           {tournament.contact_name && (
-            <p className="mt-12 border-t border-[color:var(--crest-line-strong)] pt-4 crest-muted">
+            <p className="mt-12 border-t border-[color:var(--line-rule-strong)] pt-4 line-muted">
               Questions? Contact {tournament.contact_name}
               {tournament.contact_phone && ` at ${tournament.contact_phone}`}
               {tournament.contact_email && ` or ${tournament.contact_email}`}
             </p>
           )}
         </main>
-        <CrestFooter
-          orgName={crestOrgName}
-          logoUrl={crestLogoUrl}
+        <LineFooter
+          orgName={lineOrgName}
+          logoUrl={lineLogoUrl}
           description={organization?.description}
-          homeTo={crestLinks.hub}
-          links={crestNavLinks(tournament, crestLinks)}
+          homeTo={lineLinks.hub}
+          links={lineNavLinks(tournament, lineLinks)}
         />
       </div>
     );
@@ -725,14 +735,14 @@ export const OrgRegistrationPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-neutral-100" data-theme-pack={branding.themePackId} data-static-flow>
       <SignedInAdminBar />
-      {isCrest && (
-        <div className="crest-root">
-          <CrestPageHeader
-            orgName={crestOrgName}
-            logoUrl={crestLogoUrl}
-            homeTo={crestLinks.hub}
-            links={crestNavLinks(tournament, crestLinks)}
-            backTo={crestLinks.event}
+      {isLine && (
+        <div data-line-skin={branding.themePack.line?.skin} className="line-root">
+          <LinePageHeader
+            orgName={lineOrgName}
+            logoUrl={lineLogoUrl}
+            homeTo={lineLinks.hub}
+            links={lineNavLinks(tournament, lineLinks)}
+            backTo={lineLinks.event}
             backLabel={tournament.name}
             eyebrow={[tournament.event_date ? formatEventDate(tournament.event_date) : null, tournament.location_name]
               .filter(Boolean)
@@ -748,7 +758,7 @@ export const OrgRegistrationPage: React.FC = () => {
           />
         </div>
       )}
-      {!isCrest && (
+      {!isLine && (
       <PublicHero
         imageUrl={heroBannerUrl}
         imageAlt={`${tournament.name} registration header artwork`}

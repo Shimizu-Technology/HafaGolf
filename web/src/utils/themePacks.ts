@@ -59,7 +59,14 @@ export interface ThemePackSurfaceStyles {
   ctaSecondaryClass: string;
 }
 
+export interface LineTheme {
+  skin: string;
+  signature: 'shotgun-line' | 'mission-marker' | 'none';
+  opening?: 'mission';
+}
+
 export interface ThemePackDefinition {
+  line?: LineTheme;
   id: ThemePackId;
   name: string;
   shortTagline: string;
@@ -144,6 +151,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
 
   'charity-bright': {
     id: 'charity-bright',
+    line: { skin: 'charity-bright', signature: 'mission-marker', opening: 'mission' },
     name: 'Charity Bright',
     shortTagline: 'Full-width photography & a community spotlight',
     description:
@@ -270,6 +278,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
 
   'crest-classic': {
     id: 'crest-classic',
+    line: { skin: 'crest-classic', signature: 'shotgun-line' },
     name: 'Crest Classic',
     shortTagline: 'Collegiate crest framing & high-contrast borders',
     description:

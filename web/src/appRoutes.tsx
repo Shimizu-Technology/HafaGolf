@@ -17,17 +17,8 @@ import {
 
 // Import public pages directly (NOT via ./pages barrel) so admin pages and @clerk/react
 // are completely excluded from the public client domain bundle.
-import { OrganizationLandingPage } from './pages/OrganizationLandingPage';
-import { SponsorPortalPage } from './pages/SponsorPortalPage';
-import { PaymentSuccessPage } from './pages/PaymentSuccessPage';
-import { PaymentCancelPage } from './pages/PaymentCancelPage';
-import { GolferLoginPage } from './pages/GolferLoginPage';
-import { GolferVerifyPage } from './pages/GolferVerifyPage';
-import { GolferDashboardPage } from './pages/GolferDashboardPage';
-import { ScorecardPage } from './pages/ScorecardPage';
 import { OrgTournamentPage } from './pages/OrgTournamentPage';
-import { OrgRegistrationSuccessPage } from './pages/OrgRegistrationSuccessPage';
-import { RaffleBoardPage } from './pages/RaffleBoardPage';
+import { OrganizationLandingPage } from './pages/OrganizationLandingPage';
 
 function lazyPublicPage(load: () => Promise<{ default: ComponentType }>) {
   return lazy(() => load().catch((cause: unknown) => {
@@ -35,7 +26,7 @@ function lazyPublicPage(load: () => Promise<{ default: ComponentType }>) {
   }));
 }
 
-// Keep the registration and giving flows off the tournament's initial route bundle.
+// Keep secondary public flows off the tournament's initial route bundle.
 const OrgRegistrationPage = lazyPublicPage(() =>
   import('./pages/OrgRegistrationPage').then((module) => ({ default: module.OrgRegistrationPage }))
 );
@@ -46,6 +37,34 @@ const DonationsPage = lazyPublicPage(() =>
   import('./pages/DonationsPage').then((module) => ({ default: module.DonationsPage }))
 );
 
+const RaffleBoardPage = lazyPublicPage(() =>
+  import('./pages/RaffleBoardPage').then((module) => ({ default: module.RaffleBoardPage }))
+);
+
+const SponsorPortalPage = lazyPublicPage(() =>
+  import('./pages/SponsorPortalPage').then((module) => ({ default: module.SponsorPortalPage }))
+);
+const OrgRegistrationSuccessPage = lazyPublicPage(() =>
+  import('./pages/OrgRegistrationSuccessPage').then((module) => ({ default: module.OrgRegistrationSuccessPage }))
+);
+const GolferDashboardPage = lazyPublicPage(() =>
+  import('./pages/GolferDashboardPage').then((module) => ({ default: module.GolferDashboardPage }))
+);
+const ScorecardPage = lazyPublicPage(() =>
+  import('./pages/ScorecardPage').then((module) => ({ default: module.ScorecardPage }))
+);
+const PaymentSuccessPage = lazyPublicPage(() =>
+  import('./pages/PaymentSuccessPage').then((module) => ({ default: module.PaymentSuccessPage }))
+);
+const PaymentCancelPage = lazyPublicPage(() =>
+  import('./pages/PaymentCancelPage').then((module) => ({ default: module.PaymentCancelPage }))
+);
+const GolferLoginPage = lazyPublicPage(() =>
+  import('./pages/GolferLoginPage').then((module) => ({ default: module.GolferLoginPage }))
+);
+const GolferVerifyPage = lazyPublicPage(() =>
+  import('./pages/GolferVerifyPage').then((module) => ({ default: module.GolferVerifyPage }))
+);
 const LazyAdminRoutesApp = lazy(() => import('./admin/AdminRoutesApp'));
 const LazyLeaderboardPage = lazy(() =>
   import('./pages/LeaderboardPage').then((module) => ({ default: module.LeaderboardPage }))
@@ -79,22 +98,24 @@ function TenantPublicWrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DeferredPublicPage({ children }: { children: React.ReactNode }) {
+function PublicPageSuspense({ children }: { children: React.ReactNode }) {
   return (
-    <TenantPublicWrapper>
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-brand-50 px-6 pt-16 text-brand-900">
-            <p role="status" className="mx-auto max-w-lg border-t border-accent-600/50 pt-4 font-theme-heading text-sm font-semibold uppercase tracking-widest">
-              Loading page…
-            </p>
-          </div>
-        }
-      >
-        {children}
-      </Suspense>
-    </TenantPublicWrapper>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-brand-50 px-6 pt-16 text-brand-900">
+          <p role="status" className="mx-auto max-w-lg border-t border-accent-600/50 pt-4 font-theme-heading text-sm font-semibold uppercase tracking-widest">
+            Loading page…
+          </p>
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
   );
+}
+
+function DeferredPublicPage({ children }: { children: React.ReactNode }) {
+  return <TenantPublicWrapper><PublicPageSuspense>{children}</PublicPageSuspense></TenantPublicWrapper>;
 }
 
 function AdminOriginRedirect() {
@@ -285,18 +306,18 @@ export const appRoutes = createRoutesFromElements(
       }
     />
 
-    <Route path="/sponsor-portal" element={<TenantPublicWrapper><SponsorPortalPage /></TenantPublicWrapper>} />
-    <Route path="/sponsor-portal/login" element={<TenantPublicWrapper><SponsorPortalPage /></TenantPublicWrapper>} />
+    <Route path="/sponsor-portal" element={<DeferredPublicPage><SponsorPortalPage /></DeferredPublicPage>} />
+    <Route path="/sponsor-portal/login" element={<DeferredPublicPage><SponsorPortalPage /></DeferredPublicPage>} />
 
     <Route path="/admin/*" element={<AdminBoundaryRoute />} />
 
-    <Route path="/payment/success" element={<PaymentSuccessPage />} />
-    <Route path="/payment/cancel" element={<PaymentCancelPage />} />
+    <Route path="/payment/success" element={<PublicPageSuspense><PaymentSuccessPage /></PublicPageSuspense>} />
+    <Route path="/payment/cancel" element={<PublicPageSuspense><PaymentCancelPage /></PublicPageSuspense>} />
 
-    <Route path="/score" element={<GolferAuthProvider><GolferLoginPage /></GolferAuthProvider>} />
-    <Route path="/score/verify" element={<GolferAuthProvider><GolferVerifyPage /></GolferAuthProvider>} />
-    <Route path="/golfer/dashboard" element={<GolferAuthProvider><GolferDashboardPage /></GolferAuthProvider>} />
-    <Route path="/golfer/scorecard" element={<GolferAuthProvider><ScorecardPage /></GolferAuthProvider>} />
+    <Route path="/score" element={<GolferAuthProvider><PublicPageSuspense><GolferLoginPage /></PublicPageSuspense></GolferAuthProvider>} />
+    <Route path="/score/verify" element={<GolferAuthProvider><PublicPageSuspense><GolferVerifyPage /></PublicPageSuspense></GolferAuthProvider>} />
+    <Route path="/golfer/dashboard" element={<GolferAuthProvider><PublicPageSuspense><GolferDashboardPage /></PublicPageSuspense></GolferAuthProvider>} />
+    <Route path="/golfer/scorecard" element={<GolferAuthProvider><PublicPageSuspense><ScorecardPage /></PublicPageSuspense></GolferAuthProvider>} />
 
     <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<DeferredPublicPage><SponsorCheckoutPage /></DeferredPublicPage>} />
     <Route path="/:orgSlug/sponsor" element={<DeferredPublicPage><SponsorCheckoutPage /></DeferredPublicPage>} />
@@ -305,7 +326,7 @@ export const appRoutes = createRoutesFromElements(
 
     <Route path="/:tournamentSlug" element={<TenantPublicWrapper><OrgTournamentPage /></TenantPublicWrapper>} />
     <Route path="/:tournamentSlug/register" element={<DeferredPublicPage><OrgRegistrationPage /></DeferredPublicPage>} />
-    <Route path="/:tournamentSlug/success" element={<TenantPublicWrapper><OrgRegistrationSuccessPage /></TenantPublicWrapper>} />
+    <Route path="/:tournamentSlug/success" element={<DeferredPublicPage><OrgRegistrationSuccessPage /></DeferredPublicPage>} />
     <Route
       path="/:tournamentSlug/leaderboard"
       element={
@@ -316,7 +337,7 @@ export const appRoutes = createRoutesFromElements(
         </TenantPublicWrapper>
       }
     />
-    <Route path="/:tournamentSlug/raffle" element={<TenantPublicWrapper><RaffleBoardPage /></TenantPublicWrapper>} />
+    <Route path="/:tournamentSlug/raffle" element={<DeferredPublicPage><RaffleBoardPage /></DeferredPublicPage>} />
 
     <Route path="*" element={<Navigate to="/" replace />} />
   </Route>

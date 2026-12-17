@@ -39,6 +39,7 @@ describe('Raffle Management', () => {
   let ticketRows: Record<string, unknown>[];
 
   beforeEach(async () => {
+    vi.useFakeTimers();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     mount = document.createElement('div');
     document.body.append(mount);
@@ -256,7 +257,6 @@ describe('Raffle Management', () => {
   });
 
   it('updates delivery badges from the receipt after a resend without reloading the page', async () => {
-    vi.useFakeTimers();
     const delivery = (status: string) => ({
       sms: { status, error_text: status === 'failed' ? 'Invalid recipient' : null },
       needs_attention: status !== 'delivered',
@@ -295,7 +295,8 @@ describe('Raffle Management', () => {
   });
 
   it('returns to the remaining Needs Attention tickets when a receipt clears the last page', async () => {
-    vi.useFakeTimers();
+    // Finish the search debounce scheduled on mount before moving to page two.
+    await act(async () => vi.advanceTimersByTimeAsync(300));
     const failed = {
       ...ticketRows[0], purchaser_phone: '+12025550131',
       delivery_status: { sms: { status: 'failed' }, needs_attention: true },

@@ -19,19 +19,19 @@ export function ScorecardFacts({ facts, className = '' }: { facts: ScorecardFact
   return (
     <dl
       data-scorecard="facts"
-      className={`crest-card grid grid-cols-2 ${desktopCols} ${className}`}
-      style={{ gap: '1px', background: 'var(--crest-gold-soft)' }}
+      className={`line-card grid grid-cols-2 ${desktopCols} ${className}`}
+      style={{ gap: '1px', background: 'var(--line-accent-soft)' }}
     >
       {facts.map((fact, index) => (
         <div
           key={fact.label}
-          className={`bg-[color:var(--crest-maroon)] px-4 py-3.5 sm:px-5 sm:py-4 ${
+          className={`bg-[color:var(--line-brand)] px-4 py-3.5 sm:px-5 sm:py-4 ${
             facts.length % 2 === 1 && index === facts.length - 1 ? 'col-span-2 lg:col-span-1' : ''
           }`}
         >
-          <dt className="crest-label text-[color:var(--crest-gold)]">{fact.label}</dt>
-          <dd className="crest-num mt-1.5 text-2xl leading-none text-white sm:text-[1.7rem]">{fact.value}</dd>
-          {fact.detail && <dd className="mt-1.5 text-sm leading-snug text-white/70">{fact.detail}</dd>}
+          <dt className="line-label text-[color:var(--line-accent)]">{fact.label}</dt>
+          <dd className="line-num mt-1.5 text-2xl leading-none text-white sm:text-[1.7rem]">{fact.value}</dd>
+          {fact.detail && <dd className="mt-1.5 text-sm leading-snug text-[color:var(--line-on-brand-detail)]">{fact.detail}</dd>}
         </div>
       ))}
     </dl>
@@ -72,7 +72,7 @@ function useShotgunLine(enabled: boolean) {
       const segment = 1 / lines.length;
       lines.forEach((line, index) => {
         const local = Math.min(1, Math.max(0, (progress - index * segment) / segment));
-        line.style.setProperty('--crest-line-progress', local.toFixed(3));
+        line.style.setProperty('--line-rule-progress', local.toFixed(3));
       });
     };
     const onScroll = () => {
@@ -110,7 +110,7 @@ function useShotgunLine(enabled: boolean) {
       observer.disconnect();
       stopListening();
       if (frame) window.cancelAnimationFrame(frame);
-      lines.forEach((line) => line.style.removeProperty('--crest-line-progress'));
+      lines.forEach((line) => line.style.removeProperty('--line-rule-progress'));
     };
   }, [enabled]);
 
@@ -147,41 +147,41 @@ export function HoleCard({ totalHoles, signature = false, tone = 'paper', captio
         ref={containerRef}
         data-scorecard="holes"
         data-signature={signature ? 'shotgun-line' : undefined}
-        className={`flex flex-col gap-3 lg:flex-row lg:gap-0 ${deep ? 'text-white' : 'text-[color:var(--crest-ink)]'}`}
+        className={`flex flex-col gap-3 lg:flex-row lg:gap-0 ${deep ? 'text-white' : 'text-[color:var(--line-ink)]'}`}
       >
         {rows.map((row) => (
           <div
             key={row.label}
             className={`flex min-w-0 flex-1 border ${
-              deep ? 'border-[color:var(--crest-gold-soft)]' : 'border-[color:var(--crest-line-strong)]'
+              deep ? 'border-[color:var(--line-accent-soft)]' : 'border-[color:var(--line-rule-strong)]'
             } lg:[&:not(:first-child)]:border-l-0`}
           >
             <div
               className={`flex w-12 shrink-0 flex-col items-center justify-center border-r sm:w-14 ${
-                deep ? 'border-[color:var(--crest-gold-soft)] bg-white/5' : 'border-[color:var(--crest-line-strong)] bg-white/60'
+                deep ? 'border-[color:var(--line-accent-soft)] bg-white/5' : 'border-[color:var(--line-rule-strong)] bg-white/60'
               }`}
             >
-              <span className={`crest-label ${deep ? 'text-[color:var(--crest-gold)]' : 'text-[color:var(--crest-maroon)]'}`}>
+              <span className={`line-label ${deep ? 'text-[color:var(--line-accent)]' : 'text-[color:var(--line-brand)]'}`}>
                 {row.label}
               </span>
-              <span className={`crest-num text-sm ${deep ? 'text-white/70' : 'crest-muted'}`}>{row.holes.length}</span>
+              <span className={`line-num text-sm ${deep ? 'text-white/70' : 'line-muted'}`}>{row.holes.length}</span>
             </div>
-            <ol className="crest-holes relative m-0 min-w-0 flex-1 list-none p-0" aria-label={`Holes ${row.holes[0]} to ${row.holes[row.holes.length - 1]}`}>
+            <ol className="line-holes relative m-0 min-w-0 flex-1 list-none p-0" aria-label={`Holes ${row.holes[0]} to ${row.holes[row.holes.length - 1]}`}>
               {row.holes.map((hole) => (
                 <li
                   key={hole}
-                  className={`crest-hole ${deep ? '!border-[color:var(--crest-gold-soft)]' : ''}`}
+                  className={`line-hole ${deep ? '!border-[color:var(--line-accent-soft)]' : ''}`}
                 >
-                  <span className="crest-num text-lg sm:text-xl lg:text-2xl">{hole}</span>
+                  <span className="line-num text-lg sm:text-xl lg:text-2xl">{hole}</span>
                 </li>
               ))}
-              {signature && <span aria-hidden="true" data-shotgun-line className="crest-shotgun-line" />}
+              {signature && <span aria-hidden="true" data-shotgun-line className="line-shotgun-line" />}
             </ol>
           </div>
         ))}
       </div>
       {caption && (
-        <figcaption className={`mt-3 text-sm ${deep ? 'text-white/70' : 'crest-muted'}`}>{caption}</figcaption>
+        <figcaption className={`mt-3 text-sm ${deep ? 'text-white/70' : 'line-muted'}`}>{caption}</figcaption>
       )}
     </figure>
   );
