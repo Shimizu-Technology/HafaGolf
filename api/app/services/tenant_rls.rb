@@ -132,14 +132,12 @@ module TenantRls
     quoted_role = connection.quote_column_name(role_name)
     exists = connection.select_value("SELECT 1 FROM pg_roles WHERE rolname = #{connection.quote(role_name)}")
 
-    if exists
-      if password.present?
-        connection.execute("ALTER ROLE #{quoted_role} WITH LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD #{connection.quote(password)}")
-      end
-    elsif password.present?
-      connection.execute("CREATE ROLE #{quoted_role} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD #{connection.quote(password)}")
-    else
-      connection.execute("CREATE ROLE #{quoted_role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE")
+    flags = "NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE"
+    login = password.present? ? "LOGIN #{flags} PASSWORD #{connection.quote(password)}" : "NOLOGIN #{flags}"
+    created = !exists && create_app_role!(connection, "CREATE ROLE #{quoted_role} #{login}")
+
+    if !created && password.present?
+      connection.execute("ALTER ROLE #{quoted_role} WITH #{login}")
     end
 
     connection.execute("GRANT USAGE ON SCHEMA public TO #{quoted_role}")
@@ -148,6 +146,20 @@ module TenantRls
     connection.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO #{quoted_role}")
     connection.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO #{quoted_role}")
   end
+
+  def create_app_role!(connection, sql)
+    # Roll back only CREATE ROLE if a concurrent worker already created it.
+    connection.transaction(requires_new: true) { connection.execute(sql) }
+    true
+  rescue ActiveRecord::StatementInvalid => error
+    cause = error.cause
+    raise unless cause.is_a?(PG::DuplicateObject) ||
+      (cause.is_a?(PG::UniqueViolation) &&
+       cause.result&.error_field(PG::Result::PG_DIAG_CONSTRAINT_NAME) == "pg_authid_rolname_index")
+
+    false
+  end
+  private_class_method :create_app_role!
 
   def status(connection = ActiveRecord::Base.connection)
     role_row = connection.select_one(<<~SQL.squish)
