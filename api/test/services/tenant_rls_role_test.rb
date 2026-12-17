@@ -11,6 +11,14 @@ class TenantRlsRoleTest < ActiveSupport::TestCase
     @connection.execute("ALTER ROLE #{@connection.quote_column_name(@role_name)} NOLOGIN")
   end
 
+  teardown do
+    next unless @role_name && @connection.select_value("SELECT 1 FROM pg_roles WHERE rolname = #{@connection.quote(@role_name)}")
+
+    quoted_role = @connection.quote_column_name(@role_name)
+    @connection.execute("DROP OWNED BY #{quoted_role}")
+    @connection.execute("DROP ROLE IF EXISTS #{quoted_role}")
+  end
+
   test "losing a role creation race preserves the winner's login and password and applies grants" do
     @connection.execute("REVOKE SELECT ON TABLE public.tournaments FROM #{@connection.quote_column_name(@role_name)}")
     winner = role_state
