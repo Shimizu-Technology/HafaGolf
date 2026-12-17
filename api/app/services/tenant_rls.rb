@@ -134,10 +134,10 @@ module TenantRls
 
     flags = "NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE"
     login = password.present? ? "LOGIN #{flags} PASSWORD #{connection.quote(password)}" : "NOLOGIN #{flags}"
-    created = !exists && create_app_role!(connection, "CREATE ROLE #{quoted_role} #{login}")
-
-    if !created && password.present?
-      connection.execute("ALTER ROLE #{quoted_role} WITH #{login}")
+    if exists
+      connection.execute("ALTER ROLE #{quoted_role} WITH #{login}") if password.present?
+    else
+      create_app_role!(connection, "CREATE ROLE #{quoted_role} #{login}")
     end
 
     connection.execute("GRANT USAGE ON SCHEMA public TO #{quoted_role}")
