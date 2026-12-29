@@ -106,7 +106,9 @@ class QaRegistrationAndPaymentModesTest < ActionDispatch::IntegrationTest
                { name: "Alice One", email: "alice1@example.test", phone: "+16715550101", waiver_accepted: true },
                { name: "Bob Two", waiver_accepted: true }
              ]
-           }
+           },
+           entry_for: "field",
+           expected_total_cents: 30_000
          },
          as: :json
     assert_response :created
@@ -129,7 +131,9 @@ class QaRegistrationAndPaymentModesTest < ActionDispatch::IntegrationTest
                { name: "P3", waiver_accepted: true },
                { name: "P4", waiver_accepted: true }
              ]
-           }
+           },
+           entry_for: "field",
+           expected_total_cents: 60_000
          },
          as: :json
     assert_response :created
@@ -150,7 +154,9 @@ class QaRegistrationAndPaymentModesTest < ActionDispatch::IntegrationTest
              team_members: [
                { name: "Staff Golfer", email: "staff@example.test", phone: "+16715550109", waiver_accepted: true }
              ]
-           }
+           },
+           entry_for: "field",
+           expected_total_cents: 9_000
          },
          as: :json
 
@@ -295,7 +301,9 @@ class QaRegistrationAndPaymentModesTest < ActionDispatch::IntegrationTest
                { name: "Stripe Cap", email: "stripe-cap@example.test", phone: "+16715550201", waiver_accepted: true },
                { name: "Stripe Two", waiver_accepted: true }
              ]
-           }
+           },
+           entry_for: "field",
+           expected_total_cents: 30_000
          },
          as: :json
     assert_response :created

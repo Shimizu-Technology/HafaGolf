@@ -277,7 +277,10 @@ class Golfer < ApplicationRecord
   end
 
   # What this golfer owes: the price saved with the entry, add-ons included. Older records may have none.
+  # An imported entry is also a team registration, and that is the one organizers edit, so it decides.
   def amount_due_cents
+    return registration.amount_due_cents if registration
+
     return payment_amount_cents if payment_amount_cents.to_i.positive?
 
     expected_entry_fee_cents + add_ons_total_cents

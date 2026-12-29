@@ -25,6 +25,9 @@ module Api
 
         tournament = record.tournament
         organization = tournament.organization
+        amount_due = TenantContext.with_organization(organization.id) { record.amount_due_cents }
+        return render_amount_changed(amount_due) if amount_changed?(amount_due)
+
         payment_config = organization.effective_payment_config
         adapter = Payments::Resolver.for(organization, config: payment_config)
 
@@ -42,7 +45,6 @@ module Api
           return
         end
 
-        amount_due = TenantContext.with_organization(organization.id) { record.amount_due_cents }
         open_session = open_checkout_session(adapter, record, amount_due)
         return if performed?
         if open_session
@@ -514,12 +516,19 @@ module Api
         org_config = tournament.organization.effective_payment_config
         payment_url = nil
         already_paid = false
+        changed_amount = nil
 
         TenantContext.with_organization(tournament.organization_id) do
           ActiveRecord::Base.transaction(requires_new: true) do
             record.lock!
             if record.payment_status == "paid"
               already_paid = true
+              next
+            end
+
+            amount_due = record.amount_due_cents
+            if amount_changed?(amount_due)
+              changed_amount = amount_due
               next
             end
 
@@ -544,6 +553,8 @@ module Api
           render json: { error: "Already paid" }, status: :unprocessable_entity
           return
         end
+
+        return render_amount_changed(changed_amount) if changed_amount
 
         if payment_url.blank?
           render json: { error: "External checkout URL is not configured for this event." }, status: :unprocessable_entity
@@ -623,6 +634,20 @@ module Api
         return nil unless verify_tenant_match!(record.tournament.organization_id, status: :not_found, message: "Registration not found")
 
         record
+      end
+
+      # The page sends the amount on its Pay button, so nobody is sent to pay one they haven't seen.
+      def amount_changed?(amount_due)
+        shown = params[:expected_amount_cents]
+        shown.present? && shown.to_s != amount_due.to_s
+      end
+
+      def render_amount_changed(amount_due)
+        render json: {
+          code: "total_changed",
+          error: "The amount for this entry has changed. Nothing was charged.",
+          amount_due_cents: amount_due
+        }, status: :conflict
       end
 
       def checkout_payload(record, session)
@@ -938,7 +963,7 @@ module Api
         end
 
         golfer = record
-        entry_fee = golfer.amount_due_cents
+        entry_fee = TenantContext.with_organization(golfer.tournament.organization_id) { golfer.amount_due_cents }
         emails_sent = false
         already_paid = false
 
@@ -1027,7 +1052,7 @@ module Api
       end
 
       def handle_test_mode_confirm_registration(registration)
-        entry_fee = registration.amount_due_cents
+        entry_fee = TenantContext.with_organization(registration.tournament.organization_id) { registration.amount_due_cents }
         already_paid = false
 
         TenantContext.with_organization(registration.tournament.organization_id) do

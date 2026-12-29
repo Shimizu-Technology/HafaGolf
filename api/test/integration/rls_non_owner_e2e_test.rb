@@ -216,6 +216,12 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
       assert_equal total, JSON.parse(response.body).dig("registration", "payment_amount_cents")
       assert_equal "1× Mulligan", JSON.parse(response.body).dig("registration", "add_ons_summary")
 
+      # A started checkout is asked about with this organization's own settings, read inside its scope.
+      # There is no processor to ask here, so payment is not offered.
+      TenantContext.with_organization(@org_a) { Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_started") }
+      post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+      assert_equal "checking", JSON.parse(response.body)["state"]
+
       post "/api/v1/tournaments/#{@tournament_b.id}/registrations/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
       assert_response :not_found
       post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json

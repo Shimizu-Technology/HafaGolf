@@ -10,7 +10,7 @@ class GolferMailer < ApplicationMailer
     @is_confirmed = @status == "confirmed"
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = calculate_entry_fee(golfer)
+    @amount_due = golfer.amount_due_cents / 100.0
     @payment_type = golfer.payment_type
     @is_swipe_simple = golfer.payment_type == "swipe_simple"
     @is_employee = golfer.is_employee
@@ -34,7 +34,7 @@ class GolferMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = (golfer.payment_amount_cents || calculate_entry_fee_cents(golfer)).to_f / 100
+    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
     set_org_branding
 
     tournament_name = @tournament&.name || "the event"
@@ -52,7 +52,7 @@ class GolferMailer < ApplicationMailer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
     @is_employee = golfer.is_employee
-    @entry_fee = (golfer.payment_amount_cents || calculate_entry_fee_cents(golfer)).to_f / 100
+    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
     set_org_branding
 
     subject = @is_confirmed ?
@@ -66,7 +66,7 @@ class GolferMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = calculate_entry_fee(golfer)
+    @amount_due = golfer.amount_due_cents / 100.0
     @swipe_simple_url = @tournament&.swipe_simple_url.presence ||
                         @organization&.effective_payment_config&.external_checkout_url.presence
     set_org_branding
@@ -126,7 +126,7 @@ class GolferMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = calculate_entry_fee(golfer)
+    @amount_due = golfer.amount_due_cents / 100.0
     @payment_link = golfer.payment_link_url
     set_org_branding
 
@@ -148,15 +148,5 @@ class GolferMailer < ApplicationMailer
       to: golfer.partner_email,
       subject: "#{tournament_name} — You've Been Registered!"
     )
-  end
-
-  private
-
-  def calculate_entry_fee(golfer)
-    calculate_entry_fee_cents(golfer).to_f / 100
-  end
-
-  def calculate_entry_fee_cents(golfer)
-    golfer.expected_entry_fee_cents
   end
 end

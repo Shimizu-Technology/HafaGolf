@@ -182,7 +182,9 @@ class AddonsAndSponsorCheckTest < ActionDispatch::IntegrationTest
            add_ons: [
              { add_on_id: mulligan.id, quantity: 2, unit_price_cents: 1 },
              { add_on_id: super_ticket.id, quantity: 1, unit_price_cents: 1 }
-           ]
+           ],
+           entry_for: "field",
+           expected_total_cents: 24_000
          },
          as: :json
     assert_response :created

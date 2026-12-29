@@ -8,7 +8,7 @@ class AdminMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = calculate_entry_fee(golfer)
+    @entry_fee = golfer.amount_due_cents / 100.0
     admin_emails = resolve_admin_emails(@organization)
 
     return unless admin_emails.any?
@@ -21,7 +21,7 @@ class AdminMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = calculate_entry_fee(golfer)
+    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
     admin_emails = resolve_admin_emails(@organization)
 
     return unless admin_emails.any?
@@ -37,7 +37,7 @@ class AdminMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = (@golfer.payment_amount_cents || calculate_entry_fee_cents(golfer)).to_f / 100
+    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
     admin_emails = resolve_admin_emails(@organization)
 
     return unless admin_emails.any?
@@ -50,7 +50,7 @@ class AdminMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = calculate_entry_fee(golfer)
+    @entry_fee = golfer.amount_due_cents / 100.0
     @payment_link = golfer.payment_link_url
     admin_emails = resolve_admin_emails(@organization)
 
@@ -65,13 +65,5 @@ class AdminMailer < ApplicationMailer
     return organization.admin_notification_emails if organization.present?
 
     ENV["PLATFORM_ADMIN_EMAIL"].to_s.split(",").map(&:strip).reject(&:blank?)
-  end
-
-  def calculate_entry_fee(golfer)
-    calculate_entry_fee_cents(golfer).to_f / 100
-  end
-
-  def calculate_entry_fee_cents(golfer)
-    golfer.expected_entry_fee_cents
   end
 end

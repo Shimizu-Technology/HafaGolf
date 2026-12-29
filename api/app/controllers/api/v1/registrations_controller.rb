@@ -53,9 +53,10 @@ module Api
       # POST /api/v1/tournaments/:tournament_id/registrations
       # Public registration supporting 1, 2, or 4 players (+ partial teams when allowed)
       #
-      # The page may say what the golfer agreed to: `entry_for` ("field" or "waitlist") and
+      # The page says what the golfer agreed to: `entry_for` ("field" or "waitlist") and
       # `expected_total_cents`. If either is no longer true, nothing is saved and the answer is a 409
-      # with a `code`, the total as it is now, and the open places. Without them it behaves as before.
+      # with a `code`, the total as it is now, and the open places. A page that sends neither is an
+      # old one still open somewhere: nothing is saved and it is told to refresh.
       def create
         org = resolve_public_organization
         result = nil
@@ -185,6 +186,7 @@ module Api
               result = {
                 registration: registration,
                 organization_id: tournament.organization_id,
+                amount_due_cents: registration.amount_due_cents,
                 capacity_summary: tournament.capacity_summary,
                 message: registration.registration_status == "confirmed" ?
                   "Your spot is confirmed!" :
@@ -215,6 +217,7 @@ module Api
 
           render json: {
             registration: serialized,
+            amount_due_cents: result[:amount_due_cents],
             capacity_summary: result[:capacity_summary],
             message: result[:message]
           }, status: :created
@@ -227,21 +230,34 @@ module Api
       def resume
         token = params[:payment_token].to_s.strip
         saved = nil
+        adapter = nil
+        started_checkouts = []
 
         run_public_create(resolve_public_organization) do |tournament|
           next if tournament.nil? || token.blank?
 
           registration = tournament.registrations
-                                   .includes(:team_members, golfer_add_ons: :tournament_add_on)
+                                   .includes(:team_members, :golfer, golfer_add_ons: :tournament_add_on)
                                    .find_by(payment_token: token)
-          saved = saved_entry_json(registration) if registration
+          next unless registration
+
+          saved = saved_entry_json(registration)
+          next unless saved[:state] == "unpaid"
+
+          started_checkouts = entry_records(registration).filter_map(&:stripe_checkout_session_id).uniq
+                                                         .reject { |id| id.start_with?("test_") }
+          adapter = Payments::Resolver.for(tournament.organization, config: tournament.organization.effective_payment_config) if started_checkouts.any?
         end
+
+        # The processor is asked outside the database transaction.
+        saved[:state] = "checking" unless started_checkouts.all? { |id| checkout_unpaid?(adapter, id) }
 
         response.set_header("Cache-Control", "no-store")
         if saved
           render json: saved
         else
-          render json: { error: "Entry not found" }, status: :not_found
+          # The code tells the page this is an answer about the entry, not a missing address.
+          render json: { error: "Entry not found", code: "entry_not_found" }, status: :not_found
         end
       end
 
@@ -673,8 +689,33 @@ module Api
         end
       end
 
+      # An imported entry is also a golfer record with the same token. Payment may be on either one.
+      def entry_records(registration)
+        golfer = registration.golfer
+        [registration, (golfer if golfer && golfer.payment_token == registration.payment_token)].compact
+      end
+
+      # True only when the processor itself says this checkout has not been paid.
+      def checkout_unpaid?(adapter, session_id)
+        return false unless adapter.configured?
+
+        session = adapter.retrieve_checkout_session(session_id)
+        session.payment_status != "paid" && session.status.in?(%w[open expired])
+      rescue Stripe::StripeError => e
+        Rails.logger.warn("Could not check a started checkout: #{e.message}")
+        false
+      end
+
       # Called under the tournament lock, before saving. Nil when the golfer agreed to what would be saved.
       def agreement_conflict(tournament:, registration:, player_count:, add_ons_total_cents:)
+        if params[:entry_for].blank? || params[:expected_total_cents].blank?
+          return {
+            code: "page_outdated",
+            errors: ["This page has been updated since you opened it. Refresh it, then fill it in again. Nothing was saved."],
+            status: :conflict
+          }
+        end
+
         status = tournament.registration_status_for_new_entry(
           player_count: player_count,
           registration_source: "public",
@@ -685,13 +726,13 @@ module Api
         total = registration.payment_amount_cents
 
         code, message =
-          if %w[field waitlist].include?(asked_for) && asked_for != outcome
+          if asked_for != outcome
             if outcome == "field"
               ["spot_available", "A spot is open, so this would not be a waitlist entry. Nothing was saved."]
             else
               ["waitlist_only", "Only the waitlist has room for this entry now. Nothing was saved."]
             end
-          elsif !params[:expected_total_cents].nil? && params[:expected_total_cents].to_s != total.to_s
+          elsif params[:expected_total_cents].to_s != total.to_s
             ["total_changed", "The total has changed. Nothing was saved."]
           end
         return unless code
@@ -710,11 +751,16 @@ module Api
       end
 
       def saved_entry_json(registration)
+        records = entry_records(registration)
+        entered = records.map(&:registration_status)
+        paid = records.map(&:payment_status)
         state =
-          if registration.cancelled? then "cancelled"
-          elsif registration.payment_status == "paid" then "paid"
-          elsif registration.payment_status.in?(%w[refunded disputed]) then "closed"
-          elsif registration.registration_status == "waitlist" then "waitlist"
+          if entered.include?("cancelled") then "cancelled"
+          elsif paid.include?("paid") then "paid"
+          elsif paid.intersect?(%w[refunded disputed]) then "closed"
+          elsif entered.include?("waitlist") then "waitlist"
+          # Sent to an outside payment page. Only the organizer can see whether it was paid there.
+          elsif paid.include?("pending") then "checking"
           else "unpaid"
           end
 

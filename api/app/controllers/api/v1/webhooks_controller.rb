@@ -571,14 +571,14 @@ module Api
 
         golfer = scoped_golfer_relation(scope_organization_id).find_by(stripe_checkout_session_id: session.id)
         if golfer
-          golfer.update(stripe_checkout_session_id: nil)
+          clear_expired_checkout(golfer, session)
           Rails.logger.info("Cleared expired checkout session for golfer #{golfer.id}")
           return
         end
 
         registration = scoped_registration_relation(scope_organization_id).find_by(stripe_checkout_session_id: session.id)
         if registration
-          registration.update(stripe_checkout_session_id: nil)
+          clear_expired_checkout(registration, session)
           Rails.logger.info("Cleared expired checkout session for registration #{registration.id}")
           return
         end
@@ -595,6 +595,12 @@ module Api
           donation.update(payment_status: "expired", stripe_checkout_session_id: nil)
           Rails.logger.info("Expired pending donation checkout #{donation.id}")
         end
+      end
+
+      # A new checkout may have been saved since the record was read. Only the expired one is cleared.
+      def clear_expired_checkout(record, session)
+        record.class.where(id: record.id, stripe_checkout_session_id: session.id)
+              .update_all(stripe_checkout_session_id: nil, updated_at: Time.current)
       end
 
       def handle_payment_intent_failed(payment_intent, scope_organization_id:)

@@ -232,6 +232,8 @@ export interface CreateRegistrationPayload {
 }
 
 export interface CreateRegistrationResponse {
+  /** What checkout will charge. Missing from an older API, which may work it out again. */
+  amount_due_cents?: number;
   registration: Registration;
   capacity_summary: CapacitySummary;
   message: string;
@@ -253,9 +255,10 @@ export interface RegistrationConflict {
 /** The parts of a saved entry the sign-up page needs. No contact details. */
 export type SavedEntry = Pick<Registration, 'id' | 'registration_status' | 'payment_status' | 'payment_amount_cents' | 'payment_token' | 'display_team_name'>
   & Partial<Pick<Registration, 'contact_name' | 'contact_email' | 'contact_phone' | 'add_ons_summary'>>
-  & { team_members?: Array<{ name: string; position: number }> };
+  & { team_members?: Array<{ name: string; position: number }>; amount_due_cents?: number };
 
-export type SavedEntryState = 'unpaid' | 'paid' | 'waitlist' | 'closed' | 'cancelled';
+/** `checking`: a payment was started and nobody has confirmed whether it went through. */
+export type SavedEntryState = 'unpaid' | 'checking' | 'paid' | 'waitlist' | 'closed' | 'cancelled';
 
 /** An answer from the API that wasn't a success, with its status and body. */
 export class ApiError extends Error {
@@ -1607,10 +1610,11 @@ export class ApiClient {
   }
 
   // Checkout / Stripe (keyed on golfer-bound cryptographic payment_token)
-  async createCheckoutSession(paymentToken: string): Promise<CheckoutSession> {
+  // `expectedAmountCents` is the amount on the Pay button. The API answers 409 if it is not the amount due.
+  async createCheckoutSession(paymentToken: string, expectedAmountCents?: number): Promise<CheckoutSession> {
     return this.request('/api/v1/checkout', {
       method: 'POST',
-      body: JSON.stringify({ payment_token: paymentToken }),
+      body: JSON.stringify({ payment_token: paymentToken, expected_amount_cents: expectedAmountCents }),
     }, false);
   }
 
@@ -1632,10 +1636,10 @@ export class ApiClient {
     }, false);
   }
 
-  async createSwipeSimpleCheckout(paymentToken: string): Promise<{ redirect_url: string }> {
+  async createSwipeSimpleCheckout(paymentToken: string, expectedAmountCents?: number): Promise<{ redirect_url: string }> {
     return this.request('/api/v1/checkout/swipe_simple', {
       method: 'POST',
-      body: JSON.stringify({ payment_token: paymentToken }),
+      body: JSON.stringify({ payment_token: paymentToken, expected_amount_cents: expectedAmountCents }),
     }, false);
   }
 

@@ -6,7 +6,7 @@ require "test_helper"
 class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
   HOST = "saved-entry.localhost"
   OTHER_HOST = "other-club.localhost"
-  Session = Struct.new(:id, :url, :status, :payment_status, :amount_total, keyword_init: true)
+  Session = Struct.new(:id, :url, :status, :payment_status, :amount_total, :client_secret, keyword_init: true)
 
   setup do
     @org = Organization.create!(name: "Island Golf Club", slug: "saved-entry-#{SecureRandom.hex(4)}")
@@ -59,15 +59,15 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
   test "the same answer covers an organization that is paid offline" do
     @config.update!(payment_mode: "offline", processor_provider: "none", encrypted_public_key: nil, encrypted_secret_key: nil, encrypted_webhook_secret: nil)
     assert_no_difference "Registration.count" do
-      sign_up(players: 1, entry_for: "waitlist", payment_type: "pay_on_day")
+      sign_up(players: 1, entry_for: "waitlist", expected_total_cents: 10_000, payment_type: "pay_on_day")
     end
     assert_response :conflict
     assert_equal "spot_available", body["code"]
   end
 
   test "asking for a place when only the waitlist has room saves nothing" do
-    sign_up(players: 2)
-    sign_up(players: 1)
+    saved_token(players: 2)
+    saved_token(players: 1)
     assert_no_difference "Registration.count" do
       sign_up(players: 2, entry_for: "field", expected_total_cents: 20_000)
     end
@@ -81,11 +81,15 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     assert_equal "waitlist", body.dig("registration", "registration_status")
   end
 
-  test "a page that says neither keeps the earlier behavior" do
-    sign_up(players: 2)
-    assert_response :created
-    assert_equal "confirmed", body.dig("registration", "registration_status")
-    assert_equal 20_000, body.dig("registration", "payment_amount_cents")
+  test "a page opened before this was asked is told to refresh, and nothing is saved" do
+    assert_no_difference "Registration.count" do
+      [{}, { entry_for: "field" }, { expected_total_cents: 10_000 }].each do |said|
+        sign_up(players: 1, **said)
+        assert_response :conflict
+        assert_equal "page_outdated", body["code"]
+        assert_match(/Refresh it/, body["errors"].first)
+      end
+    end
   end
 
   test "an employee number is not used up by an entry that was not saved" do
@@ -118,11 +122,11 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
 
   test "an add-on whose price changed is answered first too, and a total that is no number never passes" do
     @mulligan.update!(price_cents: 1_500)
-    sign_up(players: 1, expected_total_cents: 11_000, add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
+    sign_up(players: 1, entry_for: "field", expected_total_cents: 11_000, add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
     assert_response :conflict
     assert_equal 11_500, body.dig("quote", "total_cents")
 
-    assert_no_difference("Registration.count") { sign_up(players: 1, expected_total_cents: "free") }
+    assert_no_difference("Registration.count") { sign_up(players: 1, entry_for: "field", expected_total_cents: "free") }
     assert_response :conflict
   end
 
@@ -235,7 +239,7 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
 
   test "resume finds the entry after the field is full or registration has closed" do
     token = saved_token(players: 2)
-    sign_up(players: 2)
+    saved_token(players: 2)
     @tournament.update!(registration_open: false, waitlist_enabled: false)
     resume(token)
     assert_equal "unpaid", body["state"]
@@ -256,6 +260,115 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a payment that was started is not offered again until the processor says it was not paid" do
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_started")
+    session = ->(status, paid) { Session.new(id: "cs_started", status: status, payment_status: paid, amount_total: 10_000) }
+    {
+      session.("complete", "paid") => "checking",
+      session.("complete", "unpaid") => "checking",
+      Stripe::APIConnectionError.new("no answer") => "checking",
+      Stripe::InvalidRequestError.new("No such checkout session", nil) => "checking",
+      session.("open", "unpaid") => "unpaid",
+      session.("expired", "unpaid") => "unpaid"
+    }.each do |answer, state|
+      with_stripe(retrieve: answer) { resume(token) }
+      assert_response :success
+      assert_equal state, body["state"], answer.inspect
+    end
+  end
+
+  test "someone sent to an outside payment page is not asked to pay again before the organizer has checked" do
+    @tournament.update!(swipe_simple_url: "https://pay.example.test/event")
+    token = saved_token(players: 1, payment_type: "swipe_simple")
+    pay_outside(token, expected_amount_cents: 9_000)
+    assert_response :conflict
+    assert_equal 10_000, body["amount_due_cents"]
+    resume(token)
+    assert_equal "unpaid", body["state"]
+
+    pay_outside(token, expected_amount_cents: 10_000)
+    assert_response :success
+    resume(token)
+    assert_equal "checking", body["state"]
+  end
+
+  test "an amount that is not the one on the Pay button is answered, never charged" do
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(payment_amount_cents: 16_000)
+    calls = with_stripe { checkout(token, expected_amount_cents: 10_000) }
+    assert_response :conflict
+    assert_equal "total_changed", body["code"]
+    assert_equal 16_000, body["amount_due_cents"]
+    assert_empty calls[:created]
+
+    calls = with_stripe { checkout(token, expected_amount_cents: 16_000) }
+    assert_response :success
+    assert_equal 1, calls[:created].size
+  end
+
+  # An imported entry is a golfer and a team registration with one token.
+  test "an imported entry shows, emails and charges one amount, and one payment settles what the page says" do
+    registration = Registration.find_by!(payment_token: saved_token(players: 1))
+    token = registration.payment_token
+    golfer = @tournament.golfers.create!(
+      name: "Player 1", email: "imported@example.test", phone: "+16715550101", team_category: "Male", payment_type: "stripe",
+      registration_status: "confirmed", waiver_accepted_at: Time.current, payment_amount_cents: 10_000, payment_token: token
+    )
+    registration.update!(golfer: golfer, payment_amount_cents: 8_000)
+
+    resume(token)
+    assert_equal 8_000, body.dig("registration", "payment_amount_cents")
+    assert_match "$80.00", GolferMailer.payment_link_email(golfer.reload).body.encoded
+    get "/api/v1/payment_links/#{token}", headers: { "Host" => HOST }
+    assert_equal 8_000, body["entry_fee_cents"]
+    assert_equal [[8_000, 1]], lines_charged(token)
+
+    # The payment was started on the golfer record. The page must still know about it.
+    with_stripe(retrieve: Session.new(id: "x", status: "complete", payment_status: "paid")) { resume(token) }
+    assert_equal "checking", body["state"]
+    golfer.reload.update!(payment_status: "paid")
+    resume(token)
+    assert_equal "paid", body["state"]
+  end
+
+  test "the emailed amount is the amount charged, add-ons included" do
+    @org.update!(contact_email: "organizer@example.test")
+    golfer = @tournament.golfers.create!(
+      name: "Sample Golfer", email: "link@example.test", phone: "+16715550102", team_category: "Male", payment_type: "stripe",
+      registration_status: "confirmed", waiver_accepted_at: Time.current, payment_amount_cents: 11_000
+    )
+    golfer.generate_payment_token!
+    assert_match "$110.00", GolferMailer.payment_link_email(golfer).body.encoded
+    assert_match "$110.00", AdminMailer.notify_new_registration_pending_payment(golfer).body.encoded
+    calls = with_stripe { post "/api/v1/payment_links/#{golfer.payment_token}/checkout", headers: { "Host" => HOST }, as: :json }
+    assert_equal 11_000, calls[:created].first[:line_items].first[:price_data][:unit_amount]
+  end
+
+  test "a late notice that a checkout expired leaves a newer checkout alone" do
+    registration = Registration.find_by!(payment_token: saved_token(players: 1))
+    registration.update!(stripe_checkout_session_id: "cs_first")
+    expired = Session.new(id: "cs_first", status: "expired")
+
+    # A second checkout is saved just after the notice has looked the entry up.
+    replaced = false
+    replace = lambda do |*, payload|
+      next if replaced || !payload[:sql].start_with?("SELECT") || !payload[:sql].include?('"registrations"."stripe_checkout_session_id"')
+
+      replaced = true
+      Registration.where(id: registration.id).update_all(stripe_checkout_session_id: "cs_second")
+    end
+    controller = Api::V1::WebhooksController.new
+    ActiveSupport::Notifications.subscribed(replace, "sql.active_record") do
+      controller.send(:handle_checkout_session_expired, expired, scope_organization_id: @org.id)
+    end
+    assert replaced
+    assert_equal "cs_second", registration.reload.stripe_checkout_session_id
+
+    controller.send(:handle_checkout_session_expired, Session.new(id: "cs_second"), scope_organization_id: @org.id)
+    assert_nil registration.reload.stripe_checkout_session_id
+  end
+
   test "a token opens nothing for another event, another organization, or without a token" do
     token = saved_token(players: 1)
     second_event = @org.tournaments.create!(name: "Second Event", slug: "second-event", year: 2027, status: "open", registration_open: true, public_listed: true, entry_fee: 1_000)
@@ -273,7 +386,7 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     ].each do |value, event_id, host|
       resume(value, event_id: event_id, host: host)
       assert_response :not_found
-      assert_equal({ "error" => "Entry not found" }, body)
+      assert_equal({ "error" => "Entry not found", "code" => "entry_not_found" }, body)
     end
 
     resume(token)
@@ -297,8 +410,10 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
          headers: { "Host" => HOST }, as: :json
   end
 
+  # Asks for the total first, then agrees to it, as the page does.
   def saved_token(**options)
-    sign_up(**options)
+    sign_up(**options, entry_for: "field", expected_total_cents: -1)
+    sign_up(**options, entry_for: "field", expected_total_cents: body.dig("quote", "total_cents"))
     assert_response :created
     body.dig("registration", "payment_token")
   end
@@ -307,8 +422,12 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     post "/api/v1/tournaments/#{event_id}/registrations/resume", params: { payment_token: token }, headers: { "Host" => host }, as: :json
   end
 
-  def checkout(token)
-    post "/api/v1/checkout", params: { payment_token: token }, headers: { "Host" => HOST }, as: :json
+  def checkout(token, **extra)
+    post "/api/v1/checkout", params: { payment_token: token, **extra }, headers: { "Host" => HOST }, as: :json
+  end
+
+  def pay_outside(token, **extra)
+    post "/api/v1/checkout/swipe_simple", params: { payment_token: token, **extra }, headers: { "Host" => HOST }, as: :json
   end
 
   def lines_charged(token)
