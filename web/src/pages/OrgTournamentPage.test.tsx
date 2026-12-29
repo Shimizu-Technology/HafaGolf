@@ -226,6 +226,15 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelector('img[src="/images/organizer.png"]')).toBeNull();
   });
 
+  it.each([
+    ['charity-bright', 'org_logo', '/images/organizer.png'],
+    ['charity-bright', 'reversed_logo', '/images/reversed.png'],
+    ['default-clean', 'reversed_logo', '/images/organizer.png'],
+  ] as const)('on %s, a logo set to %s shows %s', async (theme, logo_display, src) => {
+    await renderTournament(theme, { use_org_branding: true, signature_image_url_override: null, homepage_config: { logo_display } });
+    expect(mount.querySelector('.st-bar-home img')?.getAttribute('src')).toBe(src);
+  });
+
   it('shows the organization logo when the organizer picked it by name', async () => {
     await renderTournament('default-clean', { use_org_branding: false, logo_url_override: '/images/event-logo.png', homepage_config: { logo_display: 'org_logo' } });
     expect(mount.querySelector('img[src="/images/event-logo.png"]')).toBeNull();
@@ -248,6 +257,11 @@ describe('public theme pack layouts', () => {
     await renderTournament('default-clean', terms);
     expect(mount.querySelector('header .sc-when')?.textContent).toContain('1 Fairway Road');
     expect(mount.querySelector('header .sc-terms')?.hasAttribute('data-below')).toBe(true);
+  });
+
+  it('keeps the address in the opening when the details card is off', async () => {
+    await renderTournament('default-clean', { location_name: 'Example Links', location_address: '1 Fairway Road', homepage_config: { sections: [{ key: 'event_details_card', enabled: false }] } });
+    expect(mount.querySelector('header .sc-when')?.textContent).toContain('1 Fairway Road');
   });
 
   it('keeps the terms on every width when the figures are switched off', async () => {

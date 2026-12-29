@@ -80,3 +80,15 @@ it.each([['default-clean', true], ['memorial-formal', true], ['charity-bright', 
     act(() => root.unmount());
   }
 });
+
+it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('gives the course address in the %s home opening', async (theme) => {
+  vi.spyOn(api, 'getOrganizationTournaments').mockResolvedValue([{ ...event, theme_preset: theme, location_name: 'Example Links', location_address: '1 Fairway Road' }]);
+  const mount = document.createElement('div');
+  const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MemoryRouter><OrganizationLandingPage /></MemoryRouter>));
+    expect(mount.querySelector('header')?.textContent).toContain('1 Fairway Road');
+  } finally {
+    act(() => root.unmount());
+  }
+});

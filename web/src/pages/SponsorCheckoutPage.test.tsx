@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DonationsPage } from './DonationsPage';
 import { OrgRegistrationPage } from './OrgRegistrationPage';
 import { SponsorCheckoutPage } from './SponsorCheckoutPage';
+import { ScrollToTop } from '../components/ScrollToTop';
 import { api } from '../services/api';
 
 const mockOrg = {
@@ -317,6 +318,39 @@ it('lands on the level in the address once the levels have loaded', async () => 
     expect(scrolled).toEqual(['level-gold']);
   } finally {
     window.history.replaceState(null, '', '/');
+  }
+});
+
+it('ends at the chosen level, not at the top, when "Sponsor a hole" opens the page', async () => {
+  const moves: string[] = [];
+  vi.stubGlobal('scrollTo', () => moves.push('top'));
+  Element.prototype.scrollIntoView = function scrollIntoView() { moves.push(this.id); };
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'crest-classic', status: 'open', features: { sponsor_checkout: true },
+  } as never);
+  let levels: (value: unknown) => void = () => undefined;
+  vi.spyOn(api, 'getSponsorTiers').mockReturnValue(new Promise((resolve) => { levels = resolve; }) as never);
+  const page = '/island-club/tournaments/classic-2027/sponsor#level-hole';
+  try {
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/event']}>
+          <ScrollToTop />
+          <Routes>
+            <Route path="/event" element={<Link to={page}>Sponsor a hole</Link>} />
+            <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    window.history.replaceState(null, '', '#level-hole');
+    await act(async () => { mount.querySelector('a')!.click(); });
+    expect(moves).toEqual(['top']);
+    await act(async () => levels({ sponsor_tiers: [{ id: 1, key: 'hole', label: 'Hole Sponsor', price_cents: 50000, benefits: [], included_player_slots: 0, sold_out: false }] }));
+    expect(moves).toEqual(['top', 'level-hole']);
+  } finally {
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
   }
 });
 

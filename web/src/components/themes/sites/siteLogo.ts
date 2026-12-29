@@ -10,9 +10,9 @@ export function brandingLogos(
   branding: Pick<ResolvedTournamentBranding, 'logoUrl' | 'organizationLogoUrl' | 'reversedLogoUrl' | 'eventEmblemUrl'>,
   choice: LogoDisplay = 'auto',
 ) {
-  if ((choice === 'org_logo' && branding.organizationLogoUrl) || (choice === 'reversed_logo' && branding.reversedLogoUrl)) {
-    return { logoUrl: branding.organizationLogoUrl, reversedLogoUrl: branding.reversedLogoUrl };
-  }
+  if (choice === 'org_logo' && branding.organizationLogoUrl) return { logoUrl: branding.organizationLogoUrl, reversedLogoUrl: null };
+  // The reversed copy is light ink, so the two white-paper styles set the normal one of the same logo.
+  if (choice === 'reversed_logo' && branding.reversedLogoUrl) return { logoUrl: branding.organizationLogoUrl, reversedLogoUrl: branding.reversedLogoUrl };
   if (branding.eventEmblemUrl) return { logoUrl: branding.eventEmblemUrl, reversedLogoUrl: null };
   const resolved = resolvePublicImageUrl(branding.logoUrl);
   const eventOwn = Boolean(resolved && resolved !== branding.organizationLogoUrl);
