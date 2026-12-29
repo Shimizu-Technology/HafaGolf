@@ -36,6 +36,11 @@ describe('crest public event copy', () => {
       .toContainEqual(answer);
   });
 
+  it("puts the organizer's own payment instructions first", () => {
+    const tournament = { payment_mode: 'offline', payment_instructions: 'Mail a check before April 1.' } as Tournament;
+    expect(buildFaq(tournament, [], null)).toContainEqual({ question: 'How do I pay?', answer: 'Mail a check before April 1.' });
+  });
+
   it('prefers the canonical key before legacy labels and Hole-in-One in either order', () => {
     const prize = { key: 'hole_in_one_sponsor', label: 'Hole-in-One Sponsor' } as PricedSponsorTier;
     const legacy = { key: 'tee_box', label: 'Hole Sponsor' } as PricedSponsorTier;

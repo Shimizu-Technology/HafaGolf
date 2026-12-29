@@ -215,7 +215,7 @@ export function OrganizationProvider({
 
   if (mode === 'public' && publicError) {
     return (
-      <PublicMessage title="Organization Not Found">
+      <PublicMessage title="Organization Not Found" action={explicitSlug ? { label: 'Go to the home page', to: '/' } : undefined}>
         We could not find an organization for this address. Check the link, or contact your event organizer.
       </PublicMessage>
     );

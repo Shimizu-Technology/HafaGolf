@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { Pause, Play, RefreshCw } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
@@ -53,21 +53,29 @@ export function LeaderboardPage() {
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
   const branding = useApplyBranding(organization, tournament);
 
+  // Requests are numbered so a slow answer never replaces a newer one.
+  const asked = useRef(0);
+  const shown = useRef(0);
   const fetchLeaderboard = useCallback(async (isManual = false) => {
+    const request = ++asked.current;
     if (isManual) setRefreshing(true);
     try {
       const tournamentRes = await fetch(`${API_URL}/api/v1/organizations/${orgSlug}/tournaments/${tournamentSlug}`);
       if (!tournamentRes.ok) throw new Error('Tournament not found');
       const tournamentData = await tournamentRes.json();
       const found: Tournament = tournamentData.tournament ?? tournamentData;
-      setTournament(found);
-
       const leaderboardRes = await fetch(`${API_URL}/api/v1/tournaments/${found.id}/scores/leaderboard`);
       if (!leaderboardRes.ok) throw new Error('Failed to load leaderboard');
-      setData(await leaderboardRes.json());
+      const scores: LeaderboardData = await leaderboardRes.json();
+      if (request < shown.current) return;
+      shown.current = request;
+      // The event goes in with its scores: a finished one stops the refresh, so it has to have them.
+      setTournament(found);
+      setData(scores);
       setLastRefresh(new Date());
       setError(null);
     } catch (err) {
+      if (request < shown.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load leaderboard');
     } finally {
       setLoading(false);
@@ -76,6 +84,8 @@ export function LeaderboardPage() {
   }, [orgSlug, tournamentSlug]);
 
   useEffect(() => {
+    // Anything still on its way belongs to the page before this one.
+    shown.current = asked.current + 1;
     fetchLeaderboard();
   }, [fetchLeaderboard]);
 

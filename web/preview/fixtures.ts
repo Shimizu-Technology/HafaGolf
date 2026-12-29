@@ -9,7 +9,7 @@ import samplePhoto from '../src/assets/course/horizon-wide.webp';
 import type { PricedSponsorTier, Sponsor, Tournament } from '../src/services/api';
 import type { Organization } from '../src/stores/organizationStore';
 
-export const STATES = ['pre-open', 'open', 'nearly-full', 'waitlist', 'full', 'closed', 'event-day', 'finished', 'support-closed', 'paused', 'course-photo', 'long-names', 'bare', 'error'] as const;
+export const STATES = ['pre-open', 'open', 'nearly-full', 'waitlist', 'full', 'closed', 'event-day', 'finished', 'support-closed', 'paused', 'course-photo', 'words-only', 'long-names', 'bare', 'error'] as const;
 export type State = (typeof STATES)[number];
 
 export interface Tenant {
@@ -108,7 +108,7 @@ export const TENANTS: Tenant[] = [
     { name: 'Swing for Swim Lessons', slug: 'swing-for-swim', edition: '3rd Annual', event_date: '2027-04-24', location_name: 'Sample Bay Resort', format_name: '2-Person Scramble', formatted_entry_fee_display: '$300/team', entry_fee_display: '$300/team', entry_fee: 30000, entry_fee_dollars: 300, current_fee: 30000, current_fee_dollars: 300, capacity_unit: 'teams', max_capacity: 72, fee_includes: 'Green fee, cart, lunch, one raffle ticket', raffle_description: '$5 a ticket, drawn at 2:30 PM' }),
   template('memorial', 'The program (Memorial Formal)', 'memorial-formal',
     { name: 'Fairhollow Memorial Committee', primary_color: '#233A52', accent_color: '#B99A5B', settings: { homepage_tagline: 'Played each May in his memory' } },
-    { name: 'Orrin V. Fairhollow Memorial Golf Tournament', slug: 'fairhollow-memorial', edition: 'Ninth annual', event_date: '2027-05-29', location_name: 'Sample Coast Country Club', format_name: 'Individual Callaway', team_size: 1, formatted_entry_fee_display: '$125/player', entry_fee_display: '$125/player', entry_fee: 12500, entry_fee_dollars: 125, current_fee: 12500, current_fee_dollars: 125, max_capacity: 120, fee_includes: 'Green fee, cart, lunch', sponsor_wall_title: 'With thanks to' }),
+    { name: 'Orrin V. Fairhollow Memorial Golf Tournament', slug: 'fairhollow-memorial', edition: 'Ninth annual', event_date: '2027-05-29', location_name: 'Sample Coast Country Club', format_name: 'Individual Callaway', tournament_format: 'custom', team_size: 1, formatted_entry_fee_display: '$125/player', entry_fee_display: '$125/player', entry_fee: 12500, entry_fee_dollars: 125, current_fee: 12500, current_fee_dollars: 125, max_capacity: 120, fee_includes: 'Green fee, cart, lunch', sponsor_wall_title: 'With thanks to' }),
   template('alumni', 'The shotgun start (Crest Classic)', 'crest-classic',
     { name: 'Samplewood Alumni', primary_color: '#1F3F8F', accent_color: '#E3B23C', settings: { homepage_tagline: 'Samplewood Academy alumni golf' } },
     { name: 'Samplewood Alumni Classic', slug: 'alumni-classic', edition: 'Hosted by the Class of 2007', event_date: '2027-05-22', location_name: 'Sample Valley Golf Links', format_name: '2-Person Scramble', formatted_entry_fee_display: '$150/player', fee_includes: 'Green fee, cart, breakfast, lunch' }),
@@ -157,7 +157,7 @@ export const TENANTS: Tenant[] = [
     }),
     tournament: tournament({
       name: 'Edward A.P. Muna II Memorial Golf Tournament', slug: 'giaa-2026-1', year: 2026, edition: '5th', status: 'completed', event_date: 'January 9, 2026',
-      location_name: 'Country Club of the Pacific', format_name: 'Individual Callaway', team_size: 1, formatted_entry_fee_display: '$125/player', entry_fee_display: '$125/player',
+      location_name: 'Country Club of the Pacific', format_name: 'Individual Callaway', tournament_format: 'custom', team_size: 1, formatted_entry_fee_display: '$125/player', entry_fee_display: '$125/player',
       theme_preset: 'memorial-formal', organization_slug: 'giaa', payment_mode: 'offline', raffle_enabled: false, features: { ...CLIENT_FEATURES, raffle: false, employee_pricing: true },
     }),
     tiers: [],
@@ -223,6 +223,7 @@ export function buildScene(tenant: Tenant, state: State): Scene {
       break;
     // Stands in for a client's own course photo.
     case 'course-photo': event = withField(next, Math.round(max * 0.45), { banner_url_override: samplePhoto, homepage_config: { artwork_display: 'full_bleed_bg' } }); break;
+    case 'words-only': event = withField(next, Math.round(max * 0.45), { homepage_config: { artwork_display: 'none' } }); break;
     case 'event-day': event = withField(next, max, { ...closed, status: 'in_progress' }); break;
     case 'finished': if (tenant.real !== 'finished') event = withField(next, max, { ...closed, status: 'completed' }); break;
     case 'long-names':
@@ -245,7 +246,8 @@ const person = (index: number) => `${FIRST[index % FIRST.length]} ${LAST[Math.fl
 
 export function leaderboard(scene: Scene) {
   const event = scene.tournaments[0];
-  const team = (event.team_size ?? 1) > 1;
+  // The same rule the API uses.
+  const team = event.tournament_format === 'scramble';
   const done = event.status === 'completed';
   const started = done || event.status === 'in_progress';
   const scores = [-11, -9, -9, -8, -6, -6, -5, -3, -1, 0, 2, 4];

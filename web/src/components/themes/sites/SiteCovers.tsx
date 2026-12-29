@@ -36,6 +36,8 @@ export interface SiteCoverProps {
   lockupUrl?: string | null;
   /** The client's own course photo. It replaces the drawing and everything pinned to it. */
   coursePhotoUrl?: string | null;
+  /** Words only: no drawing and no photo. */
+  plain?: boolean;
   bar: ReactNode;
   actions?: ReactNode;
   /** `p` when the opening is a preview inside another page. */
@@ -75,6 +77,8 @@ export const COURSE_NOTE = 'Illustration, not the actual course';
 
 const photoProps = (url?: string | null) => (url ? { 'data-photo': true, style: { '--sc-photo': `url("${url.replace(/["\\\n]/g, encodeURIComponent)}")` } as CSSProperties } : {});
 
+const plainProps = (plain?: boolean) => (plain ? { 'data-plain': true } : {});
+
 const fact = (facts: ScorecardFact[], label: string) => facts.find((item) => item.label === label);
 /** The day and the place, one line each on a phone and side by side on a wide screen. */
 const WhenWhere = ({ date, venue }: { date?: LineDateParts | null; venue?: string | null }) =>
@@ -86,7 +90,8 @@ const WhenWhere = ({ date, venue }: { date?: LineDateParts | null; venue?: strin
 
 const Terms = ({ text }: { text?: string | null }) => (text ? <p className="sc-when sc-terms">{text}</p> : null);
 
-function YardageCover({ title, edition, statusText, date, venue, lead, terms, facts, progress, coursePhotoUrl, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function YardageCover({ title, edition, statusText, date, venue, lead, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+  const drawn = !coursePhotoUrl && !plain;
   const start = fact(facts, 'Start');
   const format = fact(facts, 'Format');
   const entry = fact(facts, 'Entry');
@@ -95,7 +100,7 @@ function YardageCover({ title, edition, statusText, date, venue, lead, terms, fa
   if (format) callouts.push({ fact: format, spot: 'turn' });
   if (entry) callouts.push({ fact: entry, spot: 'green' });
   return (
-    <header className="sc sc--yardage" data-hero-variant="yardage" {...photoProps(coursePhotoUrl)}>
+    <header className="sc sc--yardage" data-hero-variant="yardage" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
       <div className="sc-in">
         {bar}
         <div className="sc-text">
@@ -110,7 +115,7 @@ function YardageCover({ title, edition, statusText, date, venue, lead, terms, fa
         </div>
         <figure className="sc-plan">
           <div className="sc-plan-art">
-            {!coursePhotoUrl && (
+            {drawn && (
               <>
                 <svg viewBox="0 0 100 129.6" aria-hidden="true">
                   <path d={YARDAGE_HOLE.flight} pathLength={1} className="sc-flight" />
@@ -129,17 +134,17 @@ function YardageCover({ title, edition, statusText, date, venue, lead, terms, fa
               ))}
             </dl>
           </div>
-          {!coursePhotoUrl && <figcaption>{COURSE_NOTE}</figcaption>}
+          {drawn && <figcaption>{COURSE_NOTE}</figcaption>}
         </figure>
       </div>
     </header>
   );
 }
 
-function FlagCover({ title, orgName, edition, statusText, today, date, venue, lead, terms, progress, coursePhotoUrl, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function FlagCover({ title, orgName, edition, statusText, today, date, venue, lead, terms, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   return (
-    <header className="sc sc--flag" data-hero-variant="flag" {...photoProps(coursePhotoUrl)}>
-      <div className="sc-sea" aria-hidden="true">
+    <header className="sc sc--flag" data-hero-variant="flag" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
+      {!plain && <div className="sc-sea" aria-hidden="true">
         <div className="sc-sea-art">
           <div className="sc-flag" style={{ '--tx': `${FLAG_CUP.tall[0]}%`, '--ty': `${FLAG_CUP.tall[1]}%`, '--wx': `${FLAG_CUP.wide[0]}%`, '--wy': `${FLAG_CUP.wide[1]}%` } as CSSProperties}>
             <span className="sc-flag-shadow" />
@@ -162,7 +167,7 @@ function FlagCover({ title, orgName, edition, statusText, today, date, venue, le
             </div>
           </div>
         </div>
-      </div>
+      </div>}
       <div className="sc-in">
         {bar}
         <div className="sc-text">
@@ -173,18 +178,18 @@ function FlagCover({ title, orgName, edition, statusText, today, date, venue, le
           <Terms text={terms} />
           {actions && <div className="sc-actions">{actions}</div>}
           <CoverProgress progress={progress} />
-          {!coursePhotoUrl && <p className="sc-note">{COURSE_NOTE}</p>}
+          {!coursePhotoUrl && !plain && <p className="sc-note">{COURSE_NOTE}</p>}
         </div>
       </div>
     </header>
   );
 }
 
-function ProgramCover({ title, edition, statusText, date, venue, lead, terms, progress, lockupUrl, coursePhotoUrl, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function ProgramCover({ title, edition, statusText, date, venue, lead, terms, progress, lockupUrl, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   const split = splitHonoree(title);
   return (
-    <header className="sc sc--program" data-hero-variant="program" {...photoProps(coursePhotoUrl)}>
-      <div className="sc-dawn" aria-hidden="true" />
+    <header className="sc sc--program" data-hero-variant="program" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
+      {!plain && <div className="sc-dawn" aria-hidden="true" />}
       <div className="sc-in">
         {bar}
         <div className="sc-text">
@@ -210,9 +215,9 @@ function ProgramCover({ title, edition, statusText, date, venue, lead, terms, pr
   );
 }
 
-function BoardCover({ title, orgName, logoUrl, edition, statusText, date, venue, lead, terms, facts, progress, coursePhotoUrl, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function BoardCover({ title, orgName, logoUrl, edition, statusText, date, venue, lead, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   return (
-    <header className="sc sc--board" data-hero-variant="board" {...photoProps(coursePhotoUrl)}>
+    <header className="sc sc--board" data-hero-variant="board" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
       <div className="sc-in">
         {bar}
         <div className="sc-text">
@@ -229,7 +234,7 @@ function BoardCover({ title, orgName, logoUrl, edition, statusText, date, venue,
           <CoverProgress progress={progress} />
         </div>
       </div>
-      <figure className="sc-routing">
+      {!plain && <figure className="sc-routing">
         <div className="sc-routing-art">
           <div className="sc-routing-image" />
           {!coursePhotoUrl && <div className="sc-routing-flags" aria-hidden="true">
@@ -241,7 +246,7 @@ function BoardCover({ title, orgName, logoUrl, edition, statusText, date, venue,
           </div>}
         </div>
         {!coursePhotoUrl && <figcaption>{COURSE_NOTE}</figcaption>}
-      </figure>
+      </figure>}
       {facts.length > 0 && (
         <dl className="sc-slats" data-scorecard="facts" data-count={facts.length}>
           {facts.map((item) => (

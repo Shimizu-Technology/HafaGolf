@@ -139,9 +139,10 @@ export function OrganizationLandingPage() {
         organization={organization}
         tournaments={tournaments}
         pack={pack}
-        logoUrl={branding.organizationLogoUrl}
-        reversedLogoUrl={branding.reversedLogoUrl}
+        logoUrl={homepageConfig.logo_display === 'none' ? null : branding.organizationLogoUrl}
+        reversedLogoUrl={homepageConfig.logo_display === 'none' ? null : branding.reversedLogoUrl}
         bannerUrl={showsOrgBanner(organization.homepage_config) ? resolvePublicImageUrl(branding.bannerUrl) : null}
+        plain={homepageConfig.artwork_display === 'none'}
         search={location.search}
         error={error}
         featuredSponsors={homepageSponsors}

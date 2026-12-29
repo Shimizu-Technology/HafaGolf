@@ -30,7 +30,7 @@ import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
 import { lineNavLinks, findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
 import { LineTierTable } from '../components/themes/line/LineTierTable';
-import { holeSponsorNames } from '../components/themes/sites/siteModel';
+import { holeBoardNames } from '../components/themes/sites/siteModel';
 import { HoleBoard } from '../components/themes/sites/SiteParts';
 
 function formatCurrency(cents: number): string {
@@ -539,7 +539,7 @@ export function SponsorCheckoutPage() {
                 <div className="mt-14">
                   <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">Tee boxes</h2>
                   <div className="mt-6">
-                    <HoleBoard tier={lineHoleTier} totalHoles={tournament.total_holes} sponsors={holeSponsorNames(tournament)} />
+                    <HoleBoard tier={lineHoleTier} totalHoles={tournament.total_holes} sponsors={holeBoardNames(tournament, lineHoleTier)} />
                     <p className="mt-4 text-lg line-muted">{holeTierCaption(lineHoleTier, tournament.total_holes)}</p>
                   </div>
                 </div>

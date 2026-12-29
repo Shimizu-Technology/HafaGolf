@@ -73,6 +73,7 @@ export function OrgTournamentPage() {
   const links = siteLinks(orgSlug, tournament.slug, location.search);
   const showPhoto = homepageConfig.artwork_display !== 'none' &&
     Boolean(tournament.banner_url_override || showsOrgBanner(organization?.homepage_config, tournament.homepage_config));
+  const showLockup = ['auto', 'commemorative_banner'].includes(homepageConfig.logo_display);
   const goesStraightToEvent = homepageConfig.landing_mode === 'direct_to_active_event';
 
   return (
@@ -86,7 +87,7 @@ export function OrgTournamentPage() {
         logoUrl={branding.eventEmblemUrl || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl)}
         reversedLogoUrl={branding.eventEmblemUrl && homepageConfig.logo_display !== 'reversed_logo' ? null : branding.reversedLogoUrl}
         photoUrl={showPhoto ? branding.eventPhotoUrl : null}
-        lockupUrl={resolvePublicImageUrl(tournament.commemorative_banner_url)}
+        lockupUrl={showLockup ? resolvePublicImageUrl(tournament.commemorative_banner_url) : null}
         links={goesStraightToEvent ? { ...links, hub: withPreservedOrgParam('/?view=hub', location.search) } : links}
         homepageConfig={homepageConfig}
       />

@@ -21,6 +21,7 @@ export function FitField({ id, value, placeholder, maxLength, fontKey, onChange 
     const copy = mirror.current;
     if (!el || !copy) return;
     el.style.fontSize = '';
+    el.style.height = '';
     const base = parseFloat(getComputedStyle(el).fontSize) || 28;
     const room = el.clientHeight;
     let size = base;
@@ -32,6 +33,8 @@ export function FitField({ id, value, placeholder, maxLength, fontKey, onChange 
     }
     copy.style.overflowWrap = 'anywhere';
     el.style.fontSize = `${size}px`;
+    // Sixty wide letters on the smallest phone still need more than two lines, so the field grows.
+    if (copy.scrollHeight > room) el.style.height = `${copy.scrollHeight + el.offsetHeight - room}px`;
     el.style.paddingTop = `${Math.max(0, room - copy.scrollHeight)}px`;
   }, []);
 

@@ -654,6 +654,23 @@
 .sc[data-photo] .sc-dawn { bottom: 0; background-image: var(--sc-photo); background-position: center; }
 .sc[data-photo] .sc-routing-image::before { background: var(--sc-photo) center / cover; }
 
+/* ------------------------------------------------ words only */
+.sc--flag[data-plain] .sc-text { padding-top: 2.5rem; }
+.sc[data-plain] .sc-plan { padding-bottom: 1.5rem; }
+.sc[data-plain] .sc-plan-art { width: 100%; height: auto; max-height: none; aspect-ratio: auto; background: none; }
+.sc[data-plain] .sc-callouts { position: static; display: flex; flex-wrap: wrap; gap: 0; padding: 0; border-top: 1px solid rgb(22 33 28 / 0.2); }
+.sc[data-plain] .sc-callouts > div { position: static; display: block; flex: 1 1 auto; max-width: none; padding: 1rem 1.25rem; transform: none !important; box-shadow: none; }
+.sc[data-plain] .sc-callouts > div::before { content: none; }
+.sc--board[data-plain] .sc-in { padding-bottom: 2.5rem; }
+@container cover (min-width: 760px) {
+  .sc[data-plain] .sc-in { min-height: 0; }
+  .sc--yardage[data-plain] .sc-in { display: block; }
+  .sc[data-plain] .sc-plan { margin-inline: 0 !important; }
+  .sc[data-plain] .sc-callouts > div:first-child { padding-left: 0; }
+  .sc[data-plain]:not(.sc--program) .sc-text { width: min(100%, 60rem); }
+  .sc--flag[data-plain] .sc-text { padding-top: clamp(2.5rem, 7cqw, 6rem); }
+}
+
 /*
  * One moment per template, played once when the page opens. Opacity, transform
  * and one stroke only; nothing waits for it and nothing follows the scroll.

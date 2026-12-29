@@ -151,7 +151,7 @@ export function HoleBoard({ tier, totalHoles, sponsors }: {
       {Array.from({ length: total }, (_, index) => {
         const hole = index + 1;
         const sponsor = sponsors.get(hole);
-        const isTaken = Boolean(sponsor) || index < taken;
+        const isTaken = Boolean(sponsor) || index < taken || Boolean(tier?.sold_out);
         return (
           <li key={hole} data-taken={isTaken || undefined}>
             {taken > 0 ? <Flag className="h-6 w-6" aria-label={isTaken ? 'Taken' : 'Open'} /> : <b>{hole}</b>}

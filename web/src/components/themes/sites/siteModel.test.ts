@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Tournament } from '../../../services/api';
+import type { PricedSponsorTier, Tournament } from '../../../services/api';
 import { lineDateParts } from '../line/lineContent';
-import { notOpenYet, supportClosedCopy, titleStep } from './siteModel';
+import { holeBoardNames, notOpenYet, siteActions, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
 
 const event = (over: Partial<Tournament>) => ({ name: 'Spring Open', status: 'closed', registration_open: false, can_register: false, event_date: '2099-05-15', ...over }) as Tournament;
 
@@ -41,4 +41,34 @@ it('reads dates saved in words and leaves anything else alone', () => {
 it('steps the title down for long names and long words', () => {
   expect(titleStep('Banyan Cup')).toBe('s');
   expect(titleStep('Supercalifragilisticexpialidocious')).toBe('xl');
+});
+
+it('offers the waitlist only while it has room', () => {
+  const full = { status: 'open', registration_open: true, at_capacity: true, waitlist_enabled: true, features: {} } as Partial<Tournament>;
+  const links = { register: '/register' } as SiteLinks;
+  expect(sitePhase(event({ ...full, can_register: true }))).toBe('waitlist');
+  expect(sitePhase(event({ ...full, can_register: false }))).toBe('full');
+  expect(siteActions(event({ ...full, can_register: false }), links)).toEqual([]);
+});
+
+describe('holeBoardNames', () => {
+  const sponsor = (id: number, hole_number: number, course_key?: string) => ({ id, name: `Sample ${id}`, tier: 'hole', hole_number, course_key });
+  const tier = (over: Partial<PricedSponsorTier>) => ({ key: 'hole', max_quantity: 18, remaining_quantity: 16, sold_out: false, ...over }) as PricedSponsorTier;
+  const two = event({ sponsors: [sponsor(1, 1), sponsor(2, 5)] as Tournament['sponsors'] });
+
+  it('names the holes once every sold hole has been placed', () => {
+    expect(holeBoardNames(two, tier({})).get(5)).toBe('Sample 2');
+    expect(holeBoardNames(two, null).size).toBe(2);
+  });
+
+  it('leaves a count when more holes are sold than placed', () => {
+    expect(holeBoardNames(two, tier({ remaining_quantity: 10 })).size).toBe(0);
+    expect(holeBoardNames(two, tier({ remaining_quantity: 0, sold_out: true })).size).toBe(0);
+  });
+
+  it('never lets one course overwrite another', () => {
+    const courses = [{ key: 'north' }, { key: 'south' }] as Tournament['course_configs'];
+    const both = event({ course_configs: courses, sponsors: [sponsor(1, 1, 'north'), sponsor(2, 1, 'south')] as Tournament['sponsors'] });
+    expect(holeBoardNames(both, null).size).toBe(0);
+  });
 });

@@ -22,7 +22,7 @@ if (area === 's') {
   if (tenant && state) {
     const scene = buildScene(tenant, state);
     installShim(scene);
-    window.localStorage.removeItem('organization-storage');
+    try { window.localStorage.removeItem('organization-storage'); } catch { /* storage is blocked, so there is nothing to clear */ }
     const router = createBrowserRouter(appRoutes, { basename: `/s/${tenant.key}/${state}` });
     root.render(
       <StrictMode>

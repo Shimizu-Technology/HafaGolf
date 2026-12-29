@@ -26,7 +26,7 @@ export function sitePhase(tournament: Tournament, status: TournamentPublicStatus
   if (tournament.status === 'in_progress') return 'live';
   if (tournament.status === 'completed' || tournament.status === 'archived') return 'finished';
   if (status.isPreOpen) return 'pre-open';
-  if (status.tone === 'waitlist') return 'waitlist';
+  if (status.tone === 'waitlist' && tournament.can_register) return 'waitlist';
   if (tournament.can_register) return 'open';
   if (tournament.registration_open && (tournament.at_capacity || tournament.public_at_capacity)) return 'full';
   return 'closed';
@@ -236,6 +236,19 @@ export function sponsorGroups(tournament: Tournament): SponsorGroup[] {
 export function holeSponsorNames(tournament: Tournament): Map<number, string> {
   if (tournament.show_public_sponsors === false) return new Map();
   return new Map((tournament.sponsors || []).filter((sponsor) => sponsor.hole_number != null).map((sponsor) => [sponsor.hole_number!, sponsor.name]));
+}
+
+/**
+ * Names for the hole board, only when they tell the whole story. With two courses there are two
+ * of every hole, and with some holes sold but not yet placed the board would show them as open.
+ * Then the board shows a count and the names go on the sponsor wall.
+ */
+export function holeBoardNames(tournament: Tournament, tier: PricedSponsorTier | null): Map<number, string> {
+  if ((tournament.course_configs?.length ?? 0) > 1) return new Map();
+  const names = holeSponsorNames(tournament);
+  const total = tournament.total_holes || 18;
+  const sold = tier?.sold_out ? Math.min(total, tier.max_quantity ?? total) : holesTaken(tier, total);
+  return names.size >= sold ? names : new Map();
 }
 
 /** How many tee boxes to mark as taken, from the hole tier's own counts. */

@@ -106,7 +106,7 @@ export function SiteRaffle({
       <main className="st st--light line-on-paper st-raffle-main">
         <div className="st-in">
           {ticketCheck}
-          {prizes.length >= SEARCH_FROM && (
+          {(prizes.length >= SEARCH_FROM || query) && (
             <input
               type="search"
               className="line-input st-prize-search"

@@ -164,7 +164,8 @@ describe('public theme pack layouts', () => {
     });
 
     const header = mount.querySelector('[data-hero-variant="flag"]')!;
-    expect(header.querySelector('img')).toBeNull();
+    expect(header.querySelector('img, .sc-sea')).toBeNull();
+    expect(header.textContent).not.toContain('Illustration');
     expect(mount.querySelector('img[src="/images/event.jpg"]')).toBeNull();
     expect(header.querySelector('a[href="/"]')?.textContent).toContain('Highland Golf Club');
   });
@@ -234,6 +235,21 @@ describe('public theme pack layouts', () => {
 
     const header = mount.querySelector('[data-hero-variant="program"]')!;
     expect(header.querySelector('a[href="/spring-open/register"]')).toBeTruthy();
+    expect(mount.querySelector('#play')).toBeNull();
+  });
+
+  it.each(['none', 'org_logo'] as const)('sets the name in type when logo_display is %s', async (logo_display) => {
+    await renderTournament('memorial-formal', { homepage_config: { logo_display } });
+    expect(mount.querySelector('img[src="/images/anniversary.png"]')).toBeNull();
+    expect(mount.querySelector('h1')?.textContent).toContain('Spring Open');
+  });
+
+  it('keeps the raffle when only its own switch is on, and uses a saved series label', async () => {
+    await renderTournament('charity-bright', {
+      homepage_config: { eyebrow_label: 'Island Series', sections: [{ key: 'action_cards', enabled: false }, { key: 'raffle_spotlight', enabled: true }] },
+    });
+    expect([...mount.querySelectorAll('[data-way]')].map((item) => item.getAttribute('data-way'))).toEqual(['raffle']);
+    expect(mount.querySelector('header')?.textContent).toContain('Island Series');
   });
 
   it('uses the reversed wordmark on the charity template', async () => {

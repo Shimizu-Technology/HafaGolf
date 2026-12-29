@@ -34,7 +34,7 @@
 
 /* ---- bar and footer ---- */
 .ph-header { background: #fff; color: var(--ph-ink); }
-.ph-header-inner { display: flex; min-height: 4.25rem; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.ph-header-inner { display: flex; flex-wrap: wrap; min-height: 4.25rem; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .ph-header nav, .ph-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; }
 .ph-mark { display: inline-flex; min-height: 44px; align-items: center; gap: 0.45rem; font-size: 1.35rem; font-weight: 780; letter-spacing: -0.05em; white-space: nowrap; }
 .ph-mark svg { color: var(--ph-fairway); fill: var(--ph-flag); }
@@ -131,7 +131,8 @@
 .ph-phone img { display: block; width: 100%; height: auto; }
 .ph-phone--live { width: min(23rem, 100% - 18px); height: auto; border-radius: 34px; color: var(--ph-ink); }
 .ph-pair { display: flex; justify-content: center; }
-.ph-pair .ph-phone { --s: 0.5; }
+.ph-pair .ph-phone { --s: 0.47; }
+@media (max-width: 23.75rem) { .ph-step-media .ph-pair .ph-phone { --s: 0.42; } }
 .ph-pair .ph-phone + .ph-phone { margin: 3rem 0 0 -3.75rem; }
 .ph-screen { overflow: hidden; border: 6px solid #23292f; border-radius: 8px; background: #020412; }
 .ph-screen img { display: block; width: 178%; max-width: none; height: auto; }
@@ -238,7 +239,7 @@
   .ph-footer-inner { grid-template-columns: 1fr auto; }
   .ph-sites a { grid-template-columns: 11rem minmax(0, 1fr) auto; gap: 2rem; padding-block: 1.75rem; }
   .ph-site-logo img { height: 5rem; }
-  .ph-pair .ph-phone { --s: 0.72; }
+  .ph-pair .ph-phone { --s: 0.7; }
   .ph-pair .ph-phone + .ph-phone { margin-left: -2rem; }
 }
 @media (min-width: 48rem) {
@@ -266,6 +267,7 @@
   .ph-courses > [data-ready][data-course='crest-classic']::before { background-image: url('../../assets/course/routing-wide.webp'); }
   .ph-courses > [data-ready][data-course='default-clean']::before { left: 40%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%); mask-image: linear-gradient(90deg, transparent, #000 45%); }
   .ph-courses::after { background: linear-gradient(90deg, var(--ground) 30%, rgb(var(--ground-rgb) / 0.88) 48%, rgb(var(--ground-rgb) / 0.1) 72%, rgb(var(--ground-rgb) / 0)); }
+  .ph-pair .ph-phone { --s: 0.51; }
   .ph-step-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 6vw, 6rem); }
   .ph-step:nth-child(even) .ph-step-copy { order: 2; }
   .ph-step.ph-step--night .ph-step-grid { grid-template-columns: 1fr; gap: 3rem; }
@@ -297,3 +299,13 @@
   .ph-action:active { transform: scale(0.98); }
 }
 @keyframes ph-plant { from { opacity: 0; transform: translateY(-14%); } }
+@media (min-width: 72rem) { .ph-pair .ph-phone { --s: 0.61; } }
+@media (min-width: 80rem) { .ph-pair .ph-phone { --s: 0.68; } }
+@media (min-width: 86rem) { .ph-pair .ph-phone { --s: 0.72; } }
+/* The smallest phones. */
+@media (max-width: 23.4rem) { .ph-step-media .ph-phone--shot { --s: 0.66; } }
+@media (max-width: 21.9rem) {
+  .ph-step-media .ph-pair .ph-phone--shot { --s: 0.38; }
+  .ph-header .ph-mark { font-size: 1.15rem; gap: 0.3rem; }
+  .ph-header nav { gap: 0.75rem; }
+}

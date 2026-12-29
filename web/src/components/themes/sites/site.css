@@ -127,7 +127,7 @@
 .st-wall [data-has-logo] img { width: auto; max-width: 11rem; height: 3.5rem; object-fit: contain; }
 .st-wall [data-rank='0'] [data-has-logo] img { max-width: 20rem; height: 6rem; }
 .st-wall [data-has-logo] .st-wall-name { font-family: var(--line-text); font-size: 0.95rem; letter-spacing: 0; }
-@media (max-width: 639px) { .st-wall [data-rank='2'] ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem 1rem; align-items: start; } }
+@media (max-width: 639px) { .st-wall [data-rank='2'] ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1rem; align-items: start; } .st-wall [data-rank='2'] [data-has-logo] > * { min-width: 0; padding-inline: 0.75rem; } .st-wall [data-has-logo] img { max-width: 100%; } }
 @media (min-width: 900px) { .st-wall > div { grid-template-columns: 12rem minmax(0, 1fr); align-items: baseline; gap: 2rem; padding-block: 2.25rem; } }
 
 /* ---- photos ---- */
@@ -336,10 +336,6 @@
 .st-message-flag::after { content: ''; position: absolute; left: 3px; top: 0; border-block: 0.7rem solid transparent; border-left: 1.7rem solid rgb(var(--accent-500-rgb)); }
 .st-message[data-loading] { background: #fff; color: #45534c; }
 .st-message[data-loading] .st-message-flag { background: #8a968f; }
-@media (prefers-reduced-motion: no-preference) {
-  .st-message[data-loading] .st-message-flag { animation: st-wait 1.2s ease-in-out infinite alternate; }
-}
-@keyframes st-wait { from { opacity: 0.45; } to { opacity: 1; } }
 
 /* ---- leaderboard ---- */
 .st-board { min-height: 24rem; }

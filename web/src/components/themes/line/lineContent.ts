@@ -176,10 +176,10 @@ export function buildFaq(
     methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');
   }
   const paymentMode = tournament.payment_mode || organizationPaymentMode || 'offline';
-  if (paymentMode === 'offline') {
+  if (tournament.payment_instructions?.trim()) {
+    faq.push({ question: 'How do I pay?', answer: tournament.payment_instructions.trim() });
+  } else if (paymentMode === 'offline') {
     faq.push({ question: 'How do I pay?', answer: 'No online payment is required. Pay on tournament day.' });
-  } else if (tournament.payment_instructions) {
-    faq.push({ question: 'How do I pay?', answer: tournament.payment_instructions });
   } else if (methods.length > 0) {
     faq.push({ question: 'How do I pay?', answer: `${beforeOpening ? 'When registration opens: ' : ''}${readableFee(tournament)}, by ${joinList(methods)}.` });
   }
