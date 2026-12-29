@@ -15,7 +15,7 @@ import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { siteLinks } from '../components/themes/sites/siteLinks';
-import { orgContact, siteNav } from '../components/themes/sites/siteModel';
+import { orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
 
 const PRESET_AMOUNTS_CENTS = [2500, 5000, 10000, 25000, 50000];
@@ -174,6 +174,7 @@ export function DonationsPage() {
         links={siteNav(tournament, siteLinks(orgSlug, tournament.slug, search))}
         tournament={tournament}
         contact={orgContact(organization)}
+        result={checkoutState}
       />
     );
   }
@@ -430,7 +431,7 @@ export function DonationsPage() {
                 </p>
               </div>
             )}
-            {tournament.features?.sponsor_checkout && (
+            {tournament.features?.sponsor_checkout && !['live', 'finished'].includes(sitePhase(tournament)) && (
               <div>
                 <h3 className="line-heading text-2xl text-[color:var(--line-ink)]">Sponsoring instead?</h3>
                 <p className="mt-2 line-muted">See each sponsor tier and what it includes.</p>

@@ -64,6 +64,21 @@ export function isPublicAtCapacity(record: CapacityRecord) {
   return record.public_at_capacity === true;
 }
 
+/** Spots a public sign-up can still take, or null when the field has no limit or counts teams. */
+export function publicPlayerSpotsLeft(record: CapacityRecord): number | null {
+  const summary = record.capacity_summary;
+  if (!summary || summary.max_capacity == null || summary.capacity_unit === 'teams') return null;
+  return Math.max(0, Math.min(summary.public_remaining ?? Infinity, summary.remaining ?? Infinity));
+}
+
+/** The server's own rule: a team that doesn't fit in the open spots goes on the waitlist, even with a spot or two left. */
+export function joinsWaitlist(record: CapacityRecord, playerCount: number): boolean {
+  if (!record.waitlist_enabled) return false;
+  if (isAtCapacity(record) || isPublicAtCapacity(record)) return true;
+  const left = publicPlayerSpotsLeft(record);
+  return left != null && left < Math.max(1, playerCount);
+}
+
 export function usesReservedPublicCapacity(record: CapacityRecord) {
   const publicCapacity = getPublicCapacity(record);
   const maxCapacity = record.capacity_summary?.max_capacity ?? record.max_capacity ?? null;

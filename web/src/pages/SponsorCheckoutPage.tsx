@@ -250,7 +250,7 @@ export function SponsorCheckoutPage() {
   const logo = siteLogo(pack.id, logos.logoUrl, logos.reversedLogoUrl);
 
   // Checkout switched off, or on with no level to choose: either way nothing can be sponsored here today.
-  const nothingToSponsor = tiersData?.sponsor_tiers.length === 0 && !checkoutState && !generatedInvoice;
+  const nothingToSponsor = tiersData?.sponsor_tiers.length === 0 && !generatedInvoice;
   // From the morning of play nobody can promise a sign or a playing spot, so the organizer takes it from here.
   const played = Boolean(tournament) && ['live', 'finished'].includes(sitePhase(tournament!));
   // A payment or an invoice someone comes back to is still shown, without anything new to buy.
@@ -267,6 +267,7 @@ export function SponsorCheckoutPage() {
         links={siteNav(tournament, siteLinks(orgSlug, tournament.slug, search))}
         tournament={tournament}
         contact={orgContact(organization)}
+        result={checkoutState}
       />
     );
   }

@@ -25,7 +25,7 @@ import { useOrganization } from '../components/OrganizationProvider';
 import { formatEventDate } from '../utils/dates';
 import { getTournamentPublicStatus } from '../utils/tournamentStatus';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
-import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
+import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity, joinsWaitlist, publicPlayerSpotsLeft } from '../utils/capacity';
 import { useApplyBranding } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
@@ -135,7 +135,8 @@ export const OrgRegistrationPage: React.FC = () => {
   const isStripeMode = paymentMode === 'platform_collect' || paymentMode === 'client_processor';
 
   // A waitlisted team pays only if it gets a spot.
-  const nothingDueNow = isOfflineMode || Boolean(tournament && (isAtCapacity(tournament) || isPublicAtCapacity(tournament)) && tournament.waitlist_enabled);
+  const waitlisted = Boolean(tournament && joinsWaitlist(tournament, players.length));
+  const nothingDueNow = isOfflineMode || waitlisted;
 
   const stepNames = useMemo(() => {
     const names = getStepNames(teamSize, waiverEnabled);
@@ -543,7 +544,10 @@ export const OrgRegistrationPage: React.FC = () => {
   const totalAtCapacity = isAtCapacity(tournament);
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
-  const joinsWaitlist = Boolean(anyAtCapacity && tournament.waitlist_enabled);
+  // Some spots may be open, only not enough for everyone on this team.
+  const spotsLeft = publicPlayerSpotsLeft(tournament);
+  const waitlistReason = !anyAtCapacity && spotsLeft != null
+    ? `Only ${spotsLeft} ${spotsLeft === 1 ? 'spot is' : 'spots are'} open, so a team of ${players.length} joins the waitlist.` : null;
   const lineLinks = siteLinks(orgSlug, tournament.slug, lineSearch);
   const logos = brandingLogos(branding);
   const { url: lineLogoUrl, plate: lineLogoOnPlate } = siteLogo(branding.themePackId, logos.logoUrl, logos.reversedLogoUrl);
@@ -703,11 +707,13 @@ export const OrgRegistrationPage: React.FC = () => {
                   : `${teamSize}-player teams`
             }
           />
-      {anyAtCapacity && tournament.waitlist_enabled && (
+      {waitlisted && (
         <div className="bg-amber-50 border-b border-amber-200">
           <div className="st-in py-3">
             <p className="text-sm text-amber-800 font-medium text-center">
-              This event is at capacity. You will be placed on the waitlist and notified if a spot opens up.
+              {waitlistReason
+                ? `${waitlistReason} You will be notified if enough spots open up.`
+                : 'This event is at capacity. You will be placed on the waitlist and notified if a spot opens up.'}
             </p>
           </div>
         </div>
@@ -1397,7 +1403,7 @@ export const OrgRegistrationPage: React.FC = () => {
                           </>
                         )}
                         <div className="flex justify-between items-baseline">
-                          <span className="text-sm font-medium text-neutral-700">{joinsWaitlist ? 'Total if a spot opens' : 'Total'}</span>
+                          <span className="text-sm font-medium text-neutral-700">{waitlisted ? 'Total if a spot opens' : 'Total'}</span>
                           <span className="text-xl font-bold text-neutral-900" data-testid="registration-grand-total">
                             {formatUsdFromCents(grandTotalCents)}
                           </span>
@@ -1406,7 +1412,7 @@ export const OrgRegistrationPage: React.FC = () => {
 
                       <div className="bg-brand-600/5 rounded-2xl p-4">
                         <p className="text-sm text-neutral-600">
-                          {joinsWaitlist
+                          {waitlisted
                             ? 'Nothing to pay now. You pay only if a spot opens for you.'
                             : isOfflineMode
                             ? tournament.payment_instructions ||
@@ -1453,7 +1459,7 @@ export const OrgRegistrationPage: React.FC = () => {
                 >
                   {submitState === 'idle' && (
                     <>
-                      {anyAtCapacity && tournament.waitlist_enabled
+                      {waitlisted
                         ? 'Join Waitlist'
                         : isOfflineMode
                           ? 'Complete Registration'
@@ -1625,11 +1631,13 @@ export const OrgRegistrationPage: React.FC = () => {
                   )}
                 </div>
 
-                {anyAtCapacity && tournament.waitlist_enabled ? (
+                {waitlisted ? (
                   <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3">
                     <p className="text-xs text-amber-800 font-medium mb-1">Waitlist Registration</p>
                     <p className="text-xs text-amber-700">
-                      {publicFull && !totalAtCapacity
+                      {waitlistReason
+                        ? `${waitlistReason} You will be notified if enough spots open up. No payment is required until confirmed.`
+                        : publicFull && !totalAtCapacity
                         ? 'Public registration is currently full. Your registration will be added to the waitlist and notified if sponsor-reserved or public spots open up. No payment is required until confirmed.'
                         : 'This event is at capacity. Your registration will be added to the waitlist and you will be notified if a spot opens up. No payment is required until confirmed.'}
                     </p>

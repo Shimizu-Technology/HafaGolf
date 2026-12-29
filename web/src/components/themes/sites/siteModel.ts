@@ -130,6 +130,19 @@ export function supportClosedCopy(tournament: Tournament, kind: 'sponsor' | 'don
   };
 }
 
+/** Words for someone back from paying when the page has since been switched off. */
+export function supportResultCopy(result: string | null, kind: 'sponsor' | 'donate'): Pick<SupportClosedCopy, 'title' | 'message'> | null {
+  if (result === 'success') {
+    return kind === 'sponsor'
+      ? { title: 'Thank you for your sponsorship!', message: 'Your payment is being confirmed. If your level includes players, a link to enter their names comes to your contact email.' }
+      : { title: 'Thank you for your donation!', message: 'Your payment is being confirmed.' };
+  }
+  if (result === 'cancelled') {
+    return { title: 'Checkout was cancelled', message: `No charge was made. Online ${kind === 'sponsor' ? 'sponsorships' : 'donations'} aren’t open right now.` };
+  }
+  return null;
+}
+
 /** What is still shut before an event opens, in one sentence. Null once anything is open. */
 export function notOpenYet(tournament: Tournament, phase: SitePhase): string | null {
   const features = tournament.features;

@@ -424,10 +424,13 @@ it('offers the raffle from closed charity registration and preserves the local t
   expect(mount.querySelector('header dl')).toBeNull();
 });
 
-it('tells a waitlisted team there is nothing to pay on the last step', async () => {
+it.each([
+  ['a full field', { at_capacity: true, team_size: 1 }],
+  ['a team that needs more spots than are open', { team_size: 4, capacity_summary: { capacity_unit: 'players', max_capacity: 144, remaining: 2, public_remaining: 2, at_capacity: false, public_at_capacity: false } }],
+])('tells a waitlisted team there is nothing to pay on the last step: %s', async (_case, field) => {
   vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
-    id: 78, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', registration_open: true, can_register: true, at_capacity: true, waitlist_enabled: true,
-    payment_mode: 'platform_collect', team_size: 1, entry_fee: 15000, waiver_enabled: false, features: {},
+    id: 78, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', registration_open: true, can_register: true, waitlist_enabled: true, ...field,
+    payment_mode: 'platform_collect', entry_fee: 15000, waiver_enabled: false, features: {},
   } as never);
   vi.spyOn(api, 'getTournamentAddOns').mockResolvedValue([] as never);
   await act(async () => {
@@ -438,11 +441,12 @@ it('tells a waitlisted team there is nothing to pay on the last step', async () 
     );
   });
   const button = (label: string) => [...mount.querySelectorAll<HTMLButtonElement>('#content button')].find((item) => item.textContent?.includes(label));
-  const values: Record<string, string> = { email: 'sam@example.com', tel: '6715550142', text: 'Sam Sample' };
+  const value = (type: string, index: number, step: number) => ({ email: `sam${step}${index}@example.com`, tel: `671555014${index}`, text: `Sam Sample ${index}` })[type];
   for (let step = 0; step < 6 && !button('Join Waitlist'); step += 1) {
     await act(async () => {
-      mount.querySelectorAll<HTMLInputElement>('#content input').forEach((input) => {
-        if (input.type === 'checkbox') { if (!input.checked) input.click(); } else if (values[input.type] && input.value.length < 8) setNativeValue(input, values[input.type]);
+      mount.querySelectorAll<HTMLInputElement>('#content input').forEach((input, index) => {
+        const text = value(input.type, index % 10, step);
+        if (input.type === 'checkbox') { if (!input.checked) input.click(); } else if (text && input.value.length < 8) setNativeValue(input, text);
       });
     });
     await act(async () => { button('Next')!.click(); await new Promise((resolve) => setTimeout(resolve, 30)); });
@@ -477,4 +481,25 @@ it('puts the organizer beside the full-field note, on the page and in the window
     expect(note.querySelector('a[href="mailto:hello@example.com"]')).toBeTruthy();
     expect(note.querySelector('a[href="tel:6715550142"]')).toBeTruthy();
   });
+});
+
+it.each([
+  ['sponsor', 'success', 'Thank you for your sponsorship!', SponsorCheckoutPage],
+  ['sponsor', 'cancelled', 'Checkout was cancelled', SponsorCheckoutPage],
+  ['donate', 'success', 'Thank you for your donation!', DonationsPage],
+  ['donate', 'cancelled', 'Checkout was cancelled', DonationsPage],
+] as const)('still tells someone back from the %s payment page how it ended (%s) once the page is switched off', async (page, result, heading, Page) => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', features: { sponsor_checkout: false, donations: false },
+  } as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[`/island-club/tournaments/classic-2027/${page}?checkout=${result}`]}>
+        <Routes><Route path={`/:orgSlug/tournaments/:tournamentSlug/${page}`} element={<Page />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  expect(mount.querySelector('h1')?.textContent).toBe(heading);
+  expect(mount.textContent).not.toContain('nothing to pay');
+  expect(mount.querySelector('main form, [data-tier-key]')).toBeNull();
 });

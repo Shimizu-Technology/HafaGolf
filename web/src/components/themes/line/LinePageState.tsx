@@ -3,10 +3,10 @@ import { buildEventFacts } from './lineContent';
 import { LineButton, LineFooter, LinePageHeader, type LineNavLink } from './LinePrimitives';
 import { ScorecardFacts } from './Scorecard';
 import { SaveTheDate } from '../sites/SaveTheDate';
-import { sitePhase, supportClosedCopy, type SiteContact } from '../sites/siteModel';
+import { sitePhase, supportClosedCopy, supportResultCopy, type SiteContact } from '../sites/siteModel';
 
 /** Sponsor and donate pages while the organizer has them switched off. */
-export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoOnPlate, homeTo, backTo, links, contact }: {
+export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoOnPlate, homeTo, backTo, links, contact, result = null }: {
   skin: string;
   page: 'sponsor' | 'donate';
   tournament: Tournament;
@@ -17,8 +17,12 @@ export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoO
   backTo: string;
   links: LineNavLink[];
   contact?: SiteContact;
+  /** How a payment ended, for someone the payment page has just sent back. */
+  result?: string | null;
 }) {
-  const copy = supportClosedCopy(tournament, page);
+  const ended = supportResultCopy(result, page);
+  const closed = supportClosedCopy(tournament, page);
+  const copy = ended ? { ...closed, ...ended, ask: 'Questions? Contact', opens: null } : closed;
   const played = ['live', 'finished'].includes(sitePhase(tournament));
   const email = tournament.contact_email || contact?.email;
   const phone = tournament.contact_phone || contact?.phone;
