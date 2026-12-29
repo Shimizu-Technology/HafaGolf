@@ -1,0 +1,195 @@
+import type { PricedSponsorTier, Sponsor, Tournament } from '../../../services/api';
+import { getPublicFacingCapacitySummary } from '../../../utils/capacity';
+import { getTournamentPublicStatus, shouldShowRegistrationProgress, type TournamentPublicStatus } from '../../../utils/tournamentStatus';
+import { lineDateParts, type LineDateParts } from '../line/lineContent';
+
+/** Everything the public templates say about an event, built only from its own data. */
+
+export interface SiteAction {
+  label: string;
+  to: string;
+}
+
+export interface SiteLinks {
+  hub: string;
+  event: string;
+  register: string;
+  sponsor: string;
+  donate: string;
+  raffle: string;
+  leaderboard: string;
+}
+
+export type SitePhase = 'pre-open' | 'open' | 'waitlist' | 'full' | 'closed' | 'live' | 'finished';
+
+export function sitePhase(tournament: Tournament, status: TournamentPublicStatus = getTournamentPublicStatus(tournament)): SitePhase {
+  if (tournament.status === 'in_progress') return 'live';
+  if (tournament.status === 'completed' || tournament.status === 'archived') return 'finished';
+  if (status.isPreOpen) return 'pre-open';
+  if (status.tone === 'waitlist') return 'waitlist';
+  if (tournament.can_register) return 'open';
+  if (tournament.registration_open && (tournament.at_capacity || tournament.public_at_capacity)) return 'full';
+  return 'closed';
+}
+
+const hasLeaderboard = (tournament: Tournament) => Boolean(tournament.features?.live_scoring);
+const hasRaffle = (tournament: Tournament) => Boolean(tournament.raffle_enabled);
+
+/** One main action and at most one more, chosen by where the event is in its life. */
+export function siteActions(tournament: Tournament, links: SiteLinks, phase = sitePhase(tournament)): SiteAction[] {
+  const sponsor = tournament.features?.sponsor_checkout ? { label: 'Become a sponsor', to: links.sponsor } : null;
+  const donate = tournament.features?.donations ? { label: 'Donate', to: links.donate } : null;
+  const raffle = hasRaffle(tournament) ? { label: 'Raffle board', to: links.raffle } : null;
+  const team = (tournament.team_size ?? 1) > 1;
+  let actions: (SiteAction | null)[];
+  switch (phase) {
+    case 'open':
+      actions = [{ label: team ? 'Register your team' : 'Register', to: links.register }, sponsor ?? donate ?? raffle];
+      break;
+    case 'waitlist':
+      actions = [{ label: 'Join the waitlist', to: links.register }, sponsor ?? donate ?? raffle];
+      break;
+    case 'live':
+      actions = [hasLeaderboard(tournament) ? { label: 'Live leaderboard', to: links.leaderboard } : null, raffle, donate];
+      break;
+    case 'finished':
+      actions = [hasLeaderboard(tournament) ? { label: 'See the results', to: links.leaderboard } : null, raffle ? { ...raffle, label: 'Raffle results' } : null];
+      break;
+    default:
+      actions = [sponsor, donate, raffle];
+  }
+  return actions.filter((action): action is SiteAction => Boolean(action)).slice(0, 2);
+}
+
+export interface SiteProgress {
+  percent: number;
+  label: string;
+  /** Set once the field is most of the way full. */
+  spotsLeft: string | null;
+}
+
+/** Registration progress, shown once there is something worth showing. */
+export function siteProgress(tournament: Tournament): SiteProgress | null {
+  if (!shouldShowRegistrationProgress(tournament)) return null;
+  if (tournament.status === 'completed' || tournament.status === 'archived' || tournament.status === 'in_progress') return null;
+  const summary = getPublicFacingCapacitySummary(tournament);
+  if (summary.percent == null) return null;
+  const unit = (tournament.capacity_summary?.capacity_unit ?? tournament.capacity_unit) === 'players' ? 'player spot' : 'team spot';
+  const left = tournament.capacity_summary?.public_remaining ?? tournament.public_capacity_remaining;
+  return {
+    percent: summary.percent,
+    label: summary.label,
+    spotsLeft: summary.percent >= 80 && summary.percent < 100 && left > 0 ? `${left} ${unit}${left === 1 ? '' : 's'} left` : null,
+  };
+}
+
+/** Status in words a golfer would use. */
+export function siteStatusText(tournament: Tournament, status: TournamentPublicStatus, phase: SitePhase): string {
+  const progress = siteProgress(tournament);
+  if (phase === 'open' && progress?.spotsLeft) return progress.spotsLeft;
+  if (phase === 'live') return 'Playing today';
+  if (phase === 'finished') return 'Finished';
+  if (phase === 'full') return 'The field is full';
+  if (phase === 'waitlist') return 'Field full, waitlist open';
+  if (phase === 'pre-open') return tournament.registration_opens_at ? status.label : 'Registration opens soon';
+  return status.label.charAt(0) + status.label.slice(1).toLowerCase();
+}
+
+export interface ScheduleItem {
+  time: string | null;
+  label: string;
+}
+
+const TIME = String.raw`\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?(?:\s*(?:-|–|to)\s*\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?)?|noon`;
+const LEADING_TIME = new RegExp(`^(${TIME})\\s*(?:-|–|—|:|\\s)\\s*(.+)$`, 'i');
+const TRAILING_TIME = new RegExp(`^(.+?)\\s*(?:-|–|—|:|\\bat\\b)\\s*(${TIME})$`, 'i');
+
+/** Splits "7:00 AM - Check-in" (either way round) into a time and a label. */
+export function parseSchedule(schedule?: string | null): ScheduleItem[] {
+  return (schedule || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const lead = LEADING_TIME.exec(line);
+      // A bare number ("18 holes") is not a time.
+      if (lead && /[:apn]/i.test(lead[1])) return { time: lead[1].trim(), label: lead[2].trim() };
+      const trail = TRAILING_TIME.exec(line);
+      if (trail && /[:apn]/i.test(trail[2])) return { time: trail[2].trim(), label: trail[1].trim() };
+      return { time: null, label: line };
+    });
+}
+
+/** The saved schedule, or the check-in and start times when that is all there is. */
+export function siteSchedule(tournament: Tournament): ScheduleItem[] {
+  const saved = parseSchedule(tournament.event_schedule);
+  if (saved.length > 0) return saved;
+  const items: ScheduleItem[] = [];
+  const checkIn = tournament.check_in_time || tournament.registration_time;
+  if (checkIn) items.push({ time: checkIn, label: 'Check-in' });
+  if (tournament.start_time) items.push({ time: tournament.start_time, label: tournament.shotgun_start ? 'Shotgun start' : 'First tee' });
+  return items;
+}
+
+/** "Harlow Finch Memorial Golf Tournament" -> the person, then the rest. */
+export function splitHonoree(name: string): { honoree: string; rest: string } | null {
+  const match = /^(.+?)\s+((?:annual\s+)?(?:memorial|tribute|remembrance)\b.*)$/i.exec(name.trim());
+  return match ? { honoree: match[1], rest: match[2] } : null;
+}
+
+/** Picks a type size step so a long name never has to be cut. */
+export function titleStep(title: string): 's' | 'm' | 'l' | 'xl' {
+  const longestWord = Math.max(...title.split(/\s+/).map((word) => word.length));
+  if (title.length > 58 || longestWord > 16) return 'xl';
+  if (title.length > 36 || longestWord > 12) return 'l';
+  if (title.length > 20) return 'm';
+  return 's';
+}
+
+export function feeItems(feeIncludes?: string | null): string[] {
+  return (feeIncludes || '')
+    .split(/[•·,;\n]+/)
+    .map((item) => item.replace(/^and\s+/i, '').trim())
+    .filter(Boolean)
+    .map((item) => item.charAt(0).toUpperCase() + item.slice(1));
+}
+
+const FALLBACK_TIER_ORDER = ['title', 'platinum', 'gold', 'silver', 'bronze', 'hole'];
+
+export interface SponsorGroup {
+  key: string;
+  label: string;
+  sponsors: Sponsor[];
+}
+
+export function sponsorGroups(tournament: Tournament): SponsorGroup[] {
+  if (tournament.show_public_sponsors === false || !tournament.sponsors?.length) return [];
+  const tiers = new Map((tournament.sponsor_tiers || []).map((tier) => [tier.key, tier]));
+  const rank = (key: string) => tiers.get(key)?.sort_order
+    ?? (FALLBACK_TIER_ORDER.includes(key) ? FALLBACK_TIER_ORDER.indexOf(key) : FALLBACK_TIER_ORDER.length);
+  const groups = new Map<string, SponsorGroup>();
+  for (const sponsor of tournament.sponsors) {
+    const group = groups.get(sponsor.tier) ?? {
+      key: sponsor.tier,
+      label: tiers.get(sponsor.tier)?.label || sponsor.tier_display || sponsor.tier,
+      sponsors: [],
+    };
+    group.sponsors.push(sponsor);
+    groups.set(sponsor.tier, group);
+  }
+  for (const group of groups.values()) {
+    group.sponsors.sort((a, b) => (a.hole_number ?? 0) - (b.hole_number ?? 0) || a.name.localeCompare(b.name));
+  }
+  return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key));
+}
+
+/** How many tee boxes to mark as taken, from the hole tier's own counts. */
+export function holesTaken(tier: PricedSponsorTier | null, totalHoles: number): number {
+  if (!tier) return 0;
+  if (tier.sold_out) return totalHoles;
+  if (tier.max_quantity == null || tier.remaining_quantity == null) return 0;
+  return Math.min(totalHoles, Math.max(0, tier.max_quantity - tier.remaining_quantity));
+}
+
+export type { LineDateParts };
+export { lineDateParts };

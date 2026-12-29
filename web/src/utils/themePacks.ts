@@ -60,13 +60,14 @@ export interface ThemePackSurfaceStyles {
 }
 
 export interface LineTheme {
-  skin: string;
-  signature: 'shotgun-line' | 'mission-marker' | 'none';
-  opening?: 'mission';
+  /** Token set in `components/themes/sites/skins.css`. */
+  skin: ThemePackId;
+  /** The template's one idea, drawn once in its opening. */
+  signature: 'yardage-book' | 'flag' | 'program' | 'shotgun-start';
 }
 
 export interface ThemePackDefinition {
-  line?: LineTheme;
+  line: LineTheme;
   id: ThemePackId;
   name: string;
   shortTagline: string;
@@ -88,10 +89,11 @@ const BODY_SANS_STACK = "'DM Sans', system-ui, -apple-system, sans-serif";
 export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
   'default-clean': {
     id: 'default-clean',
+    line: { skin: 'default-clean', signature: 'yardage-book' },
     name: 'Default Clean',
-    shortTagline: 'Crisp editorial pairing with balanced spacing',
+    shortTagline: 'The yardage book: one hole, drawn to scale, with the facts on it',
     description:
-      'Refined editorial serif headlines paired with clean sans-serif body copy, balanced spacing, and neutral surface contrast.',
+      'White pages, large plain type and a course drawing that carries the start, format and entry fee. The shot flies tee to green once when the page opens.',
     idealFor: 'Standard club classics, corporate outings, and multi-event organizations',
     icon: 'layout',
     typography: {
@@ -151,11 +153,11 @@ export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
 
   'charity-bright': {
     id: 'charity-bright',
-    line: { skin: 'charity-bright', signature: 'mission-marker', opening: 'mission' },
+    line: { skin: 'charity-bright', signature: 'flag' },
     name: 'Charity Bright',
-    shortTagline: 'Full-width photography & a community spotlight',
+    shortTagline: 'The flag: your date flying on a green over the sea',
     description:
-      'A photo-led header, a story strip, and prominent ways to support the event.',
+      'Bold type in your own color, then four large ways to help: play, sponsor, give and raffle. The flag unfurls once when the page opens.',
     idealFor: 'Charity fundraisers, raffle-forward outings, and community tournaments',
     icon: 'sparkles',
     typography: {
@@ -215,10 +217,11 @@ export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
 
   'memorial-formal': {
     id: 'memorial-formal',
+    line: { skin: 'memorial-formal', signature: 'program' },
     name: 'Memorial Formal',
-    shortTagline: 'Dignified serif headings & light ceremonial framing',
+    shortTagline: 'The program: the honoree’s name at first light',
     description:
-      'A light ceremonial header, formal serif typography, and gold rules for tributes and memorial events.',
+      'Set like a printed program, with the honoree’s name first and the order of the day below it. The light comes up once, and nothing else moves.',
     idealFor: 'Annual memorial tournaments, tribute classics, and formal civic events',
     icon: 'award',
     typography: {
@@ -278,11 +281,11 @@ export const THEME_PACKS: Record<ThemePackId, ThemePackDefinition> = {
 
   'crest-classic': {
     id: 'crest-classic',
-    line: { skin: 'crest-classic', signature: 'shotgun-line' },
+    line: { skin: 'crest-classic', signature: 'shotgun-start' },
     name: 'Crest Classic',
-    shortTagline: 'Collegiate crest framing & high-contrast borders',
+    shortTagline: 'The shotgun start: 18 flags, all up at once',
     description:
-      'Structured institutional hierarchy, crest-framed emblems, crisp double-accent borders, and high-contrast cards for alumni and association outings.',
+      'Your crest and colors over the whole course, a scoreboard for the facts, and a board of 18 holes for hole sponsors.',
     idealFor: 'Alumni associations, school fundraisers, and heritage club tournaments',
     icon: 'shield',
     typography: {

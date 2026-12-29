@@ -31,6 +31,7 @@ import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
 import { useApplyBranding, resolvePublicImageUrl } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
+import { siteLogo } from '../components/themes/sites/siteLogo';
 import { LineButton, LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
 import { buildEventFacts, lineNavLinks, readableFee } from '../components/themes/line/lineContent';
 import { ScorecardFacts } from '../components/themes/line/Scorecard';
@@ -564,18 +565,20 @@ export const OrgRegistrationPage: React.FC = () => {
   const totalAtCapacity = isAtCapacity(tournament);
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
-  const isLine = Boolean(branding.themePack.line);
   const lineLinks = {
     hub: withPreservedOrgParam('/', lineSearch),
     event: withPreservedOrgParam(`/${tournament.slug}`, lineSearch),
     sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, lineSearch),
     donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, lineSearch),
   };
-  const lineLogoUrl = (branding.themePack.line?.opening === 'mission' && branding.reversedLogoUrl)
-    || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  const { url: lineLogoUrl, plate: lineLogoOnPlate } = siteLogo(
+    branding.themePackId,
+    branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl),
+    branding.reversedLogoUrl
+  );
   const lineOrgName = organization?.name || tournament.name;
 
-  if (!tournament.can_register && isLine) {
+  if (!tournament.can_register) {
     const publicOnlyFull = publicFull && !totalAtCapacity;
     const tournamentStatus = getTournamentPublicStatus(tournament);
     const isPreOpen = tournamentStatus.isPreOpen;
@@ -595,7 +598,6 @@ export const OrgRegistrationPage: React.FC = () => {
         : isPreOpen
           ? `Online player registration for ${tournament.name} has not opened yet.`
           : `Registration for ${tournament.name} is currently closed.`;
-    const missionOpening = branding.themePack.line?.opening === 'mission';
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
@@ -607,11 +609,12 @@ export const OrgRegistrationPage: React.FC = () => {
     const methodText =
       methods.length > 1 ? `${methods.slice(0, -1).join(', ')}, or ${methods[methods.length - 1]}` : methods[0];
     return (
-      <div data-line-skin={branding.themePack.line?.skin} className={missionOpening ? "line-root flex min-h-screen flex-col" : "line-root min-h-screen"} data-theme-pack={branding.themePackId} data-line-page="register">
+      <div data-line-skin={branding.themePack.line?.skin} className="line-root st-root" data-theme-pack={branding.themePackId} data-line-page="register">
         <SignedInAdminBar />
         <LinePageHeader
           orgName={lineOrgName}
           logoUrl={lineLogoUrl}
+          logoOnPlate={lineLogoOnPlate}
           homeTo={lineLinks.hub}
           links={lineNavLinks(tournament, lineLinks)}
           backTo={lineLinks.event}
@@ -622,8 +625,8 @@ export const OrgRegistrationPage: React.FC = () => {
         >
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
         </LinePageHeader>
-        <main className={`line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16${missionOpening ? ' w-full flex-1' : ''}`}>
-          {missionOpening && !isPreOpen && !sponsorOn && !donateOn && (
+        <main className={`line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16 w-full`}>
+          {!isPreOpen && !sponsorOn && !donateOn && (
             <div className="flex flex-wrap gap-4">
               <LineButton to={lineLinks.event} variant="brand">Back to Tournament</LineButton>
               {tournament.raffle_enabled && (
@@ -679,50 +682,11 @@ export const OrgRegistrationPage: React.FC = () => {
         <LineFooter
           orgName={lineOrgName}
           logoUrl={lineLogoUrl}
+          logoOnPlate={lineLogoOnPlate}
           description={organization?.description}
           homeTo={lineLinks.hub}
           links={lineNavLinks(tournament, lineLinks)}
         />
-      </div>
-    );
-  }
-
-  if (!tournament.can_register) {
-    const publicOnlyFull = publicFull && !totalAtCapacity;
-    const waitlistEnabled = tournament.waitlist_enabled;
-    const tournamentStatus = getTournamentPublicStatus(tournament);
-    const isPreOpen = tournamentStatus.isPreOpen;
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <Card className="p-8 max-w-md text-center">
-          <AlertCircle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
-          <h1 className="text-xl font-bold text-neutral-900 mb-2">
-            {anyAtCapacity && !waitlistEnabled
-              ? publicOnlyFull
-                ? 'Public Registration Full'
-                : 'Event Full'
-              : isPreOpen
-              ? tournamentStatus.label
-              : 'Registration Closed'}
-          </h1>
-          <p className="text-neutral-600 mb-4">
-            {anyAtCapacity && !waitlistEnabled
-              ? publicOnlyFull
-                ? `Public registration for ${tournament.name} is full because sponsor-reserved slots are held separately.`
-                : `${tournament.name} has reached maximum capacity.`
-              : isPreOpen
-              ? `Online player registration for ${tournament.name} has not opened yet.`
-              : `Registration for ${tournament.name} is currently closed.`}
-          </p>
-          {tournament.contact_name && (
-            <p className="text-sm text-neutral-500 mb-4">
-              Questions? Contact {tournament.contact_name}
-              {tournament.contact_phone && ` at ${tournament.contact_phone}`}
-              {tournament.contact_email && ` or ${tournament.contact_email}`}
-            </p>
-          )}
-          <Button onClick={() => navigate('/')}>Back to Home</Button>
-        </Card>
       </div>
     );
   }
@@ -733,13 +697,12 @@ export const OrgRegistrationPage: React.FC = () => {
   const captain = players[0];
 
   return (
-    <div className="min-h-screen bg-neutral-100" data-theme-pack={branding.themePackId} data-static-flow>
+    <div data-line-skin={branding.themePack.line.skin} data-line-page="register" className="line-root st-root st-form" data-theme-pack={branding.themePackId} data-static-flow>
       <SignedInAdminBar />
-      {isLine && (
-        <div data-line-skin={branding.themePack.line?.skin} className="line-root">
           <LinePageHeader
             orgName={lineOrgName}
             logoUrl={lineLogoUrl}
+          logoOnPlate={lineLogoOnPlate}
             homeTo={lineLinks.hub}
             links={lineNavLinks(tournament, lineLinks)}
             backTo={lineLinks.event}
@@ -756,55 +719,6 @@ export const OrgRegistrationPage: React.FC = () => {
                   : `${teamSize}-player teams`
             }
           />
-        </div>
-      )}
-      {!isLine && (
-      <PublicHero
-        imageUrl={heroBannerUrl}
-        imageAlt={`${tournament.name} registration header artwork`}
-        imageDisplay="showcase"
-        maxWidthClassName="max-w-6xl"
-        containerClassName="min-h-[280px] lg:min-h-[320px]"
-        contentClassName="max-w-3xl"
-        themePack={branding.themePack}
-      >
-        <button
-          onClick={() => navigate(`/${tournamentSlug}`)}
-          className="inline-flex items-center gap-1 text-sm text-white/70 transition-colors duration-200 hover:text-white"
-        >
-          <ChevronLeft className="w-4 h-4" strokeWidth={2} />
-          Back to Tournament
-        </button>
-
-        <h1 className="mt-4 font-theme-heading text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl">
-          Register for {tournament.name}
-        </h1>
-
-        <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-white/82">
-          {tournament.event_date && (
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar className="w-4 h-4" strokeWidth={1.5} />
-              {formatEventDate(tournament.event_date)}
-            </span>
-          )}
-          {tournament.location_name && (
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="w-4 h-4" strokeWidth={1.5} />
-              {tournament.location_name}
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1.5">
-            <Users className="w-4 h-4" strokeWidth={1.5} />
-            {isIndividual
-              ? 'Individual (1 player)'
-              : allowPartialTeams
-                ? `Teams up to ${teamSize} players`
-                : `${teamSize}-player teams`}
-          </span>
-        </div>
-      </PublicHero>
-      )}
-
       {anyAtCapacity && tournament.waitlist_enabled && (
         <div className="bg-amber-50 border-b border-amber-200">
           <div className="max-w-6xl mx-auto px-6 py-3">

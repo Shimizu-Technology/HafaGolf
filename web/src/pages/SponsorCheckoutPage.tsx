@@ -30,11 +30,12 @@ import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
 import { lineNavLinks, findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
 import { LineTierTable } from '../components/themes/line/LineTierTable';
-import { HoleCard } from '../components/themes/line/Scorecard';
+import { HoleBoard } from '../components/themes/sites/SiteParts';
 
 function formatCurrency(cents: number): string {
   const dollars = cents / 100;
@@ -225,14 +226,16 @@ export function SponsorCheckoutPage() {
   }
 
   const backHref = tournament ? `/${tournament.slug}` : '/';
+  const logo = siteLogo(pack.id, branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl), branding.reversedLogoUrl);
 
-  if (pack.line?.opening === 'mission' && featureDisabled && tournament) {
+  if (featureDisabled && tournament) {
     return (
       <LineClosedPage
         skin={pack.line.skin}
         page="sponsor"
         orgName={organization?.name || tournament.name}
-        logoUrl={branding.reversedLogoUrl || branding.organizationLogoUrl}
+        logoUrl={logo.url}
+        logoOnPlate={logo.plate}
         homeTo={withPreservedOrgParam('/', search)}
         backTo={withPreservedOrgParam(backHref, search)}
         links={lineNavLinks(tournament, {
@@ -243,27 +246,6 @@ export function SponsorCheckoutPage() {
         title="Sponsorship Checkout Unavailable"
         message="Online sponsorship checkout is not currently enabled for this tournament."
       />
-    );
-  }
-
-  if (featureDisabled) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-6">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-200 p-8 text-center shadow-sm">
-          <Award className="w-10 h-10 text-neutral-300 mx-auto mb-4" />
-          <h1 className="text-xl font-semibold text-neutral-900">Sponsorship Checkout Unavailable</h1>
-          <p className="mt-2 text-sm text-neutral-600">
-            Online sponsorship checkout is not currently enabled for this tournament.
-          </p>
-          <Link
-            to={backHref}
-            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-brand-600 text-brand-foreground hover:bg-brand-700 transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Tournament
-          </Link>
-        </div>
-      </div>
     );
   }
 
@@ -289,16 +271,13 @@ export function SponsorCheckoutPage() {
   const taxEnabled = Boolean(tiersData?.tax_receipt_enabled);
   const fmvPerPlayer = tiersData?.fmv_per_player_cents ?? 0;
   const canSelfReserve = !isOfflineMode || allowCheckInvoice;
-  const isLine = Boolean(pack.line);
   const lineLinks = {
     hub: withPreservedOrgParam('/', search),
     event: withPreservedOrgParam(backHref, search),
     sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
     donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
   };
-  const lineLogoUrl = (pack.line?.opening === 'mission' && branding.reversedLogoUrl)
-      || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
-  const lineHoleTier = isLine ? findHoleTier(tiers) : null;
+  const lineHoleTier = findHoleTier(tiers);
   const tierActionLabel = (tier: PricedSponsorTier) =>
     tier.sold_out
       ? 'Sold Out'
@@ -311,59 +290,32 @@ export function SponsorCheckoutPage() {
   return (
     <div
       data-line-skin={pack.line?.skin}
-      data-line-page={isLine ? 'sponsor' : undefined}
-      className={`min-h-screen ${isLine ? 'line-root' : pack.surfaces.pageClass} print:bg-white`}
+      data-line-page="sponsor"
+      className="line-root st-root print:bg-white"
       data-theme-pack={pack.id}
     >
-      {isLine && (
-        <div className="print:hidden">
-          <LinePageHeader
-            orgName={organization?.name || tournament.name}
-            logoUrl={lineLogoUrl}
-            homeTo={lineLinks.hub}
-            links={lineNavLinks(tournament, lineLinks)}
-            backTo={lineLinks.event}
-            backLabel={tournament.name}
-            eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
-            title="Become a Sponsor"
-            subtitle={`Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
-          />
-        </div>
-      )}
-      <div className={isLine ? 'hidden' : 'print:hidden'}>
-        <PublicHero
-          imageUrl={branding.bannerUrl}
-          imageAlt={`${tournament.name} sponsorship banner`}
-          containerClassName="min-h-[220px]"
-          contentClassName={pack.hero.contentWrapperClass}
-          themePack={pack}
-        >
-          <div className="max-w-3xl">
-            <Link
-              to={backHref}
-              className="inline-flex items-center gap-1 text-sm text-white/75 hover:text-white transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Back to {tournament.name}
-            </Link>
-            <div className={`mt-4 ${pack.hero.accentRuleClass}`} />
-            <h1 className={`mt-3 ${pack.typography.heroTitleClass}`}>Become a Sponsor</h1>
-            <p className={pack.typography.heroSubtitleClass}>
-              Support {organization?.name || tournament.name}
-              {tournament.event_date ? ` · ${formatEventDate(tournament.event_date)}` : ''}
-            </p>
-          </div>
-        </PublicHero>
+      <div className="print:hidden">
+        <LinePageHeader
+          orgName={organization?.name || tournament.name}
+          logoUrl={logo.url}
+          logoOnPlate={logo.plate}
+          homeTo={lineLinks.hub}
+          links={lineNavLinks(tournament, lineLinks)}
+          backTo={lineLinks.event}
+          backLabel={tournament.name}
+          eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
+          title="Become a Sponsor"
+          subtitle={`Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
+        />
       </div>
-
       <main
-        className={`${isLine ? 'max-w-6xl px-5 sm:px-8 py-12 sm:py-16' : 'max-w-5xl px-6 lg:px-8 py-12'} mx-auto print:py-0 print:px-0 print:max-w-none`}
+        className="mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16 print:max-w-none print:px-0 print:py-0"
       >
         {/* Printable Itemized Check Invoice */}
         {generatedInvoice && (
           <section
             data-testid="sponsor-check-invoice"
-            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none${isLine ? ' line-on-paper' : ''}`}
+            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none line-on-paper`}
           >
             <div className="bg-emerald-50 border-b border-emerald-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
               <div className="flex items-start gap-2.5 text-sm text-emerald-900">
@@ -581,7 +533,7 @@ export function SponsorCheckoutPage() {
             </div>
           )}
 
-          {isLine && tiers.length > 0 ? (
+          {tiers.length > 0 ? (
             <div className="line-on-paper">
               <LineTierTable
                 tiers={tiers}
@@ -598,12 +550,10 @@ export function SponsorCheckoutPage() {
               />
               {lineHoleTier && (
                 <div className="mt-14">
-                  <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">The hole card</h2>
+                  <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">Tee boxes</h2>
                   <div className="mt-6">
-                    <HoleCard
-                      totalHoles={tournament.total_holes}
-                      caption={holeTierCaption(lineHoleTier, tournament.total_holes)}
-                    />
+                    <HoleBoard tier={lineHoleTier} totalHoles={tournament.total_holes} sponsors={new Map()} />
+                    <p className="mt-4 text-lg line-muted">{holeTierCaption(lineHoleTier, tournament.total_holes)}</p>
                   </div>
                 </div>
               )}
@@ -614,109 +564,27 @@ export function SponsorCheckoutPage() {
                 </p>
               )}
             </div>
-          ) : tiers.length === 0 ? (
-            <div className={`${pack.surfaces.cardClass} p-12 text-center`}>
-              <Building2 className="w-10 h-10 text-neutral-300 mx-auto mb-3" />
-              <h2 className="text-lg font-semibold text-neutral-900">No Online Tiers Available Yet</h2>
-              <p className="mt-2 text-sm text-neutral-500">
+          ) : (
+            <div className="line-on-paper">
+              <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">No sponsor levels online yet</h2>
+              <p className="mt-3 max-w-xl text-lg line-muted">
                 Sponsorship packages for this event are being finalized. Please contact the organizer for details.
               </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {tiers.map((tier) => (
-                <div
-                  key={tier.id}
-                  className={`${pack.surfaces.cardClass} flex flex-col justify-between overflow-hidden`}
-                >
-                  <div>
-                    <div className={pack.surfaces.cardAccentBarClass} />
-                    <div className="p-6">
-                      <div className="flex items-start justify-between gap-3">
-                        <h2 className="text-lg font-bold text-neutral-900">{tier.label}</h2>
-                        {tier.sold_out ? (
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-neutral-200 text-neutral-600 shrink-0">
-                            Sold Out
-                          </span>
-                        ) : tier.remaining_quantity !== null ? (
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 shrink-0">
-                            {tier.remaining_quantity} left
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <p className="mt-3 text-3xl font-bold tracking-tight text-brand-700">
-                        {formatCurrency(tier.price_cents)}
-                      </p>
-
-                      {tier.included_player_slots > 0 && (
-                        <div className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-brand-50 text-brand-700">
-                          <Users className="w-3.5 h-3.5" />
-                          Includes {tier.included_player_slots} player{' '}
-                          {tier.included_player_slots === 1 ? 'slot' : 'slots'}
-                        </div>
-                      )}
-
-                      {tier.description && (
-                        <p className="mt-3 text-sm text-neutral-600 leading-relaxed">{tier.description}</p>
-                      )}
-
-                      {tier.benefits.length > 0 && (
-                        <ul className="mt-5 space-y-2 text-sm text-neutral-700">
-                          {tier.benefits.map((benefit, index) => (
-                            <li key={index} className="flex items-start gap-2">
-                              <Check className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
-                              <span>{benefit}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="p-6 pt-0">
-                    <button
-                      type="button"
-                      disabled={tier.sold_out || !canSelfReserve}
-                      onClick={() => openTierModal(tier)}
-                      className={`w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold transition-colors ${
-                        tier.sold_out || !canSelfReserve
-                          ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed'
-                          : 'bg-brand-600 text-brand-foreground hover:bg-brand-700'
-                      }`}
-                    >
-                      {isOfflineMode && allowCheckInvoice ? (
-                        <FileText className="w-4 h-4" />
-                      ) : (
-                        <CreditCard className="w-4 h-4" />
-                      )}
-                      {tier.sold_out
-                        ? 'Sold Out'
-                        : !canSelfReserve
-                          ? 'Contact Organizer to Sponsor'
-                          : isOfflineMode
-                            ? 'Reserve & Generate Invoice'
-                            : 'Sponsor This Tier'}
-                    </button>
-                  </div>
-                </div>
-              ))}
             </div>
           )}
         </div>
       </main>
 
-      {isLine && (
-        <div className="print:hidden">
-          <LineFooter
-            orgName={organization?.name || tournament.name}
-            logoUrl={lineLogoUrl}
-            description={organization?.description}
-            homeTo={lineLinks.hub}
-            links={lineNavLinks(tournament, lineLinks)}
-          />
-        </div>
-      )}
+      <div className="print:hidden">
+        <LineFooter
+          orgName={organization?.name || tournament.name}
+          logoUrl={logo.url}
+          logoOnPlate={logo.plate}
+          description={organization?.description}
+          homeTo={lineLinks.hub}
+          links={lineNavLinks(tournament, lineLinks)}
+        />
+      </div>
 
       {selectedTier && (
         <div
@@ -724,7 +592,7 @@ export function SponsorCheckoutPage() {
           onClick={() => !submitting && setSelectedTier(null)}
         >
           <div
-            className={`bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto${isLine ? ' line-on-paper' : ''}`}
+            className={`bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto line-on-paper`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 mb-4">

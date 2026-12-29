@@ -1,0 +1,58 @@
+/* Open-licence faces, self-hosted. Licences sit next to the files. */
+@font-face {
+  font-family: 'Yardage';
+  src: url('../../../assets/fonts/sites/hanken.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poster';
+  src: url('../../../assets/fonts/sites/bricolage.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Program Caps';
+  src: url('../../../assets/fonts/sites/cinzel.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Program Text';
+  src: url('../../../assets/fonts/sites/garamond.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+/* Size-matched fallbacks keep the swap from moving the page. */
+@font-face {
+  font-family: 'Yardage Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Roboto');
+  size-adjust: 99%;
+  ascent-override: 101%;
+  descent-override: 31%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Poster Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Roboto');
+  size-adjust: 97%;
+  ascent-override: 96%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Program Caps Fallback';
+  src: local('Georgia'), local('Times New Roman');
+  size-adjust: 116%;
+  ascent-override: 84%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Program Text Fallback';
+  src: local('Georgia'), local('Times New Roman');
+  size-adjust: 88%;
+  ascent-override: 114%;
+  descent-override: 34%;
+  line-gap-override: 0%;
+}

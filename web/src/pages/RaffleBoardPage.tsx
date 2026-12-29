@@ -24,6 +24,7 @@ import {
   Timer,
   ArrowRight,
 } from 'lucide-react';
+import { siteLogo } from '../components/themes/sites/siteLogo';
 import { LineFooter, LineTopBar } from '../components/themes/line/LinePrimitives';
 import { ScorecardFacts } from '../components/themes/line/Scorecard';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
@@ -794,10 +795,11 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
   const raffleBranding = resolveTournamentBranding(organization, tournament);
   const line = raffleBranding.themePack.line;
   const homeTo = withPreservedOrgParam('/', searchParams.toString());
-  const lineRaffle = !fromAdminProjector && !isOperator && line?.opening === 'mission' ? line : null;
+  const lineRaffle = !fromAdminProjector && !isOperator ? line : null;
+  const raffleLogo = siteLogo(raffleBranding.themePackId, raffleBranding.organizationLogoUrl, raffleBranding.reversedLogoUrl);
   return (
     <div
-      className={lineRaffle ? 'line-root min-h-screen' : 'min-h-screen bg-neutral-100 text-neutral-900'}
+      className={lineRaffle ? 'line-root st-root st-raffle' : 'min-h-screen bg-neutral-100 text-neutral-900'}
       data-line-skin={lineRaffle?.skin}
       data-line-page={lineRaffle ? 'raffle' : undefined}
     >
@@ -948,15 +950,17 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       {/* HERO HEADER                                                        */}
       {/* ================================================================= */}
       <div className={lineRaffle
-        ? 'bg-[color:var(--line-brand)] text-[color:var(--line-on-brand)]'
+        ? 'line-page-header'
         : 'relative bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 text-brand-foreground'}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        {lineRaffle && <div className="line-page-art" aria-hidden="true" />}
+        <div className={lineRaffle ? 'st-in pb-8' : 'max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'}>
           {lineRaffle && (
             <div className="mb-7">
               <LineTopBar
                 orgName={organization?.name || tournament.name}
-                logoUrl={raffleBranding.reversedLogoUrl || raffleBranding.organizationLogoUrl}
+                logoUrl={raffleLogo.url}
+                logoOnPlate={raffleLogo.plate}
                 homeTo={homeTo}
               />
             </div>
@@ -966,7 +970,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
               <Link
                 to={backToTournament}
                 className={lineRaffle
-                  ? 'inline-flex min-h-[44px] items-center gap-1 text-sm text-[color:var(--line-on-brand-secondary)] hover:text-white'
+                  ? 'line-page-back'
                   : 'inline-flex items-center gap-1 text-white/70 hover:text-white text-sm transition-colors mb-2'}
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -977,13 +981,13 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
                 <span className="min-w-0 break-words">{tournament.name} Raffle</span>
               </h1>
               {tournament.raffle_description && (
-                <p className={`mt-2 text-sm sm:text-base max-w-xl ${lineRaffle ? 'text-[color:var(--line-on-brand-detail)]' : 'text-white/70'}`}>{tournament.raffle_description}</p>
+                <p className={`mt-2 text-sm sm:text-base max-w-xl ${lineRaffle ? 'line-page-subtitle' : 'text-white/70'}`}>{tournament.raffle_description}</p>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 sm:mt-6">
               {tournament.raffle_draw_time && (
                 <div className="text-right hidden sm:block">
-                  <p className={lineRaffle ? 'text-xs text-[color:var(--line-on-brand-secondary)]' : 'text-white/60 text-xs'}>Drawing in</p>
+                  <p className={lineRaffle ? 'text-sm' : 'text-white/60 text-xs'}>Drawing in</p>
                   <p className="text-lg font-bold text-accent-300 flex items-center gap-1">
                     <Clock className="w-4 h-4" />
                     {formatCountdown(tournament.raffle_draw_time)}
@@ -1046,7 +1050,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
           {tournament.raffle_draw_time && (
             <div className="mt-3 flex items-center gap-2 text-sm sm:hidden">
               <Clock className="w-4 h-4 text-accent-300" />
-              <span className={lineRaffle ? 'text-[color:var(--line-on-brand-detail)]' : 'text-white/70'}>Drawing in</span>
+              <span className={lineRaffle ? '' : 'text-white/70'}>Drawing in</span>
               <span className="font-bold text-accent-300">{formatCountdown(tournament.raffle_draw_time)}</span>
             </div>
           )}
@@ -1057,8 +1061,8 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       {/* STATS BAR                                                          */}
       {/* ================================================================= */}
       {lineRaffle ? (
-        <div className="bg-[color:var(--line-brand)] px-4 pb-8 sm:px-6 lg:px-8">
-          <ScorecardFacts className="mx-auto max-w-5xl" facts={[
+        <div className="st-in mt-5">
+          <ScorecardFacts facts={[
             { label: 'Prizes', value: String(stats.total_prizes) },
             { label: 'Won', value: String(stats.prizes_won) },
             { label: 'Remaining', value: String(stats.prizes_remaining) },
@@ -1302,12 +1306,13 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       {/* ================================================================= */}
       {lineRaffle ? (
         <>
-          <p className="mx-auto max-w-5xl px-6 py-5 text-xs line-muted lg:px-8">
+          <p className="mx-auto max-w-5xl px-6 py-5 text-sm line-muted lg:px-8">
             {cableConnected ? 'Live updates connected' : 'Syncing every 5 seconds'}
           </p>
           <LineFooter
             orgName={organization?.name || tournament.name}
-            logoUrl={raffleBranding.reversedLogoUrl || raffleBranding.organizationLogoUrl}
+            logoUrl={raffleLogo.url}
+                logoOnPlate={raffleLogo.plate}
             homeTo={homeTo}
             links={[{ to: backToTournament, label: 'The event' }]}
           />

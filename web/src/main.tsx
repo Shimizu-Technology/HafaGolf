@@ -6,8 +6,9 @@ import { isPlatformHomeUrl } from './utils/adminHost';
 // Match LinePrimitives' stylesheet order ahead of Tailwind without loading tenant code.
 import './components/themes/line/fonts.css';
 import './components/themes/line/line.css';
-import './components/themes/crest/skin.css';
-import './components/themes/charity/skin.css';
+import './components/themes/sites/siteFonts.css';
+import './components/themes/sites/covers.css';
+import './components/themes/sites/site.css';
 import './index.css';
 
 void initializeMonitoring();
