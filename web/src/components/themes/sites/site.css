@@ -393,3 +393,35 @@
 .st-root .text-sm { font-size: 1rem; line-height: 1.45; }
 .st-root .text-xs { font-size: 0.9375rem; line-height: 1.45; }
 [data-line-skin='memorial-formal'] :is(li .line-num, .line-label) { font-family: var(--line-text); }
+
+/* ---- raffle ---- */
+.st-raffle-clock { margin-top: 1rem; font-size: 1.2rem; }
+.st-raffle-clock b { font-family: var(--line-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.st-ticket { max-width: 44rem; margin-bottom: clamp(2.5rem, 6vw, 4rem); }
+.st-ticket h2 { font-family: var(--line-display); font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 700; line-height: 1.05; letter-spacing: var(--line-display-tracking); color: inherit; }
+.st-ticket h2 svg { display: none; }
+.st-ticket > p { color: var(--line-muted); font-size: 1.0625rem; }
+.st-ticket .rounded-xl { border-radius: min(var(--st-radius), 12px); }
+.st-ticket-clear { min-height: 44px; padding-inline: 0.75rem; font-weight: 600; color: var(--line-brand); }
+.st-prize-search { max-width: 28rem; margin-bottom: 2.5rem; }
+.st-prize-group { margin-bottom: clamp(2.5rem, 6vw, 4rem); }
+.st-prize-group > h2 { margin-bottom: 0.9rem; font-family: var(--line-display); font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 700; line-height: 1.05; letter-spacing: var(--line-display-tracking); }
+.st-prizes { border-top: 2px solid var(--line-ink); }
+.st-prizes > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem 1.25rem; align-items: baseline; padding-block: 1.1rem; border-bottom: 1px solid var(--line-rule); }
+.st-prizes > li > img { grid-column: 1 / -1; width: 100%; max-height: 15rem; object-fit: contain; object-position: left center; }
+.st-prize { min-width: 0; overflow-wrap: anywhere; }
+.st-prize > p { margin-top: 0.2rem; color: var(--line-muted); }
+.st-prize > .st-prize-tier { margin: 0 0 0.15rem; font-size: 0.95rem; font-weight: 650; color: var(--line-brand); }
+.st-prize h3 { font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
+.st-prize-value { text-align: right; color: var(--line-muted); font-size: 0.95rem; white-space: nowrap; }
+.st-prize-value b { display: block; font-family: var(--line-display); font-size: 1.7rem; font-weight: 700; line-height: 1; color: var(--line-ink); font-variant-numeric: tabular-nums; }
+.st-prize > .st-prize-winner { width: fit-content; margin-top: 0.7rem; padding: 0.6rem 0.85rem; background: var(--line-brand); color: var(--line-on-brand); border-radius: min(var(--st-radius), 8px); }
+@media (min-width: 700px) {
+  .st-prizes > li:has(> img) { grid-template-columns: 11rem minmax(0, 1fr) auto; }
+  .st-prizes > li > img { grid-column: auto; max-height: 8rem; }
+}
+[data-line-skin='crest-classic'] :is(.st-ticket, .st-prize-group) h2 { text-transform: uppercase; }
+[data-line-skin='memorial-formal'] .st-prize { text-align: left; }
+[data-line-skin='memorial-formal'] .st-prize h3 { font-family: var(--line-text); font-size: 1.4rem; font-weight: 600; letter-spacing: 0; }
+[data-line-skin='memorial-formal'] .st-ticket { margin-inline: auto; }
+[data-line-skin='memorial-formal'] .st-ticket h2 { justify-content: center; }

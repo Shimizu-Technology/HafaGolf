@@ -122,7 +122,7 @@ export function LeaderboardPage() {
         backTo={links.event}
         backLabel="The event"
         title={finished ? 'Results' : 'Leaderboard'}
-        eyebrow={tournament.name}
+        eyebrow={tournament.name === orgName ? undefined : tournament.name}
         subtitle={subtitle || undefined}
       />
       <main className="st st--light line-on-paper st-board">

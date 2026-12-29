@@ -25,8 +25,8 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { siteLogo } from '../components/themes/sites/siteLogo';
-import { LineFooter, LineTopBar } from '../components/themes/line/LinePrimitives';
-import { ScorecardFacts } from '../components/themes/line/Scorecard';
+import { PublicMessage } from '../components/themes/sites/PublicMessage';
+import { SiteRaffle } from '../components/themes/sites/SiteRaffle';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { resolveTournamentBranding } from '../utils/branding';
 import { RaffleTicketCheck } from '../components/RaffleTicketCheck';
@@ -556,6 +556,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
   // ---------------------------------------------------------------------------
   // Loading state
   // ---------------------------------------------------------------------------
+  if (loading && !isTvMode && !fromAdminProjector) return <PublicMessage loading title="Loading the raffle" />;
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
@@ -570,6 +571,13 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
   // ---------------------------------------------------------------------------
   // Error state
   // ---------------------------------------------------------------------------
+  if ((error || !data) && !isTvMode && !fromAdminProjector) {
+    return (
+      <PublicMessage title="Raffle Unavailable" action={{ label: 'Back to Tournament', to: backToTournament }}>
+        {error}
+      </PublicMessage>
+    );
+  }
   if (error || !data) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
@@ -595,6 +603,13 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
   // ---------------------------------------------------------------------------
   // Raffle disabled state
   // ---------------------------------------------------------------------------
+  if (!tournament.raffle_enabled && !isTvMode && !fromAdminProjector) {
+    return (
+      <PublicMessage title="No raffle here yet" action={{ label: 'Back to Tournament', to: backToTournament }}>
+        The raffle for {tournament.name} is not switched on.
+      </PublicMessage>
+    );
+  }
   if (!tournament.raffle_enabled) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
@@ -946,48 +961,49 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
           </div>
         </div>
       )}
+      {lineRaffle ? (
+        <SiteRaffle
+          orgName={organization?.name || tournament.name}
+          eventName={tournament.name}
+          logo={raffleLogo}
+          homeTo={homeTo}
+          backTo={backToTournament}
+          description={tournament.raffle_description}
+          countdown={tournament.raffle_draw_time ? formatCountdown(tournament.raffle_draw_time) : null}
+          prizes={visiblePrizes}
+          stats={stats}
+          live={cableConnected}
+          stale={refreshError}
+          onRefresh={fetchData}
+          ticketCheck={<RaffleTicketCheck key={tournament.id} tournamentId={tournament.id} lineLayout />}
+        />
+      ) : (
+      <>
       {/* ================================================================= */}
       {/* HERO HEADER                                                        */}
       {/* ================================================================= */}
-      <div className={lineRaffle
-        ? 'line-page-header'
-        : 'relative bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 text-brand-foreground'}
-      >
-        {lineRaffle && <div className="line-page-art" aria-hidden="true" />}
-        <div className={lineRaffle ? 'st-in pb-8' : 'max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'}>
-          {lineRaffle && (
-            <div className="mb-7">
-              <LineTopBar
-                orgName={organization?.name || tournament.name}
-                logoUrl={raffleLogo.url}
-                logoOnPlate={raffleLogo.plate}
-                homeTo={homeTo}
-              />
-            </div>
-          )}
+      <div className="relative bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 text-brand-foreground"      >
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1 basis-64">
               <Link
                 to={backToTournament}
-                className={lineRaffle
-                  ? 'line-page-back'
-                  : 'inline-flex items-center gap-1 text-white/70 hover:text-white text-sm transition-colors mb-2'}
-              >
+                className="inline-flex items-center gap-1 text-white/70 hover:text-white text-sm transition-colors mb-2"              >
                 <ChevronLeft className="w-4 h-4" />
                 Back to Tournament
               </Link>
-              <h1 className={lineRaffle ? 'line-display break-words' : 'text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2 sm:gap-3'}>
-                {!lineRaffle && <Gift className="w-6 h-6 sm:w-7 sm:h-7 text-accent-300 shrink-0" strokeWidth={1.5} />}
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight flex items-center gap-2 sm:gap-3">
+                <Gift className="w-6 h-6 sm:w-7 sm:h-7 text-accent-300 shrink-0" strokeWidth={1.5} />
                 <span className="min-w-0 break-words">{tournament.name} Raffle</span>
               </h1>
               {tournament.raffle_description && (
-                <p className={`mt-2 text-sm sm:text-base max-w-xl ${lineRaffle ? 'line-page-subtitle' : 'text-white/70'}`}>{tournament.raffle_description}</p>
+                <p className={`mt-2 text-sm sm:text-base max-w-xl $"text-white/70"`}>{tournament.raffle_description}</p>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 sm:mt-6">
               {tournament.raffle_draw_time && (
                 <div className="text-right hidden sm:block">
-                  <p className={lineRaffle ? 'text-sm' : 'text-white/60 text-xs'}>Drawing in</p>
+                  <p className="text-white/60 text-xs">Drawing in</p>
                   <p className="text-lg font-bold text-accent-300 flex items-center gap-1">
                     <Clock className="w-4 h-4" />
                     {formatCountdown(tournament.raffle_draw_time)}
@@ -1050,7 +1066,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
           {tournament.raffle_draw_time && (
             <div className="mt-3 flex items-center gap-2 text-sm sm:hidden">
               <Clock className="w-4 h-4 text-accent-300" />
-              <span className={lineRaffle ? '' : 'text-white/70'}>Drawing in</span>
+              <span className="text-white/70">Drawing in</span>
               <span className="font-bold text-accent-300">{formatCountdown(tournament.raffle_draw_time)}</span>
             </div>
           )}
@@ -1060,16 +1076,6 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       {/* ================================================================= */}
       {/* STATS BAR                                                          */}
       {/* ================================================================= */}
-      {lineRaffle ? (
-        <div className="st-in mt-5">
-          <ScorecardFacts facts={[
-            { label: 'Prizes', value: String(stats.total_prizes) },
-            { label: 'Won', value: String(stats.prizes_won) },
-            { label: 'Remaining', value: String(stats.prizes_remaining) },
-            { label: 'Tickets Sold', value: String(stats.total_tickets_sold) },
-          ]} />
-        </div>
-      ) : (
         <div className="bg-white border-b border-neutral-200 shadow-sm">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
@@ -1112,16 +1118,15 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
             </div>
           </div>
         </div>
-      )}
 
       {/* ================================================================= */}
       {/* MAIN CONTENT                                                       */}
       {/* ================================================================= */}
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        <RaffleTicketCheck key={tournament.id} tournamentId={tournament.id} lineLayout={Boolean(lineRaffle)} />
+        <RaffleTicketCheck key={tournament.id} tournamentId={tournament.id} />
 
         {/* Prize Filters */}
-        <div className={lineRaffle ? "mb-5 border-y border-[color:var(--line-rule)] py-5" : "mb-5 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm"}>
+        <div className="mb-5 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
@@ -1192,40 +1197,34 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
 
         {/* Prize Grid */}
         {prizes.length === 0 ? (
-          <div className={lineRaffle ? "border-y border-[color:var(--line-rule)] py-10 text-center" : "text-center py-16 bg-white rounded-2xl border border-neutral-200"}>
-            {!lineRaffle && <Gift className="w-12 h-12 text-neutral-300 mx-auto mb-4" strokeWidth={1.5} />}
+          <div className="text-center py-16 bg-white rounded-2xl border border-neutral-200">
+            <Gift className="w-12 h-12 text-neutral-300 mx-auto mb-4" strokeWidth={1.5} />
             <p className="text-neutral-500">No prizes yet. Check back soon!</p>
           </div>
         ) : visiblePrizes.length === 0 ? (
-          <div className={lineRaffle ? "border-y border-[color:var(--line-rule)] py-10 text-center" : "text-center py-16 bg-white rounded-2xl border border-neutral-200"}>
+          <div className="text-center py-16 bg-white rounded-2xl border border-neutral-200">
             <Search className="w-12 h-12 text-neutral-300 mx-auto mb-4" strokeWidth={1.5} />
             <p className="text-neutral-500">No prizes match those filters.</p>
           </div>
         ) : (
-          <div className={lineRaffle ? "divide-y divide-[color:var(--line-rule)] border-y border-[color:var(--line-rule)]" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {paginatedPrizes.map((prize) => (
               <div
                 key={prize.id}
-                className={lineRaffle
-                  ? 'grid gap-4 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start'
-                  : `relative flex flex-col bg-white rounded-2xl border border-neutral-200 overflow-hidden transition-shadow duration-200 ${
+                className={`relative flex flex-col bg-white rounded-2xl border border-neutral-200 overflow-hidden transition-shadow duration-200 ${
                     prize.won ? 'border-neutral-300' : 'hover:shadow-md'
                   }`}
               >
-                {(!lineRaffle || prize.image_url) && (
-                <div className={lineRaffle ? "relative h-36 sm:col-span-2 sm:max-w-xs" : "relative h-44 sm:h-48"}>
+                <div className="relative h-44 sm:h-48">
                   <PrizeArtwork key={prize.image_url} prize={prize} />
                   <div className="absolute top-3 left-3">
                     <TierBadge prize={prize} />
                   </div>
                 </div>
 
-                )}
-
                 {/* Prize Info — flex-1 so cards stretch equally */}
                 <div className="flex min-w-0 flex-1 flex-col break-words p-4 sm:p-5">
-                  {lineRaffle && !prize.image_url && <p className="line-label line-muted mb-2">{prize.tier_display}</p>}
-                  <h3 className={lineRaffle ? 'line-heading text-2xl' : 'text-base font-bold text-neutral-900 leading-snug'}>{prize.name}</h3>
+                  <h3 className="text-base font-bold text-neutral-900 leading-snug">{prize.name}</h3>
                   {prize.description && (
                     <p className="text-sm text-neutral-500 mt-1 line-clamp-2">{prize.description}</p>
                   )}
@@ -1304,20 +1303,6 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       {/* ================================================================= */}
       {/* FOOTER                                                             */}
       {/* ================================================================= */}
-      {lineRaffle ? (
-        <>
-          <p className="mx-auto max-w-5xl px-6 py-5 text-sm line-muted lg:px-8">
-            {cableConnected ? 'Live updates connected' : 'Syncing every 5 seconds'}
-          </p>
-          <LineFooter
-            orgName={organization?.name || tournament.name}
-            logoUrl={raffleLogo.url}
-                logoOnPlate={raffleLogo.plate}
-            homeTo={homeTo}
-            links={[{ to: backToTournament, label: 'The event' }]}
-          />
-        </>
-      ) : (
       <footer className="border-t border-neutral-200 mt-8">
         <div className="max-w-5xl mx-auto px-6 lg:px-8 py-6 flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-500">
           <p>
@@ -1328,6 +1313,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
           </p>
         </div>
       </footer>
+      </>
       )}
     </div>
   );
