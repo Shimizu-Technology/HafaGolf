@@ -11,6 +11,7 @@ type CapacityRecord = {
   at_capacity?: boolean;
   public_at_capacity?: boolean;
   waitlist_enabled?: boolean;
+  waitlist_max?: number | null;
   capacity_unit?: CapacityUnit;
   capacity_summary?: CapacitySummary;
 };
@@ -64,19 +65,28 @@ export function isPublicAtCapacity(record: CapacityRecord) {
   return record.public_at_capacity === true;
 }
 
-/** Spots a public sign-up can still take, or null when the field has no limit or counts teams. */
-export function publicPlayerSpotsLeft(record: CapacityRecord): number | null {
+/** Places a public sign-up can still take, in the event's own unit. Null when the field has no limit, or none is known. */
+export function publicPlacesOpen(record: CapacityRecord): number | null {
+  if (isAtCapacity(record) || isPublicAtCapacity(record)) return 0;
   const summary = record.capacity_summary;
-  if (!summary || summary.max_capacity == null || summary.capacity_unit === 'teams') return null;
-  return Math.max(0, Math.min(summary.public_remaining ?? Infinity, summary.remaining ?? Infinity));
+  if (!summary || summary.max_capacity == null) return null;
+  const left = Math.min(summary.public_remaining ?? Infinity, summary.remaining ?? Infinity);
+  return Number.isFinite(left) ? Math.max(0, left) : null;
 }
 
-/** The server's own rule: a team that doesn't fit in the open spots goes on the waitlist, even with a spot or two left. */
-export function joinsWaitlist(record: CapacityRecord, playerCount: number): boolean {
-  if (!record.waitlist_enabled) return false;
-  if (isAtCapacity(record) || isPublicAtCapacity(record)) return true;
-  const left = publicPlayerSpotsLeft(record);
-  return left != null && left < Math.max(1, playerCount);
+/** Places left on the waitlist. Null when it has no limit, or how many are waiting isn't known. */
+export function waitlistPlacesOpen(record: CapacityRecord): number | null {
+  if (!record.waitlist_enabled) return 0;
+  if (!record.waitlist_max || record.waitlist_max <= 0 || !record.capacity_summary) return null;
+  return Math.max(0, record.waitlist_max - (record.capacity_summary.waitlist_units ?? 0));
+}
+
+/** The server's own rule: a whole team goes in the field, on the waitlist, or nowhere. It is never split. */
+export function registrationFit(record: CapacityRecord, playerCount: number): 'field' | 'waitlist' | 'none' {
+  const unit = record.capacity_summary?.capacity_unit ?? record.capacity_unit;
+  const needed = unit === 'teams' ? 1 : Math.max(1, playerCount);
+  if ((publicPlacesOpen(record) ?? Infinity) >= needed) return 'field';
+  return (waitlistPlacesOpen(record) ?? Infinity) >= needed ? 'waitlist' : 'none';
 }
 
 export function usesReservedPublicCapacity(record: CapacityRecord) {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -32,7 +32,7 @@ import { eventContact, holeBoardNames, orgContact, siteNav, sitePhase } from '..
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
 import { findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
 import { LineTierTable } from '../components/themes/line/LineTierTable';
-import { FullFieldNote, HoleBoard } from '../components/themes/sites/SiteParts';
+import { FullFieldNote, HoleBoard, PaymentReturnNote } from '../components/themes/sites/SiteParts';
 
 function formatCurrency(cents: number): string {
   const dollars = cents / 100;
@@ -253,8 +253,8 @@ export function SponsorCheckoutPage() {
   const nothingToSponsor = tiersData?.sponsor_tiers.length === 0 && !generatedInvoice;
   // From the morning of play nobody can promise a sign or a playing spot, so the organizer takes it from here.
   const played = Boolean(tournament) && ['live', 'finished'].includes(sitePhase(tournament!));
-  // A payment or an invoice someone comes back to is still shown, without anything new to buy.
-  if ((featureDisabled || nothingToSponsor || (played && !checkoutState && !generatedInvoice)) && tournament) {
+  // An invoice made on this page is still shown, without anything new to buy.
+  if ((featureDisabled || nothingToSponsor || (played && !generatedInvoice)) && tournament) {
     return (
       <LineClosedPage
         skin={pack.line.skin}
@@ -498,37 +498,7 @@ export function SponsorCheckoutPage() {
         )}
 
         <div className={generatedInvoice ? 'print:hidden' : undefined}>
-          {checkoutState === 'success' && (
-            <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-              <div className="text-sm text-emerald-900">
-                <p className="font-semibold">Thank you for your sponsorship!</p>
-                <p className="mt-1 text-emerald-800">
-                  Your payment is being confirmed. If your tier includes player slots, you will receive a
-                  Sponsor Portal access link at your contact email to enter your players.
-                </p>
-                <Link
-                  to="/sponsor-portal"
-                  className="mt-2 inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
-                >
-                  Open Sponsor Portal
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </div>
-          )}
-
-          {checkoutState === 'cancelled' && (
-            <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3 text-sm text-amber-900">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">Checkout was cancelled</p>
-                <p className="mt-1 text-amber-800">
-                  No charge was made.{!played && ' Choose a sponsorship tier below whenever you are ready.'}
-                </p>
-              </div>
-            </div>
-          )}
+          <PaymentReturnNote result={checkoutState} kind="sponsor" contact={askContact} />
 
           {isOfflineMode && !allowCheckInvoice && !played && (
             <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3 text-sm text-amber-900">

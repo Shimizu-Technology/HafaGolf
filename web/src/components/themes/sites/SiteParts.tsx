@@ -128,6 +128,30 @@ export function ContactLinks({ contact }: { contact: SiteContact }) {
   );
 }
 
+/**
+ * For someone the payment page has just sent back. The address alone can't show how it ended,
+ * and anyone can open it, so this neither thanks nor says that nothing was charged.
+ */
+export function PaymentReturnNote({ result, kind, contact }: { result: string | null; kind: 'sponsor' | 'donate'; contact: SiteContact }) {
+  if (result !== 'success' && result !== 'cancelled') return null;
+  return (
+    <div role="status" className="mb-10 max-w-2xl border-l-2 border-[color:var(--line-brand)] pl-4 text-lg">
+      <p className="font-semibold">Back from paying?</p>
+      <p className="mt-1">
+        This page can’t tell whether a payment went through. Your card or bank account will show it.
+        If you’re not sure, ask the organizer before you pay again.
+        <span className="block"><ContactLinks contact={contact} /></span>
+      </p>
+      {kind === 'sponsor' && (
+        <p className="mt-1">
+          If you paid for a level with players, you add their names in the{' '}
+          <Link className="line-inline-link" to="/sponsor-portal">Sponsor Portal</Link>.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Said beside sponsor levels that come with players once the field is full, with a way to ask. */
 export function FullFieldNote({ tournament, tiers, contact, className = 'st-tiers-note' }: {
   tournament: Tournament;

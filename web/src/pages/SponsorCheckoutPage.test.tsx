@@ -278,7 +278,7 @@ it.each(['in_progress', 'completed'])('sells nothing once play has started (%s),
   expect(mount.querySelector('main button')).toBeNull();
 });
 
-it.each(['success', 'cancelled'])('shows a finished event its %s result with nothing new to buy', async (result) => {
+it.each(['success', 'cancelled'])('claims nothing about a %s return to a finished event, and sells nothing', async (result) => {
   vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
     id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'completed', features: { sponsor_checkout: true },
   } as never);
@@ -292,8 +292,9 @@ it.each(['success', 'cancelled'])('shows a finished event its %s result with not
       </MemoryRouter>
     );
   });
-  expect(mount.querySelector('main')?.textContent).toContain(result === 'success' ? 'Thank you for your sponsorship' : 'No charge was made.');
-  expect(mount.querySelector('main')?.textContent).toContain('Online sponsorships are closed');
+  expect(mount.querySelector('main')?.textContent).toContain('can’t tell whether a payment went through');
+  expect(mount.textContent).not.toMatch(/thank you|no charge/i);
+  expect(mount.querySelector('h1')?.textContent).toBe('Online sponsorships are closed');
   expect(mount.querySelector('main button, [data-tier-key]')).toBeNull();
 });
 
@@ -484,14 +485,22 @@ it('puts the organizer beside the full-field note, on the page and in the window
 });
 
 it.each([
-  ['sponsor', 'success', 'Thank you for your sponsorship!', SponsorCheckoutPage],
-  ['sponsor', 'cancelled', 'Checkout was cancelled', SponsorCheckoutPage],
-  ['donate', 'success', 'Thank you for your donation!', DonationsPage],
-  ['donate', 'cancelled', 'Checkout was cancelled', DonationsPage],
-] as const)('still tells someone back from the %s payment page how it ended (%s) once the page is switched off', async (page, result, heading, Page) => {
+  ['sponsor', 'success', false, SponsorCheckoutPage],
+  ['sponsor', 'cancelled', false, SponsorCheckoutPage],
+  ['donate', 'success', false, DonationsPage],
+  ['donate', 'cancelled', false, DonationsPage],
+  ['sponsor', 'success', true, SponsorCheckoutPage],
+  ['sponsor', 'cancelled', true, SponsorCheckoutPage],
+  ['donate', 'success', true, DonationsPage],
+  ['donate', 'cancelled', true, DonationsPage],
+] as const)('never takes the address as proof of a payment: %s, %s, page on: %s', async (page, result, open, Page) => {
   vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
-    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', features: { sponsor_checkout: false, donations: false },
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', payment_mode: 'platform_collect', contact_email: 'hello@example.com', features: { sponsor_checkout: open, donations: open },
   } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
+    sponsor_tiers: [{ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, sold_out: false }],
+  } as never);
+  vi.spyOn(api, 'getDonationsSummary').mockResolvedValue({ payment_mode: 'platform_collect', total_raised_cents: 0, donor_count: 0, recent_donations: [] } as never);
   await act(async () => {
     root.render(
       <MemoryRouter initialEntries={[`/island-club/tournaments/classic-2027/${page}?checkout=${result}`]}>
@@ -499,7 +508,12 @@ it.each([
       </MemoryRouter>
     );
   });
-  expect(mount.querySelector('h1')?.textContent).toBe(heading);
-  expect(mount.textContent).not.toContain('nothing to pay');
-  expect(mount.querySelector('main form, [data-tier-key]')).toBeNull();
+  await flush();
+  const note = mount.querySelector('main [role="status"]');
+  expect(note?.textContent).toContain('Back from paying?');
+  expect(note?.textContent).toContain('ask the organizer before you pay again');
+  expect(note?.querySelector('a[href="mailto:hello@example.com"]')).toBeTruthy();
+  expect(mount.textContent).not.toMatch(/thank you|no charge|being confirmed|nothing to pay/i);
+  expect(note?.textContent).not.toContain('receipt');
+  if (!open) expect(mount.querySelector('main form, [data-tier-key]')).toBeNull();
 });

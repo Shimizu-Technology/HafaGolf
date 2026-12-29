@@ -9,7 +9,7 @@ import samplePhoto from '../src/assets/course/horizon-wide.webp';
 import type { PricedSponsorTier, Sponsor, Tournament } from '../src/services/api';
 import type { Organization } from '../src/stores/organizationStore';
 
-export const STATES = ['pre-open', 'open', 'nearly-full', 'waitlist', 'full', 'closed', 'event-day', 'finished', 'support-closed', 'paused', 'course-photo', 'words-only', 'long-names', 'bare', 'error'] as const;
+export const STATES = ['pre-open', 'open', 'nearly-full', 'one-place', 'waitlist', 'full', 'closed', 'event-day', 'finished', 'support-closed', 'paused', 'course-photo', 'words-only', 'long-names', 'bare', 'error'] as const;
 export type State = (typeof STATES)[number];
 
 export interface Tenant {
@@ -227,6 +227,7 @@ export function buildScene(tenant: Tenant, state: State): Scene {
       break;
     case 'open': event = withField(next, Math.round(max * 0.45), {}); break;
     case 'nearly-full': event = withField(next, max - 6, {}); break;
+    case 'one-place': event = withField(next, max - 1, { waitlist_enabled: false, allow_partial_teams: true }); break;
     case 'waitlist': event = withField(next, max, { can_register: true }); break;
     case 'full': event = withField(next, max, { waitlist_enabled: false }); break;
     case 'closed': event = withField(next, max - 9, { ...closed, status: 'closed', registration_deadline: '2026-12-01' }); break;

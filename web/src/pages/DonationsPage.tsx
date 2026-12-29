@@ -1,10 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Loader2,
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
 import { api, DonationSummaryResponse, Tournament } from '../services/api';
 import { useApplyBranding } from '../utils/branding';
@@ -15,7 +11,8 @@ import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { siteLinks } from '../components/themes/sites/siteLinks';
-import { orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
+import { PaymentReturnNote } from '../components/themes/sites/SiteParts';
+import { eventContact, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
 
 const PRESET_AMOUNTS_CENTS = [2500, 5000, 10000, 25000, 50000];
@@ -211,24 +208,7 @@ export function DonationsPage() {
       />
 
       <main id="content" tabIndex={-1} className="line-on-paper st-in py-12 sm:py-16">
-        {checkoutState === 'success' && (
-          <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--line-brand)] pl-4">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--line-brand)]" aria-hidden="true" />
-            <div>
-              <p className="font-semibold">Thank you for your generous donation!</p>
-              <p className="mt-1 line-muted">Your contribution is being processed and will appear on the donor wall shortly.</p>
-            </div>
-          </div>
-        )}
-        {checkoutState === 'cancelled' && (
-          <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--line-rule-strong)] pl-4">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 line-muted" aria-hidden="true" />
-            <div>
-              <p className="font-semibold">Donation checkout cancelled</p>
-              <p className="mt-1 line-muted">No charge was made. You can try again below.</p>
-            </div>
-          </div>
-        )}
+        <PaymentReturnNote result={checkoutState} kind="donate" contact={eventContact(tournament, organization)} />
         {isOffline && (
           <div className="mb-10 border-l-2 border-[color:var(--line-brand)] pl-4">
             <p className="font-semibold">Offline Donations Only</p>

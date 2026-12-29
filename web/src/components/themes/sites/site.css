@@ -406,7 +406,7 @@ main[tabindex='-1']:focus { outline: none; }
 /* ---- the register form: set on the page, not in boxes ---- */
 .st-form { --form-rule: var(--line-rule-strong); }
 .st-form .st-panel { padding: 0; }
-.st-form .st-panel-head h2 { font-family: var(--line-display); font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 700; line-height: 1.05; letter-spacing: var(--line-display-tracking); text-transform: var(--line-display-case); }
+.st-form .st-panel-head h2 { font-family: var(--line-display); font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 700; line-height: 1.05; text-wrap: balance; letter-spacing: var(--line-display-tracking); text-transform: var(--line-display-case); }
 .st-form .st-panel-head p { margin-top: 0.35rem; font-size: 1.0625rem; color: var(--line-muted); }
 .st-form .text-sm { font-size: 1rem; line-height: 1.45; }
 .st-form :is(.text-xs, .text-\[11px\]) { font-size: 0.9375rem; line-height: 1.45; }
