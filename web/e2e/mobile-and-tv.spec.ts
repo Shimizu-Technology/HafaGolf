@@ -115,9 +115,11 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
     const state = createInitialE2eState();
     await installE2eHarness(page, state);
 
-    // 1. Platform home at 1440x900 and 390x844
+    // 1. Platform home from the smallest phone to a desktop
     for (const viewport of [
       { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+      { width: 320, height: 568 },
       { width: 390, height: 844 },
     ]) {
       await page.setViewportSize(viewport);
@@ -125,6 +127,14 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Run your golf tournament from one place.');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `Platform home overflowed horizontally at ${viewport.width}px`).toBeLessThanOrEqual(1);
+      const phonesFit = await page.locator('.ph-step-media').evaluateAll((all) => all.every((media) => {
+        const room = media.getBoundingClientRect();
+        return [...media.querySelectorAll('.ph-phone')].every((phone) => {
+          const box = phone.getBoundingClientRect();
+          return box.left >= room.left - 1 && box.right <= room.right + 1;
+        });
+      }));
+      expect(phonesFit, `A phone picture left its column at ${viewport.width}px`).toBe(true);
     }
 
     // A long name fits its field on a phone, and each style puts it in a different template.
@@ -136,6 +146,11 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
       await expect(page.locator(`.ph-hero .ph-phone [data-line-skin="${pack}"]`)).toContainText(name);
       expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
     }
+    // Sixty of the widest letters on the smallest phone still show in full once the field is left.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await field.fill('W'.repeat(60));
+    await field.blur();
+    expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth && el.scrollTop === 0)).toBe(true);
     for (const href of ['https://fd-golf.shimizu-technology.com/', 'https://golfforwishes.com/', 'https://giaa-tournament.netlify.app/']) {
       await expect(page.locator(`.ph-sites a[href="${href}"]`)).toBeVisible();
     }

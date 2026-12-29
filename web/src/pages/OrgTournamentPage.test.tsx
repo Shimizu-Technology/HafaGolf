@@ -292,6 +292,18 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelector('header a[href="/spring-open/register"]')).toBeTruthy();
   });
 
+  // This style has no figures strip in its opening, so the key stats are printed in "Details of play".
+  it('prints only the key stats under "Details of play" when just the details card is off', async () => {
+    await renderTournament('memorial-formal', {
+      checks_payable_to: 'Sample Club', event_schedule: null,
+      homepage_config: { sections: [{ key: 'key_stats_bar', enabled: true }, { key: 'event_details_card', enabled: false }] },
+    });
+    const labels = [...mount.querySelectorAll('#play dt')].map((item) => item.textContent);
+    expect(labels).toContain('Entry');
+    expect(labels).not.toContain('Entry includes');
+    expect(labels).not.toContain('Checks payable to');
+  });
+
   it('keeps Register in the memorial opening when event_details_card is hidden', async () => {
     await renderTournament('memorial-formal', {
       homepage_config: {

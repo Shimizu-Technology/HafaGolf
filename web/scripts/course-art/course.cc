@@ -272,8 +272,8 @@ int main(int ac, char** av) {
   auto fail = [](const char* path) { perror(path); return 1; };
   FILE* o = fopen(av[5], "wb"); if (!o) return fail(av[5]);
   fprintf(o, "P6\n%d %d\n255\n", w, h); for (auto& c : img) { uint8_t b[3] = {(uint8_t)(tone(c.x) * 255.f + .5f), (uint8_t)(tone(c.y) * 255.f + .5f), (uint8_t)(tone(c.z) * 255.f + .5f)}; fwrite(b, 1, 3, o); }
-  if (ferror(o) | fclose(o)) return fail(av[5]);
+  if (bool bad = ferror(o); fclose(o) || bad) return fail(av[5]);
   if (ac > 6) { FILE* j = fopen(av[6], "w"); if (!j) return fail(av[6]);
     auto proj = [&](P p) { float y = max(0.f, hAt(p.x, p.y)); if (ortho) { float dx = p.x - cx, dz = p.y - cz; float ox = dx * cosf(ang) + dz * sinf(ang), oz = -dx * sinf(ang) + dz * cosf(ang); return P{(ox / (ow * .5f) + 1) * 50, (oz / (ow * .5f / asp) + 1) * 50}; } V v = V{p.x, y, p.y} - eye; float dz = dot(v, f); return P{(dot(v, r) / dz / (k * asp) + 1) * 50, (1 - dot(v, u) / dz / k) * 50}; }; fprintf(j, "["); for (int i = 0; i < 18; i++) { fprintf(j, "%s{\"hole\":%d,\"path\":[", i ? "," : "", i + 1); auto& pt = holes[i].path; for (size_t q = 0; q < pt.size(); q += (q + 4 < pt.size() ? 4 : max<size_t>(1, pt.size() - 1 - q))) { P a = proj(pt[q]); fprintf(j, "%s[%.2f,%.2f]", q ? "," : "", a.x, a.y); } fprintf(j, "]}"); } fprintf(j, "]\n");
-    if (ferror(j) | fclose(j)) return fail(av[6]); }
+    if (bool bad = ferror(j); fclose(j) || bad) return fail(av[6]); }
 }
