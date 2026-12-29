@@ -1630,7 +1630,7 @@ export const RaffleManagementPage: React.FC = () => {
                   <button
                     onClick={handleDrawAll}
                     disabled={actionLoading === 'draw-all'}
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 disabled:opacity-50 text-sm font-medium"
+                    className="flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 bg-yellow-500 text-yellow-950 rounded-lg hover:bg-yellow-600 disabled:opacity-50 text-sm font-medium"
                   >
                     {actionLoading === 'draw-all' ? (
                       <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
@@ -1781,7 +1781,7 @@ export const RaffleManagementPage: React.FC = () => {
                             <button
                               onClick={() => handleDrawPrize(prize)}
                               disabled={actionLoading === `draw-${prize.id}`}
-                              className="flex items-center gap-1 px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 disabled:opacity-50"
+                              className="flex items-center gap-1 px-3 py-1 bg-yellow-500 text-yellow-950 rounded-lg hover:bg-yellow-600 disabled:opacity-50"
                             >
                               {actionLoading === `draw-${prize.id}` ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1832,7 +1832,7 @@ export const RaffleManagementPage: React.FC = () => {
                           <button
                             onClick={() => handleDrawPrize(prize)}
                             disabled={actionLoading === `draw-${prize.id}`}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2 text-sm font-medium text-white bg-yellow-500 rounded-lg"
+                            className="flex-1 flex items-center justify-center gap-1.5 py-2 text-sm font-medium text-yellow-950 bg-yellow-500 rounded-lg"
                           >
                             {actionLoading === `draw-${prize.id}` ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
