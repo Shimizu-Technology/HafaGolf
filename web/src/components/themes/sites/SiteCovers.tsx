@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import type { ThemePackId } from '../../../utils/themePacks';
 import type { ScorecardFact } from '../line/Scorecard';
 import { BOARD_GREENS, FLAG_CUP, YARDAGE_HOLE } from './courseMap';
@@ -92,7 +92,11 @@ const WhenWhere = ({ date, venue, address }: Pick<SiteCoverProps, 'date' | 'venu
   ) : null;
 
 /** `below`: the figures under the opening say the same, so a wide screen shows only those. */
-const Terms = ({ text, below }: { text?: string | null; below?: boolean }) => (text ? <p className="sc-when sc-terms" data-below={below || undefined}>{text}</p> : null);
+const Terms = ({ text, below }: { text?: string | null; below?: boolean }) => (text ? (
+  <p className="sc-when sc-terms" data-below={below || undefined}>
+    {text.split(', ').map((part, index, all) => <Fragment key={part}><span>{part}{index < all.length - 1 ? ',' : ''}</span> </Fragment>)}
+  </p>
+) : null);
 const EventName = ({ text }: { text?: string | null }) => (text ? <p className="sc-event">{text}</p> : null);
 
 function YardageCover({ title, edition, statusText, today, date, venue, address, lead, eventName, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
@@ -212,7 +216,7 @@ function ProgramCover({ title, edition, statusText, date, venue, address, lead, 
           <EventName text={eventName} />
           {date && <p className="sc-when">{date.long}</p>}
           {(venue || address) && <p className="sc-venue">{venue}{venue && address && <br />}{address}</p>}
-          {terms && <p className="sc-venue">{terms}</p>}
+          <Terms text={terms} />
           {lead && <p className="sc-lead">{lead}</p>}
           <Status text={statusText} />
           <CoverProgress progress={progress} />

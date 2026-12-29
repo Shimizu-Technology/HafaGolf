@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { SiteCover } from '../themes/sites/SiteCovers';
 import { lineDateParts } from '../themes/line/lineContent';
@@ -45,13 +45,45 @@ function cssVars(style: SampleStyle): CSSProperties {
   } as Parameters<typeof resolveTournamentBranding>[0])) as CSSProperties;
 }
 
+/** On a phone only the top of the picture shows, so a long name is set smaller until all of it does. */
+function useWholeTitle(phone: RefObject<HTMLDivElement>, key: string) {
+  useLayoutEffect(() => {
+    const title = phone.current?.querySelector<HTMLElement>('.sc-title');
+    const frame = phone.current?.parentElement;
+    if (!title || !frame) return;
+    let live = true;
+    const fit = () => {
+      if (!live) return;
+      title.style.fontSize = '';
+      if (getComputedStyle(frame).overflowY !== 'hidden') return;
+      // The last strip of the picture fades out.
+      const end = frame.getBoundingClientRect().bottom - 24;
+      let size = parseFloat(getComputedStyle(title).fontSize);
+      while (size > 18 && title.getBoundingClientRect().bottom > end) {
+        size -= 1.5;
+        title.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    document.fonts?.ready.then(fit).catch(() => undefined);
+    const wide = window.matchMedia?.('(min-width: 60rem)');
+    wide?.addEventListener?.('change', fit);
+    return () => {
+      live = false;
+      wide?.removeEventListener?.('change', fit);
+    };
+  }, [phone, key]);
+}
+
 /** The same opening the live event page uses, inside a phone. Nothing in it can be tapped. */
 function PhoneSite({ style, typed }: { style: SampleStyle; typed: string }) {
   const name = typed || style.name;
   const line = typed ? style.anyLine : style.line;
   const dark = style.id === 'charity-bright' || style.id === 'crest-classic';
+  const phone = useRef<HTMLDivElement>(null);
+  useWholeTitle(phone, `${style.id} ${name}`);
   return (
-    <div className="ph-phone ph-no-capture" {...{ inert: '' }} aria-hidden="true">
+    <div ref={phone} className="ph-phone ph-no-capture" {...{ inert: '' }} aria-hidden="true">
       <div className="ph-phone-view line-root st-root" data-line-skin={style.id}>
         <SiteCover
           as="p"
@@ -71,13 +103,6 @@ function PhoneSite({ style, typed }: { style: SampleStyle; typed: string }) {
             <span className={`line-btn line-btn--${dark ? 'ghost-light' : 'ghost'}`}>Sponsor</span>
           </>}
         />
-        {style.id === 'charity-bright' && (
-          <div className="st st--light st-ways-first">
-            <div className="st-in st-ways">
-              <div className="ph-way"><b>Play</b><span>$150 per player, teams of 2</span></div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

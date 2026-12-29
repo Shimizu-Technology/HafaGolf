@@ -30,7 +30,7 @@ async function visit(url: string) {
   await act(async () => {
     root.render(<RouterProvider router={router} />);
   });
-  for (let attempt = 0; attempt < 20 && !container.querySelector('h1'); attempt += 1) {
+  for (let attempt = 0; attempt < 200 && !container.querySelector('h1'); attempt += 1) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     });

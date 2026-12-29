@@ -51,9 +51,10 @@
   gap: 0.75rem;
 }
 .sc-when > span { display: block; }
+.sc .sc-terms > span { display: inline-block; }
 @container cover (min-width: 760px) {
   .sc:not(.sc--program) .sc-when > span { display: inline; }
-  .sc:not(.sc--program) .sc-when > span + span::before { content: '· '; }
+  .sc:not(.sc--program) .sc-when:not(.sc-terms) > span + span::before { content: '· '; }
 }
 .sc-event {
   font-size: 1.35rem;
@@ -189,6 +190,11 @@
   right: auto;
   left: 100%;
 }
+/* The start sits near the foot of the drawing, so its label rides up clear of the caption. */
+@container cover (max-width: 759px) {
+  .sc-callouts > [data-spot='tee'] { transform: translate(calc(-100% - 1.6rem), -72%); }
+  .sc-callouts > [data-spot='tee']::before { top: 72%; }
+}
 @container cover (min-width: 760px) {
   .sc-callouts > [data-spot='tee'] { transform: translate(1.6rem, -50%); }
   .sc-callouts > [data-spot='tee']::before { right: 100%; left: auto; }
@@ -250,14 +256,13 @@
 }
 /* On a tablet the hole is too narrow to pin labels to, so they sit under it. */
 @container cover (min-width: 760px) and (max-width: 1039px) {
-  .sc-plan { padding-bottom: 9.25rem; }
+  .sc-plan { padding-bottom: 12rem; }
   .sc-plan-art { height: auto; }
   .sc--yardage .sc-callouts { position: absolute; inset: 100% 0 auto; display: grid; padding-top: 0.5rem; }
-  .sc--yardage .sc-callouts > div { position: static; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; max-width: none; transform: none !important; box-shadow: none; }
+  .sc--yardage .sc-callouts > div { position: static; display: grid; grid-template-columns: 3.75rem minmax(0, 1fr); align-items: baseline; max-width: none; transform: none !important; box-shadow: none; }
   .sc--yardage .sc-callouts > div::before { content: none; }
-  .sc--yardage .sc-callouts dt { min-width: 3.5rem; }
   .sc--yardage .sc-callouts dd { font-size: 1.3rem; }
-  .sc--yardage .sc-callouts .sc-callout-detail { margin: 0; font-size: 0.95rem; }
+  .sc--yardage .sc-callouts .sc-callout-detail { grid-column: 2; margin: 0; font-size: 0.95rem; }
   .sc--yardage figcaption { top: 0; bottom: auto; }
 }
 
@@ -276,9 +281,9 @@
 .sc--flag .sc-title {
   font-family: inherit;
   font-weight: 800;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.027em;
   word-spacing: 0.03em;
-  line-height: 0.9;
+  line-height: 0.94;
   font-size: 3.15rem;
 }
 .sc--flag .sc-title[data-step='s'] { font-size: 4.1rem; }
@@ -470,13 +475,19 @@
   margin: 0.5rem 0 0.35rem;
   border-block: 1px solid rgb(var(--accent-700-rgb));
 }
-.sc--program .sc-when { font-size: 1.4rem; line-height: 1.25; }
+.sc--program .sc-when:not(.sc-terms) { font-size: 1.4rem; line-height: 1.25; }
 .sc--program .sc-venue,
+.sc--program .sc-terms,
 .sc--program .sc-lead { font-size: 1.2rem; line-height: 1.4; max-width: 34ch; }
 .sc--program .sc-status { font-size: 1.2rem; font-weight: 600; }
 .sc--program .sc-status > span { display: none; }
 .sc--program .sc-actions { justify-content: center; margin-top: auto; padding-top: 2.5rem; }
 .sc--program .sc-progress { width: min(100%, 18rem); font-size: 1.1rem; }
+/* Short phones get both buttons whole. */
+@container cover (max-width: 759px) {
+  .sc--program .sc-text { gap: 0.65rem; padding-top: 1.25rem; }
+  .sc--program .sc-actions { padding-top: 1.25rem; }
+}
 .sc--program .sc-progress span { background: rgb(var(--brand-800-rgb)); }
 @container cover (min-width: 760px) {
   .sc-dawn { background-image: url('../../../assets/course/horizon-wide.webp'); }
@@ -487,7 +498,7 @@
   [data-step='xl'] > .sc-honoree { font-size: clamp(2.4rem, 3.8cqw, 3.6rem); }
   .sc-rest { font-size: 2.1rem; }
   .sc--program .sc-edition { font-size: 1.5rem; }
-  .sc--program .sc-when { font-size: 1.75rem; }
+  .sc--program .sc-when:not(.sc-terms) { font-size: 1.75rem; }
   .sc--program .sc-venue, .sc--program .sc-lead { font-size: 1.35rem; }
 }
 
@@ -555,6 +566,13 @@
   -webkit-mask-image: linear-gradient(transparent 13%, #000 30%);
   mask-image: linear-gradient(transparent 13%, #000 30%);
   isolation: isolate;
+}
+/* The event page has the day's figures to get to, so there the drawing is a band. */
+@container cover (max-width: 759px) {
+  [data-line-page='event'] .sc-routing-art { margin-block: -38cqw -46cqw; }
+  [data-line-page='event'] .sc-routing-image { -webkit-mask-image: linear-gradient(transparent 24%, #000 38%); mask-image: linear-gradient(transparent 24%, #000 38%); }
+  /* Hole 1 sits on the band's top edge, where its flag would be cut in half. */
+  [data-line-page='event'] .sc-routing-flags > :first-child { display: none; }
 }
 /* The aerial keeps its light and shade and takes the brand's own colour. */
 .sc-routing-image::before,
@@ -664,6 +682,7 @@
 @container cover (min-width: 760px) and (max-width: 1039px) {
   .sc--board .sc-title[data-step='m'] { font-size: 3.6rem !important; }
   .sc--board .sc-title[data-step='l'] { font-size: 3.3rem !important; }
+  .sc-routing { top: 2.75rem; }
   .sc-slats { display: grid; grid-template-columns: repeat(6, 1fr); }
   .sc-slats > div { grid-column: span 2 !important; }
   .sc-slats[data-count='5'] > div:nth-child(n + 4),

@@ -162,6 +162,14 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
       sponsorBtn!.click();
     });
 
+    // The panel is a named dialog with labelled fields, and Escape closes it.
+    const dialog = mount.querySelector('[role="dialog"]')!;
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toContain('$');
+    for (const field of dialog.querySelectorAll('input[id], textarea[id]')) expect(mount.querySelector(`label[for="${field.id}"]`)).toBeTruthy();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(mount.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => { sponsorBtn!.click(); });
+
     const checkRadio = Array.from(mount.querySelectorAll('button[role="radio"]')).find((b) =>
       b.textContent?.includes('Reserve & Pay by Check')
     ) as HTMLButtonElement;
@@ -251,9 +259,9 @@ it('reads as not open yet when checkout is on but no level can be chosen', async
   expect([...mount.querySelectorAll('main button')].map((item) => item.textContent)).toEqual(['Share the event']);
 });
 
-it('sells nothing once the event has been played, even with checkout left on', async () => {
+it.each(['in_progress', 'completed'])('sells nothing once play has started (%s), even with checkout left on', async (status) => {
   vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
-    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'completed', features: { sponsor_checkout: true },
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status, features: { sponsor_checkout: true },
   } as never);
   vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
     sponsor_tiers: [{ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, sold_out: false }],
@@ -284,7 +292,7 @@ it.each(['success', 'cancelled'])('shows a finished event its %s result with not
     );
   });
   expect(mount.querySelector('main')?.textContent).toContain(result === 'success' ? 'Thank you for your sponsorship' : 'No charge was made.');
-  expect(mount.querySelector('main')?.textContent).toContain('online sponsorships are closed');
+  expect(mount.querySelector('main')?.textContent).toContain('Online sponsorships are closed');
   expect(mount.querySelector('main button, [data-tier-key]')).toBeNull();
 });
 

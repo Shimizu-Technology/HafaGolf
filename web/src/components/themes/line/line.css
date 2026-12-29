@@ -49,8 +49,8 @@ div:has(> [data-line-page]) > [data-public-shell-footer] a:hover { color: #fff; 
 [data-line-skin='default-clean'] .st-facts { background: var(--line-rule); border-color: var(--line-rule-strong); }
 [data-line-skin='default-clean'] .st-facts > div { background: #fff; }
 [data-line-skin='default-clean'] .st-facts dt { color: var(--line-muted); }
-[data-line-skin='charity-bright'] .line-page-header { background: var(--line-brand); }
-[data-line-skin='charity-bright'] .line-page-art { background-image: linear-gradient(90deg, rgb(var(--brand-600-rgb)) 24%, rgb(var(--brand-600-rgb) / 0.55)), url('../../../assets/course/cove-wide.webp'); background-position: center, 0 0; }
+[data-line-skin='charity-bright'] .line-page-header { background: rgb(var(--brand-700-rgb)); }
+[data-line-skin='charity-bright'] .line-page-art { background-image: linear-gradient(90deg, rgb(var(--brand-700-rgb)) 24%, rgb(var(--brand-700-rgb) / 0.8)), url('../../../assets/course/cove-wide.webp'); background-position: center, 0 0; }
 [data-line-skin='charity-bright'] .st-facts > div { background: rgb(var(--brand-700-rgb)); }
 [data-line-skin='charity-bright'] .st-facts dt { color: #fff; }
 [data-line-skin='memorial-formal'] .line-page-header { text-align: center; background: #f0e3c8; color: rgb(var(--brand-950-rgb)); }
@@ -77,6 +77,7 @@ div:has(> [data-line-page]) > [data-public-shell-footer] a:hover { color: #fff; 
 [data-line-skin='default-clean'] :is(.sc, .st--light, .st--tint, .line-page-header) :is(a, button, summary, input):focus-visible,
 [data-line-skin='memorial-formal'] :is(.sc, .st--light, .st--tint, .line-page-header) :is(a, button, summary, input):focus-visible,
 :is([data-line-skin='charity-bright'], [data-line-skin='crest-classic']) :is(.st--light, .st--tint) :is(a, button, summary, input):focus-visible,
+.st-form #content :is(a, button, summary, input, select, textarea):focus-visible,
 .line-on-paper :is(a, button, summary, input, select, textarea):focus-visible { outline-color: var(--line-brand); }
 .line-btn[aria-disabled='true'], .line-btn:disabled { cursor: not-allowed; opacity: 0.6; transform: none; }
 .line-btn--ghost:disabled { opacity: 1; color: var(--line-muted); }

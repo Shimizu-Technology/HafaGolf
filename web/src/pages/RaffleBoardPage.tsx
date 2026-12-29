@@ -579,7 +579,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
   // ---------------------------------------------------------------------------
   if ((error || !data) && !isTvMode && !fromAdminProjector) {
     return (
-      <PublicMessage title="Raffle Unavailable" action={{ label: 'Back to Tournament', to: backToTournament }}>
+      <PublicMessage title="Raffle Unavailable" action={{ label: 'Back to the event', to: backToTournament }}>
         {error}
       </PublicMessage>
     );
@@ -611,7 +611,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
   // ---------------------------------------------------------------------------
   if (!tournament.raffle_enabled && !isTvMode && !fromAdminProjector) {
     return (
-      <PublicMessage title="No raffle here yet" action={{ label: 'Back to Tournament', to: backToTournament }}>
+      <PublicMessage title="No raffle here yet" action={{ label: 'Back to the event', to: backToTournament }}>
         The raffle for {tournament.name} is not switched on.
       </PublicMessage>
     );

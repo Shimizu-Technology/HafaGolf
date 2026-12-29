@@ -23,7 +23,7 @@
   outline-offset: 3px;
 }
 .ph-root main:focus { outline: none; }
-.ph-display { font-weight: 760; line-height: 1; letter-spacing: -0.032em; word-spacing: 0.04em; text-wrap: balance; }
+.ph-display { font-weight: 760; line-height: 1.04; letter-spacing: -0.026em; word-spacing: 0.04em; text-wrap: balance; }
 .ph-label { font-size: 1rem; font-weight: 650; line-height: 1.4; }
 .ph-wrap {
   --ph-gutter: max(clamp(1.25rem, 5vw, 4rem), env(safe-area-inset-left), env(safe-area-inset-right));
@@ -79,16 +79,27 @@
 .ph-hero-phone { height: 13rem; overflow: hidden; }
 .ph-hero-phone .ph-phone { --s: 0.66; margin-inline: auto; }
 .ph-hero-phone [data-line-skin='charity-bright'] > .sc { margin-top: -84px; }
-@media (max-width: 59.99rem) {
-  .ph-hero-phone .sc-flag { --u: 0.7cqw; top: 58%; }
+@media (max-width: 37.99rem) {
+  .ph-hero-phone .sc-flag { --u: 0.7cqw; top: 57%; }
+  .ph-hero-phone .sc-sea-art::before { background: linear-gradient(rgb(var(--brand-600-rgb) / 0) 36%, rgb(var(--brand-600-rgb) / 0.8) 53%, var(--sea) 76%); }
   .ph-hero-phone .sc--flag .sc-text { padding-top: calc(49cqw - 4.25rem); }
   .ph-hero-phone .sc--flag :is(.sc-status, .sc-lead, .sc-when, .sc-progress, .sc-note), .ph-hero-phone .sc--board .sc-edition, .ph-hero-phone .sc-actions { display: none; }
   .ph-hero-phone .sc--flag .sc-in { min-height: 30rem; }
   .ph-hero-phone .sc--program .sc-title[data-step='xl'] { font-size: 1.7rem; }
   .ph-hero-phone .sc--board .sc-title[data-step='m'] { font-size: 3.9rem; }
+}
+@media (max-width: 59.99rem) {
   /* The phone runs on past the fold, so it fades instead of cutting a line of type in half. */
   .ph-hero-phone { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); }
-  .ph-hero-phone .sc--flag .sc-title[data-step='s'] { font-size: 3.55rem; }
+}
+@media (max-width: 37.99rem) { .ph-hero-phone .sc--flag .sc-title[data-step='s'] { font-size: 3.55rem; } }
+
+/* A tablet has the room to show more of it. */
+@media (min-width: 38rem) and (max-width: 59.99rem) {
+  .ph-hero-phone .sc-note { display: none; }
+  .ph-hero-phone { height: 31.25rem; }
+  .ph-hero-phone .ph-phone { --s: 0.78; }
+  .ph-hero-phone [data-line-skin='charity-bright'] > .sc { margin-top: 0; }
 }
 
 /* The course each style is drawn on, behind the phone. */
@@ -112,7 +123,7 @@
 .ph-field-room { position: absolute; right: 0; bottom: calc(100% + 0.35rem); font-size: 1rem; font-weight: 600; }
 .ph-field-copy { position: absolute; inset: 0 0 auto; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .ph-field textarea::placeholder { color: var(--on); opacity: 0.85; }
-.ph-field textarea:focus { outline: none; border-color: var(--cta); box-shadow: 0 0 0 1px var(--cta); }
+.ph-field textarea:focus { outline: none; border-color: var(--cta); box-shadow: 0 0 0 2px var(--cta); }
 .ph-try fieldset { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 0.7rem; border: 1.5px solid var(--rule); border-radius: 10px; overflow: hidden; }
 .ph-try legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ph-try fieldset label { position: relative; display: grid; min-height: 48px; place-items: center; font-size: 1rem; font-weight: 650; }
@@ -120,30 +131,29 @@
 .ph-try fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .ph-try fieldset label:has(:checked) { background: var(--on); color: var(--ground); }
 .ph-try fieldset label:has(:focus-visible) { outline: 3px solid var(--cta); outline-offset: -4px; }
-.ph-hero-lead { order: 3; max-width: 36ch; padding-block: 1.25rem 2.25rem; font-size: 1.15rem; line-height: 1.4; }
-.ph-hero-next { order: 2; padding-block: 0.8rem 0; }
-.ph-hero-next p { max-width: 40ch; margin-top: 1rem; font-size: 1rem; color: var(--on-soft); }
+/* On a phone: the button, what you get, then the small print. */
+.ph-hero-next { display: contents; }
+.ph-hero-next .ph-action { order: 2; justify-self: start; margin-top: 0.8rem; }
+.ph-hero-lead { order: 3; max-width: 36ch; padding-top: 1.1rem; font-size: 1.15rem; line-height: 1.4; }
+.ph-hero-next p { order: 4; max-width: 40ch; padding-block: 0.6rem 2.25rem; font-size: 1rem; color: var(--on-soft); }
 .ph-hero .ph-action-main { background: var(--cta); color: var(--on-cta); }
 
 /* ---- phones and the big screen ---- */
 .ph-phone { --s: 0.8; flex: none; box-sizing: content-box; width: calc(390px * var(--s)); height: calc(800px * var(--s)); overflow: hidden; border: 9px solid #0a0d0c; border-radius: calc(54px * var(--s)); background: #fff; box-shadow: 0 1.5rem 3.5rem -1rem rgb(0 0 0 / 0.45); isolation: isolate; }
 .ph-phone-view { width: 390px; height: 800px; overflow: hidden; transform: scale(var(--s)); transform-origin: 0 0; text-align: left; }
 .ph-phone-view > .sc:last-child { min-height: 100%; }
-.ph-way { padding: 1.35rem; min-height: 11.5rem; border-radius: 20px; background: rgb(var(--brand-600-rgb)); color: #fff; }
-.ph-way b { display: block; font-size: 3.25rem; font-weight: 800; line-height: 1; letter-spacing: -0.035em; }
-.ph-way span { display: block; margin-top: 0.5rem; }
 .ph-phone img { display: block; width: 100%; height: auto; }
 .ph-phone--live { width: min(23rem, 100% - 18px); height: auto; border-radius: 34px; color: var(--ph-ink); }
 .ph-pair { display: flex; justify-content: center; }
 /* Side by side they would be too small to read on a phone, so there each shows its top half. */
 @media (max-width: 37.99rem) {
   .ph-pair { display: grid; gap: 1.5rem; }
-  .ph-pair .ph-phone { height: 20.5rem; border-bottom: 0; border-radius: 40px 40px 0 0; box-shadow: none; -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
-  .ph-pair .ph-phone + .ph-phone { margin: 0; }
+  .ph-pair .ph-phone { height: 18.6rem; border-bottom: 0; border-radius: 40px 40px 0 0; box-shadow: none; -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
+  .ph-pair .ph-phone + .ph-phone { margin: 0; height: 16.4rem; }
   /* Scrolled past the bar, to the part worth reading. */
   .ph-pair img { margin-top: -5.9rem; }
 }
-@media (min-width: 38rem) { .ph-pair .ph-phone + .ph-phone { margin: 3rem 0 0 -3.75rem; } }
+@media (min-width: 38rem) { .ph-pair { gap: 1.5rem; } .ph-pair .ph-phone + .ph-phone { margin-top: 3rem; } }
 .ph-screen { overflow: hidden; border: 6px solid #23292f; border-radius: 8px; background: #020412; }
 .ph-screen { display: grid; gap: 0.5rem; }
 .ph-screen img { width: 100%; height: auto; }
@@ -152,7 +162,7 @@
 
 /* ---- the day ---- */
 .ph-day-head { padding-block: clamp(3.5rem, 8vw, 7rem) 0; }
-.ph-day-head h2, .ph-sites h2, .ph-closing h2, .ph-section-title { font-size: clamp(2.7rem, 6.6vw, 5.6rem); }
+.ph-day-head h2, .ph-sites h2, .ph-closing h2, .ph-section-title { font-size: clamp(2.2rem, 5.4vw, 4.6rem); }
 .ph-day-head h2 { max-width: 15ch; }
 .ph-step { padding-block: clamp(3rem, 5vw, 5rem); }
 .ph-step--green { background: var(--ph-evergreen); color: #fff; }
@@ -160,7 +170,7 @@
 .ph-step-grid { display: grid; gap: 2.25rem; align-items: center; }
 .ph-when { font-size: 1.25rem; font-weight: 650; color: var(--ph-fairway); }
 :is(.ph-step--green, .ph-step--night) .ph-when { color: var(--ph-flag); }
-.ph-step h3 { max-width: 15ch; margin-top: 0.5rem; font-size: clamp(2.1rem, 4.4vw, 3.6rem); }
+.ph-step h3 { max-width: 15ch; margin-top: 0.5rem; font-size: clamp(1.9rem, 4vw, 3.3rem); }
 .ph-step h3 ~ p { max-width: 40ch; margin-top: 1rem; font-size: 1.2rem; color: var(--ph-ink-muted); }
 :is(.ph-step--green, .ph-step--night) h3 ~ p { color: rgb(255 255 255 / 0.86); }
 .ph-step h3 ~ .ph-hint { font-weight: 650; color: var(--ph-flag); }
@@ -251,8 +261,7 @@
   .ph-footer-inner { grid-template-columns: 1fr auto; }
   .ph-sites a { grid-template-columns: 11rem minmax(0, 1fr) auto; gap: 2rem; padding-block: 1.75rem; }
   .ph-site-logo img { height: 5rem; }
-  .ph-pair .ph-phone { --s: 0.7; }
-  .ph-pair .ph-phone + .ph-phone { margin-left: -2rem; }
+  .ph-pair .ph-phone { --s: 0.66; }
 }
 @media (min-width: 48rem) {
   .ph-contact .ph-pairs { grid-template-columns: 1fr 1fr; }
@@ -268,8 +277,8 @@
   .ph-field textarea, .ph-field-copy { font-size: 2.4rem; }
   .ph-field textarea { height: 4.5rem; }
   .ph-hero-next { grid-row: 5; display: flex; align-items: center; gap: 1.5rem; max-width: 40rem; padding-block: 1.75rem 0; order: 0; }
-  .ph-hero-next .ph-action { flex: none; }
-  .ph-hero-next p { max-width: 34ch; margin: 0; }
+  .ph-hero-next .ph-action { flex: none; margin: 0; }
+  .ph-hero-next p { max-width: 34ch; padding: 0; }
   .ph-hero-phone { grid-column: 2; grid-row: 1 / -1; align-self: center; height: auto; margin-right: 2vw; overflow: visible; }
   .ph-hero-phone .ph-phone { --s: 0.78; }
   .ph-hero-phone [data-line-skin='charity-bright'] > .sc { margin-top: 0; }
@@ -281,6 +290,7 @@
   .ph-courses::after { background: linear-gradient(90deg, var(--ground) 30%, rgb(var(--ground-rgb) / 0.88) 48%, rgb(var(--ground-rgb) / 0.1) 72%, rgb(var(--ground-rgb) / 0)); }
   .ph-pair .ph-phone { --s: 0.51; }
   .ph-step-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 6vw, 6rem); }
+  .ph-step-grid:has(.ph-pair) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: clamp(1.5rem, 4vw, 4rem); }
   .ph-step:nth-child(even) .ph-step-copy { order: 2; }
   .ph-step.ph-step--night .ph-step-grid { grid-template-columns: 1fr; gap: 3rem; }
   .ph-step.ph-step--night .ph-step-copy { order: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 4rem; }
@@ -311,9 +321,8 @@
   .ph-action:active { transform: scale(0.98); }
 }
 @keyframes ph-plant { from { opacity: 0; transform: translateY(-14%); } }
-@media (min-width: 72rem) { .ph-pair .ph-phone { --s: 0.61; } }
-@media (min-width: 80rem) { .ph-pair .ph-phone { --s: 0.68; } }
-@media (min-width: 86rem) { .ph-pair .ph-phone { --s: 0.72; } }
+@media (min-width: 72rem) { .ph-pair .ph-phone { --s: 0.64; } }
+@media (min-width: 80rem) { .ph-pair .ph-phone { --s: 0.72; } }
 /* The smallest phones. */
 @media (max-width: 23.4rem) { .ph-step-media .ph-phone--shot { --s: 0.66; } }
 @media (max-width: 21.9rem) {

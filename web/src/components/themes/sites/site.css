@@ -199,6 +199,14 @@ main[tabindex='-1']:focus { outline: none; }
   .st-ways li > * { padding: 1.75rem; min-height: 15rem; }
 }
 
+/* One way in on its own reads across, not as a tall empty card. */
+@media (min-width: 900px) {
+  :is([data-line-skin='default-clean'], [data-line-skin='crest-classic'], [data-line-skin='charity-bright']) .st-ways[data-count='1'] li > * { min-height: 0; flex-direction: row; align-items: baseline; gap: 2rem; }
+  .st-ways[data-count='1'] .st-go { margin: 0 0 0 auto; padding: 0; }
+  /* Eighteen open boxes are one line of a scorecard. */
+  .st-holes[data-blank] { grid-template-columns: repeat(18, minmax(0, 1fr)); }
+}
+
 /* ================= yardage book ================= */
 [data-line-skin='default-clean'] .st-head h2 { font-size: clamp(2.6rem, 6vw, 4.6rem); font-weight: 750; line-height: 0.96; }
 [data-line-skin='default-clean'] .st-big { max-width: 30ch; font-size: clamp(1.7rem, 3.4vw, 2.7rem); font-weight: 600; line-height: 1.18; letter-spacing: -0.03em; white-space: pre-line; }
@@ -215,9 +223,9 @@ main[tabindex='-1']:focus { outline: none; }
 
 /* ================= the flag ================= */
 [data-line-skin='charity-bright'] { font-weight: 450; }
-[data-line-skin='charity-bright'] .st-head h2 { font-size: clamp(3rem, 8vw, 6rem); font-weight: 800; line-height: 0.92; }
+[data-line-skin='charity-bright'] .st-head h2 { font-size: clamp(3rem, 7vw, 5.25rem); font-weight: 800; line-height: 0.98; letter-spacing: -0.022em; }
 [data-line-skin='charity-bright'] .st--dark { background: var(--line-brand); color: var(--line-on-brand); }
-[data-line-skin='charity-bright'] .st-big { max-width: 24ch; font-size: clamp(2.2rem, 5.6vw, 4.6rem); font-weight: 700; line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; color: rgb(var(--brand-600-rgb)); }
+[data-line-skin='charity-bright'] .st-big { max-width: 24ch; font-size: clamp(2.2rem, 5.6vw, 4.6rem); font-weight: 700; line-height: 1.08; letter-spacing: -0.022em; text-wrap: balance; color: rgb(var(--brand-600-rgb)); }
 [data-line-skin='charity-bright'] .st--dark .st-big { color: inherit; }
 [data-line-skin='charity-bright'] .st-ways-first { padding-top: 0.75rem; }
 [data-line-skin='charity-bright'] .st-ways-first .st-in { width: min(100% - 1.5rem, 96rem); }
@@ -232,7 +240,7 @@ main[tabindex='-1']:focus { outline: none; }
 [data-line-skin='charity-bright'] .st-schedule li { border-top-width: 2px; padding-block: 1.25rem; }
 [data-line-skin='charity-bright'] .st-time { font-size: 1.7rem; font-weight: 800; color: rgb(var(--accent-300-rgb)); }
 [data-line-skin='charity-bright'] .st-what { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
-[data-line-skin='charity-bright'] .st-notes { margin-top: 2.5rem; max-width: 40rem; }
+[data-line-skin='charity-bright'] .st-notes { max-width: 40rem; }
 [data-line-skin='charity-bright'] .st-events a { border-radius: 20px; background: var(--line-paper-alt); }
 [data-line-skin='charity-bright'] .st-tiers :is(h3, .st-price) { font-size: 1.9rem; font-weight: 800; }
 [data-line-skin='charity-bright'] .st-photos img { border-radius: 20px; }
@@ -241,9 +249,9 @@ main[tabindex='-1']:focus { outline: none; }
   [data-line-skin='charity-bright'] .st-ways[data-count='4'] { grid-template-columns: repeat(4, 1fr); }
   [data-line-skin='charity-bright'] .st-ways:not([data-count='1']) li > * { min-height: 21rem; }
   [data-line-skin='charity-bright'] .st-ways h3 { font-size: clamp(3rem, 4.6vw, 4.75rem); }
-  [data-line-skin='charity-bright'] .st-schedule li { grid-template-columns: 16rem minmax(0, 1fr); }
-  [data-line-skin='charity-bright'] .st-time { font-size: 2.4rem; }
-  [data-line-skin='charity-bright'] .st-what { font-size: 2rem; }
+  [data-line-skin='charity-bright'] .st-schedule li { grid-template-columns: 10rem minmax(0, 1fr); }
+  [data-line-skin='charity-bright'] .st-time { font-size: 2.1rem; }
+  [data-line-skin='charity-bright'] .st-what { font-size: 1.7rem; }
 }
 
 /* ================= the program ================= */
@@ -312,7 +320,7 @@ main[tabindex='-1']:focus { outline: none; }
 }
 
 /* ================= the shotgun start ================= */
-[data-line-skin='crest-classic'] .st-head h2 { font-size: clamp(3.4rem, 9vw, 6.5rem); font-weight: 700; line-height: 0.88; text-transform: uppercase; letter-spacing: -0.005em; }
+[data-line-skin='crest-classic'] .st-head h2 { font-size: clamp(3.1rem, 6.2vw, 5rem); font-weight: 700; line-height: 0.88; text-transform: uppercase; letter-spacing: -0.005em; }
 [data-line-skin='crest-classic'] .st--light .st-head h2,
 [data-line-skin='crest-classic'] .st--tint .st-head h2 { color: rgb(var(--brand-700-rgb)); }
 [data-line-skin='crest-classic'] .st-bar { border-bottom: 1px solid rgb(var(--accent-400-rgb) / 0.55); }

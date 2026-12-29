@@ -91,7 +91,7 @@ it('puts only what is on file into the calendar', () => {
 });
 
 it('gives the times that matter on the day', () => {
-  expect(dayTimes(event({ check_in_time: '7:00 AM', start_time: '8:30 AM', shotgun_start: true }))).toBe('Check-in 7:00 AM, shotgun start 8:30 AM');
+  expect(dayTimes(event({ check_in_time: '7:00 AM', start_time: '8:30 AM', shotgun_start: true }))).toBe('Check-in 7:00\u00a0AM, shotgun start 8:30\u00a0AM');
   expect(dayTimes(event({}))).toBeNull();
 });
 

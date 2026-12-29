@@ -115,12 +115,23 @@ describe('public theme pack layouts', () => {
     expect(header.querySelector('.sc-flag-cloth')?.textContent).toBe('Apr15');
     expect(header.textContent).toContain('Illustration, not the actual course');
     expect(page.querySelector('#mission')?.textContent).toContain('A community day in support of local families.');
-    expect(Array.from(page.querySelectorAll('#ways h3'), (heading) => heading.textContent)).toEqual(['Play', 'Sponsor', 'Give', 'Raffle']);
+    expect(Array.from(page.querySelectorAll('#ways h3'), (heading) => heading.textContent)).toEqual(['Give', 'Raffle']);
     expect(page.querySelector('#the-day')?.textContent).toContain('Shotgun start');
     expect(page.querySelector('#partners')?.textContent).toContain('Community Partners');
     const sponsorLinks = Array.from(page.querySelectorAll('#partners a'), (link) => link.getAttribute('href'));
     expect(sponsorLinks).toEqual(['https://island-golf.example/']);
     expect(page.querySelector('#photos')?.textContent).toContain('First story');
+  });
+
+  it('still offers the day for a calendar once registration closes', async () => {
+    await renderTournament('crest-classic', { status: 'closed', can_register: false, registration_open: false });
+    expect(mount.querySelector('#not-yet')?.textContent).toContain('Registration closed.');
+    expect(mount.querySelector('#not-yet a[href^="https://calendar.google.com"]')).toBeTruthy();
+  });
+
+  it('has no date to save after the event', async () => {
+    await renderTournament('crest-classic', { status: 'completed', can_register: false, registration_open: false });
+    expect(mount.querySelector('#not-yet')).toBeNull();
   });
 
   it('flies "Today" on the flag during the event', async () => {

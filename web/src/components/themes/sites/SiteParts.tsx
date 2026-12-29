@@ -138,10 +138,12 @@ export function Tiers({ tiers }: { tiers: PricedSponsorTier[] }) {
 }
 
 /** Every tee box, with the sponsored ones marked. When only the count is known, the boxes carry no numbers. */
-export function HoleBoard({ tier, totalHoles, sponsors }: {
+export function HoleBoard({ tier, totalHoles, sponsors, onSale = true }: {
   tier: PricedSponsorTier | null;
   totalHoles?: number | null;
   sponsors: Map<number, string>;
+  /** Off once holes can no longer be bought, so none is called open. */
+  onSale?: boolean;
 }) {
   const total = Math.min(36, Math.max(1, totalHoles || 18));
   const holeKnown = sponsors.size > 0;
@@ -149,7 +151,7 @@ export function HoleBoard({ tier, totalHoles, sponsors }: {
   const open = Array.from({ length: total }, (_, index) => index + 1).filter((hole) => !(sponsors.get(hole) || hole <= taken || tier?.sold_out)).length;
   return (
     <>
-    <ol className="st-holes" aria-label={taken > 0 ? `${total - taken} of ${total} holes open` : `${total} holes`} data-scorecard="holes">
+    <ol className="st-holes" aria-label={taken > 0 && onSale ? `${total - taken} of ${total} holes open` : `${total} holes`} data-scorecard="holes" data-blank={open === total || undefined}>
       {Array.from({ length: total }, (_, index) => {
         const hole = index + 1;
         const sponsor = sponsors.get(hole);
@@ -164,7 +166,7 @@ export function HoleBoard({ tier, totalHoles, sponsors }: {
     </ol>
     <p className="st-holes-key">
       {open < total && <span data-taken>Sponsored</span>}
-      {open > 0 && <span>{open === total ? 'All open' : 'Open'}</span>}
+      {onSale && open > 0 && <span>{open === total ? 'All open' : 'Open'}</span>}
     </p>
     </>
   );

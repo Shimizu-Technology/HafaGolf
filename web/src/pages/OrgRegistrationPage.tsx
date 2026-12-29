@@ -29,6 +29,7 @@ import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from
 import { useApplyBranding } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
+import { SaveTheDate } from '../components/themes/sites/SaveTheDate';
 import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { siteLinks } from '../components/themes/sites/siteLinks';
 import { orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
@@ -537,6 +538,7 @@ export const OrgRegistrationPage: React.FC = () => {
     const publicOnlyFull = publicFull && !totalAtCapacity;
     const tournamentStatus = getTournamentPublicStatus(tournament);
     const isPreOpen = tournamentStatus.isPreOpen;
+    const phase = sitePhase(tournament);
     const title =
       anyAtCapacity && !tournament.waitlist_enabled
         ? publicOnlyFull
@@ -554,8 +556,12 @@ export const OrgRegistrationPage: React.FC = () => {
           ? tournament.features?.sponsor_checkout || tournament.features?.donations
             ? 'Players have nothing to fill in or pay yet.'
             : 'Nothing to fill in or pay today.'
-          : `Registration for ${tournament.name} is currently closed.`;
-    const played = ['live', 'finished'].includes(sitePhase(tournament));
+          : phase === 'finished'
+            ? `${tournament.name} has been played.`
+            : phase === 'live'
+              ? `${tournament.name} is being played today.`
+              : `Registration for ${tournament.name} is closed.`;
+    const played = phase === 'live' || phase === 'finished';
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout) && !played;
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
@@ -620,7 +626,8 @@ export const OrgRegistrationPage: React.FC = () => {
                       Become a sponsor
                     </LineButton>
                   )}
-                  {donateOn && (
+                  {donateOn && !sponsorOn && <LineButton to={lineLinks.donate} variant="brand">Donate</LineButton>}
+                  {donateOn && sponsorOn && (
                     <LineTextLink to={lineLinks.donate} className="justify-center text-[color:var(--line-brand)] sm:justify-start">
                       Donate
                     </LineTextLink>
@@ -629,6 +636,8 @@ export const OrgRegistrationPage: React.FC = () => {
               </div>
             )}
           </div>
+          {/* The day is still ahead, so it can go in a calendar or to a partner. */}
+          {!played && <div className="mt-10"><SaveTheDate tournament={tournament} eventPath={lineLinks.event} /></div>}
           {tournament.contact_name && (
             <p className="mt-12 border-t border-[color:var(--line-rule-strong)] pt-4 line-muted">
               Questions? Contact {tournament.contact_name}

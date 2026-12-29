@@ -117,7 +117,7 @@ export function supportClosedCopy(tournament: Tournament, kind: 'sponsor' | 'don
     return {
       title: `Online ${lower} are closed`,
       message: phase === 'finished' ? `${tournament.name} has been played.` : `${tournament.name} is being played today.`,
-      ask: 'Questions? Contact',
+      ask: phase === 'live' && kind === 'sponsor' ? 'Want to sponsor today? Contact' : 'Questions? Contact',
       opens: null,
     };
   }
@@ -281,7 +281,8 @@ export function dayTimes(tournament: Tournament): string | null {
     checkIn ? `check-in ${checkIn}` : null,
     tournament.start_time ? `${tournament.shotgun_start ? 'shotgun start' : 'first tee'} ${tournament.start_time}` : null,
   ].filter(Boolean).join(', ');
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : null;
+  // The hour and its AM or PM stay on one line.
+  return words ? (words.charAt(0).toUpperCase() + words.slice(1)).replace(/(\d) ([ap]\.?m)/gi, '$1\u00a0$2') : null;
 }
 
 /** An all-day entry in Google Calendar, built only from the day, the name and the place on file. */

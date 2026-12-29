@@ -269,16 +269,16 @@ function AppLayout() {
             href="https://shimizu-technology.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-gray-900 transition-colors duration-200"
+            className="inline-flex min-h-[44px] items-center gap-1 hover:text-gray-900 transition-colors duration-200"
           >
             Built by <span className="font-medium">Shimizu Technology</span>
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/privacy" className="min-w-[44px] text-center hover:text-gray-900 transition-colors duration-200">
+          <a href="/privacy" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-gray-900 transition-colors duration-200">
             Privacy
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/terms" className="min-w-[44px] text-center hover:text-gray-900 transition-colors duration-200">
+          <a href="/terms" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-gray-900 transition-colors duration-200">
             Terms
           </a>
         </div>
