@@ -332,7 +332,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
     // The shotgun start: eighteen holes, eighteen names.
     'crest-classic': () => (
       <>
-        {notYet('light', pairUp ? <div><h2 className="st-beside">How it plays</h2>{notes}</div> : undefined)}
+        {notYet('light', pairUp ? <div id="the-day"><h2 className="st-beside">How it plays</h2>{notes}</div> : undefined)}
         {(holeOffer || holeSponsors.size > 0) && phase !== 'finished' && (
           <SiteSection
             id="holes"

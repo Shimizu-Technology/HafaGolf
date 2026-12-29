@@ -244,6 +244,11 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelector('img[src="/images/organizer.png"]')).toBeNull();
   });
 
+  it('keeps the event logo when the event also has a second emblem', async () => {
+    await renderTournament('default-clean', { use_org_branding: false, logo_url_override: '/images/event-logo.png' });
+    expect(mount.querySelector('.st-bar img')?.getAttribute('src')).toBe('/images/event-logo.png');
+  });
+
   it.each([
     ['charity-bright', 'org_logo', '/images/organizer.png'],
     ['charity-bright', 'reversed_logo', '/images/reversed.png'],
@@ -297,11 +302,15 @@ describe('public theme pack layouts', () => {
     expect(second.querySelector('figcaption')?.textContent).toBe('Photo: Sample Club');
   });
 
-  it('offers no link to a format section the memorial page does not have', async () => {
-    await renderTournament('memorial-formal', {
-      status: 'closed', registration_open: false, can_register: false, raffle_enabled: false, sponsors: [], event_date: null, format_name: null, tournament_format: 'scramble', team_size: 2,
+  it.each([
+    ['memorial-formal', 'closed', undefined],
+    ['crest-classic', 'closed', '2099-03-15'],
+  ] as const)('sends no opening link on %s to a section the page does not have', async (theme, status, opens) => {
+    await renderTournament(theme, {
+      status, registration_opens_at: opens, confirmed_count: 0, registration_open: false, can_register: false, raffle_enabled: false, sponsors: [], event_date: null, format_name: null, tournament_format: 'scramble', team_size: 2,
       tribute_title: null, tribute_subtitle: null, features: { ...tournament.features!, sponsor_checkout: false, donations: false },
     });
+    expect(mount.querySelectorAll('header .sc-actions a[href="#the-day"]')).toHaveLength(theme === 'crest-classic' ? 1 : 0);
     for (const link of mount.querySelectorAll('header .sc-actions a[href^="#"]')) expect(mount.querySelector(link.getAttribute('href')!)).toBeTruthy();
   });
 

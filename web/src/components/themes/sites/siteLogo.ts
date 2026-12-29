@@ -13,10 +13,11 @@ export function brandingLogos(
   if (choice === 'org_logo' && branding.organizationLogoUrl) return { logoUrl: branding.organizationLogoUrl, reversedLogoUrl: null };
   // The reversed copy is light ink, so the two white-paper styles set the normal one of the same logo.
   if (choice === 'reversed_logo' && branding.reversedLogoUrl) return { logoUrl: branding.organizationLogoUrl, reversedLogoUrl: branding.reversedLogoUrl };
-  if (branding.eventEmblemUrl) return { logoUrl: branding.eventEmblemUrl, reversedLogoUrl: null };
   const resolved = resolvePublicImageUrl(branding.logoUrl);
-  const eventOwn = Boolean(resolved && resolved !== branding.organizationLogoUrl);
-  return { logoUrl: resolved || branding.organizationLogoUrl, reversedLogoUrl: eventOwn ? null : branding.reversedLogoUrl };
+  if (resolved && resolved !== branding.organizationLogoUrl) return { logoUrl: resolved, reversedLogoUrl: null };
+  // The event's second emblem stands in when it has no logo of its own.
+  if (branding.eventEmblemUrl) return { logoUrl: branding.eventEmblemUrl, reversedLogoUrl: null };
+  return { logoUrl: branding.organizationLogoUrl, reversedLogoUrl: branding.reversedLogoUrl };
 }
 
 /** Which logo the bar shows, and whether it needs a light plate to be read. */
