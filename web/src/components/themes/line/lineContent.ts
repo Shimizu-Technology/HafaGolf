@@ -198,7 +198,7 @@ export function buildFaq(
     const most = withPlayers.reduce((a, b) => (b.included_player_slots > a.included_player_slots ? b : a));
     faq.push({
       question: 'Do sponsorships include playing spots?',
-      answer: `${joinWith(withPlayers.map((tier) => tier.label), 'and')} ${withPlayers.length === 1 ? 'includes' : 'include'} player spots, up to ${most.included_player_slots} players with ${most.label}.${tournament.at_capacity ? ' The field is full right now, so ask the organizer about spots first.' : ''}`,
+      answer: `${joinWith(withPlayers.map((tier) => tier.label), 'and')} ${withPlayers.length === 1 ? 'includes' : 'include'} player spots, up to ${most.included_player_slots} players with ${most.label}.${tournament.at_capacity ? ' The field is full right now, so spots aren’t certain.' : ''}`,
     });
   }
 
@@ -218,11 +218,12 @@ export function buildFaq(
   return faq;
 }
 
-/** Every spot is taken, sponsors' included, so a level that comes with players needs a word with the organizer first. */
-export function fullFieldNote(tournament: Pick<Tournament, 'at_capacity'>, tiers: PricedSponsorTier[]): string | null {
-  return tournament.at_capacity && tiers.some((tier) => tier.included_player_slots > 0 && !tier.sold_out)
+/** Every spot is taken, sponsors' included, so a level that comes with players needs a word with the organizer first, when there is one to ask. */
+export function fullFieldNote(tournament: Pick<Tournament, 'at_capacity'>, tiers: PricedSponsorTier[], canAsk: boolean): string | null {
+  if (!tournament.at_capacity || !tiers.some((tier) => tier.included_player_slots > 0 && !tier.sold_out)) return null;
+  return canAsk
     ? 'The field is full right now. Ask the organizer about player spots before you choose a level that includes them.'
-    : null;
+    : 'The field is full right now, so player spots with a sponsorship aren’t certain.';
 }
 
 export function findHoleTier(tiers: PricedSponsorTier[]): PricedSponsorTier | null {

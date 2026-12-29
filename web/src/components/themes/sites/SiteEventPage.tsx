@@ -4,12 +4,14 @@ import { isSectionEnabled, withPreservedOrgParam, type ResolvedHomepageConfig } 
 import type { PricedSponsorTier, Tournament } from '../../../services/api';
 import type { ThemePackDefinition, ThemePackId } from '../../../utils/themePacks';
 import { getTournamentPublicStatus, type TournamentPublicStatus } from '../../../utils/tournamentStatus';
-import { buildEventFacts, buildFaq, findHoleTier, formatCurrencyCents, formatExplainer, fullFieldNote, readableFee } from '../line/lineContent';
+import { buildEventFacts, buildFaq, findHoleTier, formatCurrencyCents, formatExplainer, readableFee } from '../line/lineContent';
 import { SiteCover } from './SiteCovers';
 import { SaveTheDate } from './SaveTheDate';
 import { siteLogo } from './siteLogo';
 import {
+  ContactLinks,
   EventList,
+  FullFieldNote,
   HoleBoard,
   Questions,
   Schedule,
@@ -34,6 +36,7 @@ import {
   lineDateParts,
   notOpenYet,
   dayTimes,
+  eventContact,
   orgContact,
   siteActions,
   siteNav,
@@ -162,15 +165,8 @@ export function SiteEventPage(props: SiteEventPageProps) {
   // The raffle has a switch of its own, so it can stay when the other cards are off.
   const visibleWays = buildWays(tournament, phase, links, statusText, lowestTier)
     .filter((way) => showActions || (way.key === 'raffle' && on('raffle_spotlight')));
-  const contactName = tournament.contact_name || null;
-  const contact = {
-    name: contactName,
-    phone: tournament.contact_phone || organization?.contact_phone,
-    email: tournament.contact_email || organization?.contact_email,
-    website: orgContact(organization).website,
-  };
   // With the event's contact switched off, the organization's own public one stays, as in the footer.
-  const shownContact = on('contact_bar') ? contact : orgContact(organization);
+  const shownContact = on('contact_bar') ? eventContact(tournament, organization) : orgContact(organization);
   const faq = phase === 'finished' ? [] : buildFaq(tournament, sponsorOn && phase !== 'live' ? tiers : [], status.isPreOpen && tournament.registration_opens_at ? status.label : null, {
     organizationPaymentMode: organization?.payment_mode,
     showContact: on('contact_bar'),
@@ -185,7 +181,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const showTiers = sponsorOn && phase !== 'finished' && phase !== 'live' && tiers.length > 0 && showActions;
   // The board already offers the holes on that page, so the list carries the rest.
   const otherTiers = holeOffer ? tiers.filter((tier) => tier !== holeOffer) : tiers;
-  const fullField = fullFieldNote(tournament, otherTiers);
+  const fullField = <FullFieldNote tournament={tournament} tiers={otherTiers} contact={shownContact} />;
   const sponsorAction: SiteAction = { label: 'Choose a sponsorship', to: links.sponsor };
   const support = visibleWays.filter((way) => way.key === 'give' || way.key === 'raffle');
   const supportTitle = support[0]?.key !== 'give' ? (phase === 'finished' ? 'Prizes and winners' : 'Prizes to win') : phase === 'finished' ? 'Still want to give?' : "Can't play? Give.";
@@ -232,11 +228,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
           <p className="st-lead">{keepDate}</p>
           <SaveTheDate tournament={tournament} eventPath={links.event} />
           {(shownContact.email || shownContact.phone) && (
-            <p className="st-lead">Questions? Contact{' '}
-              {shownContact.email && <a className="line-inline-link" href={`mailto:${shownContact.email}`}>{shownContact.email}</a>}
-              {shownContact.email && shownContact.phone && ' or '}
-              {shownContact.phone && <a className="line-inline-link" href={`tel:${shownContact.phone.replace(/[^\d+]/g, '')}`}>{shownContact.phone}</a>}
-            </p>
+            <p className="st-lead">Questions? Contact <ContactLinks contact={shownContact} /></p>
           )}
         </div>
         {beside}
@@ -494,6 +486,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         facts={next ? buildEventFacts(next) : []}
         progress={next ? siteProgress(next) : null}
         sponsoredHoles={flagKey}
+        holesOnOffer={Boolean(flagKey)}
         plain={plain}
         bar={<SiteBar orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={homeTo} links={nav} />}
         actions={actions.length > 0 ? <SiteActions actions={actions} onDark={DARK_COVER[pack.id]} /> : undefined}

@@ -349,6 +349,12 @@ const hostOf = (url?: string | null) => {
 };
 
 /** What an organization publishes about itself. Its own golf address is where the reader already is. */
+/** Who to ask about one event: its own contact, or the organization's. */
+export function eventContact(tournament: Pick<Tournament, 'contact_name' | 'contact_phone' | 'contact_email'>, organization?: Parameters<typeof orgContact>[0]): SiteContact {
+  const base = orgContact(organization);
+  return { ...base, name: tournament.contact_name || null, phone: tournament.contact_phone || base.phone, email: tournament.contact_email || base.email };
+}
+
 export function orgContact(organization?: { contact_phone?: string | null; contact_email?: string | null; website_url?: string | null; primary_host?: string | null } | null): SiteContact {
   const website = organization?.website_url;
   const here = Boolean(organization?.primary_host && hostOf(website) === organization.primary_host.toLowerCase());

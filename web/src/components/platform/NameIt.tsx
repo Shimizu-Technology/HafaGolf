@@ -45,8 +45,11 @@ function cssVars(style: SampleStyle): CSSProperties {
   } as Parameters<typeof resolveTournamentBranding>[0])) as CSSProperties;
 }
 
-/** On a phone only the top of the picture shows, so a long name is set smaller until all of it does. */
-function useWholeTitle(phone: RefObject<HTMLDivElement>, key: string) {
+/**
+ * On a phone only the top of the picture shows, so a long name is set smaller until all of it does.
+ * A flag or card a longer name pushes onto the bottom edge stays out instead of being cut.
+ */
+function useWholePicture(phone: RefObject<HTMLDivElement>, key: string) {
   useLayoutEffect(() => {
     const title = phone.current?.querySelector<HTMLElement>('.sc-title');
     const frame = phone.current?.parentElement;
@@ -55,22 +58,27 @@ function useWholeTitle(phone: RefObject<HTMLDivElement>, key: string) {
     const fit = () => {
       if (!live) return;
       title.style.fontSize = '';
-      if (getComputedStyle(frame).overflowY !== 'hidden') return;
-      // The last strip of the picture fades out.
-      const end = frame.getBoundingClientRect().bottom - 24;
-      let size = parseFloat(getComputedStyle(title).fontSize);
-      while (size > 18 && title.getBoundingClientRect().bottom > end) {
-        size -= 1.5;
-        title.style.fontSize = `${size}px`;
+      // Off a desktop, the last strip of the picture fades out. There, the phone has a rim.
+      const fades = getComputedStyle(frame).overflowY === 'hidden';
+      const end = fades ? frame.getBoundingClientRect().bottom - 24 : phone.current!.getBoundingClientRect().bottom - 14;
+      if (fades) {
+        let size = parseFloat(getComputedStyle(title).fontSize);
+        while (size > 18 && title.getBoundingClientRect().bottom > end) {
+          size -= 1.5;
+          title.style.fontSize = `${size}px`;
+        }
       }
+      phone.current!.querySelectorAll<HTMLElement>('.sc-routing-flags > span, .sc-callouts > div').forEach((item) => {
+        item.style.visibility = item.getBoundingClientRect().bottom > end ? 'hidden' : '';
+      });
     };
     fit();
     document.fonts?.ready.then(fit).catch(() => undefined);
-    const wide = window.matchMedia?.('(min-width: 60rem)');
-    wide?.addEventListener?.('change', fit);
+    const widths = ['(min-width: 60rem)', '(min-width: 38rem)'].map((query) => window.matchMedia?.(query));
+    widths.forEach((width) => width?.addEventListener?.('change', fit));
     return () => {
       live = false;
-      wide?.removeEventListener?.('change', fit);
+      widths.forEach((width) => width?.removeEventListener?.('change', fit));
     };
   }, [phone, key]);
 }
@@ -81,7 +89,7 @@ function PhoneSite({ style, typed }: { style: SampleStyle; typed: string }) {
   const line = typed ? style.anyLine : style.line;
   const dark = style.id === 'charity-bright' || style.id === 'crest-classic';
   const phone = useRef<HTMLDivElement>(null);
-  useWholeTitle(phone, `${style.id} ${name}`);
+  useWholePicture(phone, `${style.id} ${name}`);
   return (
     <div ref={phone} className="ph-phone ph-no-capture" {...{ inert: '' }} aria-hidden="true">
       <div className="ph-phone-view line-root st-root" data-line-skin={style.id}>

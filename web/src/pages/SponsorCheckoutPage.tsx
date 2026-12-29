@@ -28,11 +28,11 @@ import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { siteLinks } from '../components/themes/sites/siteLinks';
-import { holeBoardNames, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
+import { eventContact, holeBoardNames, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
-import { findHoleTier, fullFieldNote, holeTierCaption } from '../components/themes/line/lineContent';
+import { findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
 import { LineTierTable } from '../components/themes/line/LineTierTable';
-import { HoleBoard } from '../components/themes/sites/SiteParts';
+import { FullFieldNote, HoleBoard } from '../components/themes/sites/SiteParts';
 
 function formatCurrency(cents: number): string {
   const dollars = cents / 100;
@@ -280,7 +280,7 @@ export function SponsorCheckoutPage() {
   }
 
   const tiers = tiersData?.sponsor_tiers || [];
-  const fullField = tournament ? fullFieldNote(tournament, tiers) : null;
+  const askContact = eventContact(tournament, organization);
   const taxEnabled = Boolean(tiersData?.tax_receipt_enabled);
   const fmvPerPlayer = tiersData?.fmv_per_player_cents ?? 0;
   const canSelfReserve = !isOfflineMode || allowCheckInvoice;
@@ -548,7 +548,7 @@ export function SponsorCheckoutPage() {
             <p className="line-on-paper text-lg line-muted">Online sponsorships are closed for this event.</p>
           ) : tiers.length > 0 ? (
             <div className="line-on-paper">
-              {fullField && <p className="st-tiers-note">{fullField}</p>}
+              <FullFieldNote tournament={tournament} tiers={tiers} contact={askContact} />
               <LineTierTable
                 tiers={tiers}
                 renderAction={(tier) => (
@@ -634,11 +634,7 @@ export function SponsorCheckoutPage() {
               </button>
             </div>
 
-            {fullFieldNote(tournament, [selectedTier]) && (
-              <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
-                {fullFieldNote(tournament, [selectedTier])}
-              </p>
-            )}
+            <FullFieldNote tournament={tournament} tiers={[selectedTier]} contact={askContact} className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950" />
 
             {checkoutError && (
               <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">

@@ -125,7 +125,8 @@ it('measures a title by its longest word', () => {
 
 it('sends sponsors to the organizer first when the field is full and a level comes with players', () => {
   const level = (over: object) => ({ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, max_quantity: 4, remaining_quantity: 2, sold_out: false, ...over }) as never;
-  expect(fullFieldNote({ at_capacity: true }, [level({})])).toContain('Ask the organizer');
-  expect(fullFieldNote({ at_capacity: false }, [level({})])).toBeNull();
-  expect(fullFieldNote({ at_capacity: true }, [level({ included_player_slots: 0 }), level({ sold_out: true })])).toBeNull();
+  expect(fullFieldNote({ at_capacity: true }, [level({})], true)).toContain('Ask the organizer');
+  expect(fullFieldNote({ at_capacity: true }, [level({})], false)).not.toContain('organizer');
+  expect(fullFieldNote({ at_capacity: false }, [level({})], true)).toBeNull();
+  expect(fullFieldNote({ at_capacity: true }, [level({ included_player_slots: 0 }), level({ sold_out: true })], true)).toBeNull();
 });

@@ -7,7 +7,7 @@ import { withPreservedOrgParam } from '../../../utils/homepageConfig';
 import { safeExternalUrl } from '../../../utils/publicLinks';
 import type { ThemePackDefinition } from '../../../utils/themePacks';
 import { getTournamentPublicStatus } from '../../../utils/tournamentStatus';
-import { benefitsCountPlayers, formatCurrencyCents, readableFee, type LineFaqItem } from '../line/lineContent';
+import { benefitsCountPlayers, formatCurrencyCents, fullFieldNote, readableFee, type LineFaqItem } from '../line/lineContent';
 import {
   holesTaken,
   lineDateParts,
@@ -16,6 +16,7 @@ import {
   sponsorGroups,
   type ScheduleItem,
   type SiteAction,
+  type SiteContact,
 } from './siteModel';
 import '../line/line.css';
 import './site.css';
@@ -116,10 +117,33 @@ function tierAvailability(tier: PricedSponsorTier): string {
   return tier.max_quantity != null ? `${tier.remaining_quantity} of ${tier.max_quantity} left` : `${tier.remaining_quantity} left`;
 }
 
-export function Tiers({ tiers, note }: { tiers: PricedSponsorTier[]; note?: string | null }) {
+/** An organizer's email and phone, ready to tap. */
+export function ContactLinks({ contact }: { contact: SiteContact }) {
   return (
     <>
-    {note && <p className="st-tiers-note">{note}</p>}
+      {contact.email && <a className="line-inline-link" href={`mailto:${contact.email}`}>{contact.email}</a>}
+      {contact.email && contact.phone && ' or '}
+      {contact.phone && <a className="line-inline-link" href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>}
+    </>
+  );
+}
+
+/** Said beside sponsor levels that come with players once the field is full, with a way to ask. */
+export function FullFieldNote({ tournament, tiers, contact, className = 'st-tiers-note' }: {
+  tournament: Tournament;
+  tiers: PricedSponsorTier[];
+  contact: SiteContact;
+  className?: string;
+}) {
+  const canAsk = Boolean(contact.email || contact.phone);
+  const note = fullFieldNote(tournament, tiers, canAsk);
+  return note ? <p className={className}>{note}{canAsk && <> <ContactLinks contact={contact} /></>}</p> : null;
+}
+
+export function Tiers({ tiers, note }: { tiers: PricedSponsorTier[]; note?: ReactNode }) {
+  return (
+    <>
+    {note}
     <ul className="st-tiers">
       {tiers.map((tier) => (
         <li key={tier.id} data-tier-key={tier.key} data-sold-out={tier.sold_out || undefined}>

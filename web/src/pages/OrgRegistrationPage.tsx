@@ -30,9 +30,10 @@ import { useApplyBranding } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { SaveTheDate } from '../components/themes/sites/SaveTheDate';
+import { ContactLinks } from '../components/themes/sites/SiteParts';
 import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { siteLinks } from '../components/themes/sites/siteLinks';
-import { orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
+import { eventContact, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineButton, LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
 import { buildEventFacts, readableFee } from '../components/themes/line/lineContent';
 import { ScorecardFacts } from '../components/themes/line/Scorecard';
@@ -542,6 +543,7 @@ export const OrgRegistrationPage: React.FC = () => {
   const totalAtCapacity = isAtCapacity(tournament);
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
+  const joinsWaitlist = Boolean(anyAtCapacity && tournament.waitlist_enabled);
   const lineLinks = siteLinks(orgSlug, tournament.slug, lineSearch);
   const logos = brandingLogos(branding);
   const { url: lineLogoUrl, plate: lineLogoOnPlate } = siteLogo(branding.themePackId, logos.logoUrl, logos.reversedLogoUrl);
@@ -575,6 +577,7 @@ export const OrgRegistrationPage: React.FC = () => {
               ? `${tournament.name} is being played today.`
               : `Registration for ${tournament.name} is closed.`;
     const played = phase === 'live' || phase === 'finished';
+    const ask = eventContact(tournament, organization);
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout) && !played;
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
@@ -655,11 +658,9 @@ export const OrgRegistrationPage: React.FC = () => {
           </div>
           {/* The day is still ahead, so it can go in a calendar or to a partner. */}
           {!played && <div className="mt-10"><SaveTheDate tournament={tournament} eventPath={lineLinks.event} quiet /></div>}
-          {tournament.contact_name && (
-            <p className="mt-12 border-t border-[color:var(--line-rule-strong)] pt-4 line-muted">
-              Questions? Contact {tournament.contact_name}
-              {tournament.contact_phone && ` at ${tournament.contact_phone}`}
-              {tournament.contact_email && ` or ${tournament.contact_email}`}
+          {(ask.name || ask.email || ask.phone) && (
+            <p className="mt-10 border-t border-[color:var(--line-rule-strong)] pt-4 text-lg">
+              Questions? Contact {ask.name}{ask.name && (ask.email || ask.phone) && ', '}<ContactLinks contact={ask} />
             </p>
           )}
         </main>
@@ -1396,7 +1397,7 @@ export const OrgRegistrationPage: React.FC = () => {
                           </>
                         )}
                         <div className="flex justify-between items-baseline">
-                          <span className="text-sm font-medium text-neutral-700">Total</span>
+                          <span className="text-sm font-medium text-neutral-700">{joinsWaitlist ? 'Total if a spot opens' : 'Total'}</span>
                           <span className="text-xl font-bold text-neutral-900" data-testid="registration-grand-total">
                             {formatUsdFromCents(grandTotalCents)}
                           </span>
@@ -1405,7 +1406,9 @@ export const OrgRegistrationPage: React.FC = () => {
 
                       <div className="bg-brand-600/5 rounded-2xl p-4">
                         <p className="text-sm text-neutral-600">
-                          {isOfflineMode
+                          {joinsWaitlist
+                            ? 'Nothing to pay now. You pay only if a spot opens for you.'
+                            : isOfflineMode
                             ? tournament.payment_instructions ||
                               'No online payment is required right now. Payment will be collected offline or on tournament day.'
                             : 'You will be redirected to complete payment securely online.'}
