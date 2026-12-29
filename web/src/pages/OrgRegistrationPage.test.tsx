@@ -255,6 +255,12 @@ it.each([['online', {}, 'Register & Pay'], ['offline', { payment_mode: 'offline'
   'sends no waitlist entry once a spot is open, so none is booked unasked: %s', async (_case, over, next) => {
     const load = await review({ waitlist_enabled: true, ...over }, 'Alex Example');
     const create = vi.spyOn(api, 'createRegistration');
+    // No answer about the places: nothing is sent, and the same button tries again.
+    load.mockRejectedValue(new Error('Failed to fetch'));
+    await press('Join Waitlist');
+    expect(create).not.toHaveBeenCalled();
+    expect(mount.textContent).toContain('so nothing was sent. Your answers are still here.');
+    expect(mount.textContent).toContain('Alex Example');
     load.mockResolvedValue(event({ waitlist_enabled: true, capacity_summary: field(2), ...over }) as never);
     await press('Join Waitlist');
     expect(create).not.toHaveBeenCalled();

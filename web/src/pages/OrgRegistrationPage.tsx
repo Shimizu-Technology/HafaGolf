@@ -455,7 +455,12 @@ export const OrgRegistrationPage: React.FC = () => {
     // Sending a waitlist entry while a place is open would book it, so look once more before sending.
     if (waitlisted && !savedRegistration) {
       const latest = await api.getOrganizationTournament(orgSlug, tournamentSlug!, { fresh: true }).catch(() => null);
-      if (latest?.can_register && registrationFit(latest, players.length) === 'field') {
+      if (!latest) {
+        setPlacesNote('We couldn’t check whether a spot has opened, so nothing was sent. Your answers are still here. Try again in a moment.');
+        setSubmitState('idle');
+        return;
+      }
+      if (latest.can_register && registrationFit(latest, players.length) === 'field') {
         setTournament(latest);
         setPlacesNote('A spot has opened, so this is no longer a waitlist entry. Nothing is saved or charged yet. Check the details, then send it if you want the spot.');
         setSubmitState('idle');
