@@ -36,6 +36,11 @@ export interface SiteCoverProps {
   as?: 'h1' | 'p';
 }
 
+/** Keeps a short hyphenated word ("Tee-Off") on one line. */
+const Words = ({ text }: { text: string }) => (
+  <>{text.split(/(\s+)/).map((word, index) => (/\w-\w/.test(word) && word.length <= 13 ? <span key={index} className="whitespace-nowrap">{word}</span> : word))}</>
+);
+
 const Status = ({ text }: { text?: string | null }) =>
   text ? (
     <p className="sc-status" data-status-pill>
@@ -74,7 +79,7 @@ function YardageCover({ title, edition, statusText, date, venue, lead, facts, pr
         {bar}
         <div className="sc-text">
           <Status text={statusText} />
-          <Heading className="sc-title" data-step={titleStep(title)}>{title}</Heading>
+          <Heading className="sc-title" data-step={titleStep(title)}><Words text={title} /></Heading>
           {edition && <p className="sc-edition">{edition}</p>}
           {whenWhere(date, venue) && <p className="sc-when">{whenWhere(date, venue)}</p>}
           {lead && <p className="sc-lead">{lead}</p>}
@@ -124,7 +129,7 @@ function FlagCover({ title, orgName, edition, statusText, date, venue, lead, pro
                   <strong>{date.day}</strong>
                 </p>
               ) : (
-                <p><span>Date soon</span></p>
+                <p><span>Golf day</span></p>
               )}
             </div>
           </div>
@@ -134,7 +139,7 @@ function FlagCover({ title, orgName, edition, statusText, date, venue, lead, pro
         {bar}
         <div className="sc-text">
           <Status text={statusText} />
-          <Heading className="sc-title" data-step={titleStep(title)}>{title}</Heading>
+          <Heading className="sc-title" data-step={titleStep(title)}><Words text={title} /></Heading>
           {(edition || (lead && lead !== orgName)) && <p className="sc-lead">{lead || edition}</p>}
           {whenWhere(date, venue) && <p className="sc-when">{whenWhere(date, venue)}</p>}
           {actions && <div className="sc-actions">{actions}</div>}
@@ -183,7 +188,7 @@ function BoardCover({ title, orgName, logoUrl, edition, statusText, date, venue,
           {logoUrl && <img className="sc-crest" src={logoUrl} alt={`${orgName} crest`} decoding="async" />}
           <div>
             {edition && <p className="sc-edition">{edition}</p>}
-            <Heading className="sc-title" data-step={titleStep(title)}>{title}</Heading>
+            <Heading className="sc-title" data-step={titleStep(title)}><Words text={title} /></Heading>
           </div>
           {lead && <p className="sc-lead">{lead}</p>}
           {whenWhere(date, venue) && <p className="sc-when">{whenWhere(date, venue)}</p>}

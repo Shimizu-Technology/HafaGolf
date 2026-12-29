@@ -272,7 +272,7 @@ export function EventList({ tournaments, search }: { tournaments: Tournament[]; 
           <li key={tournament.id} data-phase={phase}>
             <Link to={withPreservedOrgParam(`/${tournament.slug}`, search)}>
               <span className="st-event-date">
-                {date ? <><span>{date.month}</span><b>{date.day}</b><span>{date.year}</span></> : <span>Date to come</span>}
+                {date ? <><span>{date.month}</span><b>{date.day}</b><span>{date.year}</span></> : <span>{phase === 'finished' ? tournament.year : 'Date to come'}</span>}
               </span>
               <span className="st-event-text">
                 <span className="st-event-status">{siteStatusText(tournament, status, phase)}</span>

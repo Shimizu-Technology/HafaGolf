@@ -75,7 +75,8 @@ export function siteProgress(tournament: Tournament): SiteProgress | null {
   if (!shouldShowRegistrationProgress(tournament)) return null;
   if (tournament.status === 'completed' || tournament.status === 'archived' || tournament.status === 'in_progress') return null;
   const summary = getPublicFacingCapacitySummary(tournament);
-  if (summary.percent == null) return null;
+  // An empty bar on the first morning helps nobody.
+  if (!summary.percent) return null;
   const unit = (tournament.capacity_summary?.capacity_unit ?? tournament.capacity_unit) === 'players' ? 'player spot' : 'team spot';
   const left = tournament.capacity_summary?.public_remaining ?? tournament.public_capacity_remaining;
   return {
@@ -93,7 +94,7 @@ export function siteStatusText(tournament: Tournament, status: TournamentPublicS
   if (phase === 'finished') return 'Finished';
   if (phase === 'full') return 'The field is full';
   if (phase === 'waitlist') return 'Field full, waitlist open';
-  if (phase === 'pre-open') return tournament.registration_opens_at ? status.label : 'Registration opens soon';
+  if (phase === 'pre-open') return tournament.registration_opens_at ? status.label : 'Registration is not open yet';
   return status.label.charAt(0) + status.label.slice(1).toLowerCase();
 }
 
@@ -144,7 +145,7 @@ export function titleStep(title: string): 's' | 'm' | 'l' | 'xl' {
   const longestWord = Math.max(...title.split(/\s+/).map((word) => word.length));
   if (title.length > 58 || longestWord > 16) return 'xl';
   if (title.length > 36 || longestWord > 12) return 'l';
-  if (title.length > 20) return 'm';
+  if (title.length > 20 || longestWord > 9) return 'm';
   return 's';
 }
 

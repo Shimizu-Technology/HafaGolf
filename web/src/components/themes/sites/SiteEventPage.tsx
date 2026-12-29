@@ -200,7 +200,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {mission && <SiteSection id="mission" ground="light" className="st-mission"><p className="st-big">{mission}</p></SiteSection>}
         {album('light')}
         {(schedule.length > 0 || explainer.length > 0 || info) && (
-          <SiteSection id="the-day" title="The day" ground="dark">
+          <SiteSection id="the-day" title={schedule.length > 0 ? 'The day' : 'How it plays'} ground="dark">
             {info && <p className="st-lead">{info}</p>}
             {schedule.length > 0 && <Schedule items={schedule} />}
             {explainer.length > 0 && <div className="st-notes">{tournament.format_name && <h3>{tournament.format_name}</h3>}{explainer.map((line) => <p key={line}>{line}</p>)}</div>}
@@ -226,7 +226,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
             <dl className="st-details">
               {tournament.format_name && <div><dt>Format</dt><dd>{tournament.format_name}</dd></div>}
               {details.filter((item) => item.label !== 'Date' && item.label !== 'Format').map((item) => (
-                <div key={item.label}><dt>{item.label}</dt><dd>{[item.value, item.detail].filter(Boolean).join(' ')}</dd></div>
+                <div key={item.label}><dt>{item.label}</dt><dd>{[item.value, item.detail].filter(Boolean).join(item.label === 'Start' && !/\d/.test(item.value) && !/^\d+:/.test(item.detail || '') ? ' · ' : ' ')}</dd></div>
               ))}
               {included.length > 0 && <div><dt>Entry includes</dt><dd>{included.join(', ')}</dd></div>}
               {tournament.checks_payable_to && phase !== 'finished' && <div><dt>Checks payable to</dt><dd>{tournament.checks_payable_to}</dd></div>}
@@ -361,7 +361,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         logoUrl={logoUrl}
         edition={pack.id === 'charity-bright' ? null : tagline}
         lead={pack.id === 'charity-bright' ? tagline || mission : tagline ? null : mission}
-        statusText={next && status ? homeStatus(next, status) : null}
+        statusText={next && status ? homeStatus(next, status, orgName) : null}
         date={lineDateParts(next?.event_date)}
         venue={next?.location_name}
         facts={next ? buildEventFacts(next) : []}
@@ -400,15 +400,16 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
   );
 }
 
-function homeStatus(tournament: Tournament, phase: SitePhase): string {
+function homeStatus(tournament: Tournament, phase: SitePhase, orgName: string): string {
   const words: Record<SitePhase, string> = {
-    'pre-open': 'Registration opens soon',
+    'pre-open': 'Registration is not open yet',
     open: 'Registration is open',
     waitlist: 'Field full, waitlist open',
     full: 'The field is full',
     closed: 'Registration is closed',
     live: 'Playing today',
-    finished: 'Last played',
+    finished: 'Finished',
   };
+  if (tournament.name === orgName) return words[phase];
   return `${tournament.name}: ${words[phase].charAt(0).toLowerCase()}${words[phase].slice(1)}`;
 }

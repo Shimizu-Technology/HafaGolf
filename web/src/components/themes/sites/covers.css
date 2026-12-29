@@ -347,7 +347,7 @@
   .sc-sea-art::before {
     background: linear-gradient(98deg, var(--sea) 4%, rgb(var(--brand-600-rgb) / 0.86) 30%, rgb(var(--brand-600-rgb) / 0.3) 52%, rgb(var(--brand-600-rgb) / 0) 66%);
   }
-  .sc-flag { --u: 0.52cqw; left: var(--wx); top: var(--wy); }
+  .sc-flag { --u: 0.45cqw; left: var(--wx); top: var(--wy); }
 }
 
 /* ------------------------------------------------ the program */
@@ -550,7 +550,7 @@
 }
 .sc-slats > div {
   padding: 0.9rem 1.25rem 1rem;
-  background: linear-gradient(rgb(var(--brand-800-rgb)) 50%, rgb(var(--brand-900-rgb)) 50%);
+  background: rgb(var(--brand-800-rgb));
 }
 .sc-slats[data-count='1'] > div,
 .sc-slats[data-count='3'] > div:last-child,
