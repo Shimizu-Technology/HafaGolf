@@ -54,6 +54,11 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
+            // A read that asks for the server's own answer must fail when the server can't be reached.
+            urlPattern: ({ url }) => url.searchParams.has('fresh'),
+            handler: 'NetworkOnly',
+          },
+          {
             urlPattern: /^https:\/\/.*\.onrender\.com\/api\/.*/i,
             handler: 'NetworkFirst',
             options: {

@@ -119,6 +119,10 @@ export const OrgRegistrationPage: React.FC = () => {
   const [spotOpened, setSpotOpened] = useState(false);
   // The server turned the entry down, so what this page knew when it opened is out of date.
   const [refused, setRefused] = useState<'full' | 'closed' | null>(null);
+  // After a refusal nothing can be sent until the open places have been read again.
+  const [placesUnread, setPlacesUnread] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [placesNote, setPlacesNote] = useState<string | null>(null);
 
   const [players, setPlayers] = useState<TeamPlayerDraft[]>(() => buildInitialPlayers(2, false));
   const [teamName, setTeamName] = useState('');
@@ -139,7 +143,7 @@ export const OrgRegistrationPage: React.FC = () => {
   const isStripeMode = paymentMode === 'platform_collect' || paymentMode === 'client_processor';
 
   // A waitlisted team pays only if it gets a spot.
-  const fit = !tournament ? 'field' : refused === 'closed' ? 'none' : registrationFit(tournament, players.length);
+  const fit = !tournament ? 'field' : refused === 'closed' || placesUnread ? 'none' : registrationFit(tournament, players.length);
   const waitlisted = fit === 'waitlist';
   const nothingDueNow = isOfflineMode || fit !== 'field';
 
@@ -347,6 +351,7 @@ export const OrgRegistrationPage: React.FC = () => {
     setPlayers((prev) => prev.filter((_, idx) => idx !== index));
     setErrors({ players: {} });
     setSubmitError(null);
+    setPlacesNote(null);
   };
 
   const validateStep = (step: number): boolean => {
@@ -409,8 +414,35 @@ export const OrgRegistrationPage: React.FC = () => {
   };
 
   const handleBack = () => {
+    setPlacesNote(null);
     setCurrentStep((prev) => Math.max(prev - 1, 1));
     window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  /** Reads the event from the server, never a saved copy, and keeps every answer. Null when it can't be read. */
+  const readPlacesAgain = async (): Promise<Tournament | null> => {
+    const latest = await api.getOrganizationTournament(orgSlug, tournamentSlug!, { fresh: true }).catch(() => null);
+    setPlacesUnread(!latest);
+    if (!latest) return null;
+    // The server says no to this event although there is room: it has closed.
+    if (!latest.can_register && registrationFit(latest, 1) !== 'none') setRefused('closed');
+    setTournament({ ...latest, can_register: true });
+    return latest;
+  };
+
+  const handleCheckAgain = async () => {
+    setChecking(true);
+    setPlacesNote(null);
+    const latest = await readPlacesAgain();
+    setChecking(false);
+    if (!latest) {
+      setPlacesNote('We still couldn’t check. Your answers are safe here. Try again in a moment.');
+      return;
+    }
+    setSubmitError(null);
+    if (latest.can_register && registrationFit(latest, players.length) === 'field') {
+      setPlacesNote(players.length === 1 ? 'There is a place for you now.' : 'There is room for your team now.');
+    }
   };
 
   const handleSubmit = async () => {
@@ -418,6 +450,18 @@ export const OrgRegistrationPage: React.FC = () => {
 
     setSubmitState('submitting');
     setSubmitError(null);
+    setPlacesNote(null);
+
+    // Sending a waitlist entry while a place is open would book it, so look once more before sending.
+    if (waitlisted && !savedRegistration) {
+      const latest = await api.getOrganizationTournament(orgSlug, tournamentSlug!, { fresh: true }).catch(() => null);
+      if (latest?.can_register && registrationFit(latest, players.length) === 'field') {
+        setTournament(latest);
+        setPlacesNote('A spot has opened, so this is no longer a waitlist entry. Nothing is saved or charged yet. Check the details, then send it if you want the spot.');
+        setSubmitState('idle');
+        return;
+      }
+    }
     let saved = Boolean(savedRegistration);
 
     try {
@@ -536,9 +580,8 @@ export const OrgRegistrationPage: React.FC = () => {
       const reason = saved ? null : /at capacity|waitlist is currently full/i.test(message) ? 'full' : /registration is currently closed/i.test(message) ? 'closed' : null;
       if (reason) {
         // Everything typed stays; only the numbers this page offers from are read again.
-        const latest = await api.getOrganizationTournament(orgSlug, tournamentSlug!).catch(() => null);
-        if (latest) setTournament({ ...latest, can_register: true });
         setRefused(reason);
+        await readPlacesAgain();
         setSubmitError(reason === 'full'
           ? 'There isn’t room for this entry right now. Nothing was saved or charged, and your answers are still here.'
           : 'Registration closed before this was sent. Nothing was saved or charged.');
@@ -579,12 +622,12 @@ export const OrgRegistrationPage: React.FC = () => {
   const waitlistLeft = waitlistPlacesOpen(tournament);
   const mostThatFit = Math.max(spotsLeft ?? 0, waitlistLeft ?? 0);
   // Only a team that may play short, in a field counted by players, can get in by being smaller.
-  const canShrink = refused !== 'closed' && allowPartialTeams && (tournament.capacity_summary?.capacity_unit ?? tournament.capacity_unit) !== 'teams' && mostThatFit > 0 && mostThatFit < players.length;
+  const canShrink = refused !== 'closed' && !placesUnread && allowPartialTeams && (tournament.capacity_summary?.capacity_unit ?? tournament.capacity_unit) !== 'teams' && mostThatFit > 0 && mostThatFit < players.length;
   const smaller = [
     spotsLeft ? `sign up ${spotsLeft} ${spotsLeft === 1 ? 'player' : 'players'}` : null,
     waitlistLeft && waitlistLeft > (spotsLeft ?? 0) ? `put ${waitlistLeft} on the waitlist` : null,
   ].filter(Boolean).join(', or ');
-  const noFitReason = refused === 'closed' ? 'Registration is closed.' : [
+  const noFitReason = refused === 'closed' ? 'Registration is closed.' : placesUnread ? 'We couldn’t check how many places are open.' : [
     spotsLeft ? `Only ${spotsLeft} ${spotsLeft === 1 ? 'place is' : 'places are'} open, and your team has ${players.length} players.` : 'No places are open.',
     tournament.waitlist_enabled ? (waitlistLeft ? `The waitlist has room for ${waitlistLeft} more.` : 'The waitlist is full.') : null,
   ].filter(Boolean).join(' ');
@@ -592,9 +635,14 @@ export const OrgRegistrationPage: React.FC = () => {
     <div role="status" data-testid="registration-no-fit" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-base text-amber-950">
       <p className="font-semibold">{noFitReason}</p>
       <p className="mt-1">
-        {canShrink ? `You can ${smaller} instead. Or ask the organizer.` : 'Ask the organizer what they can do.'}
+        {placesUnread && refused !== 'closed' ? 'Check again before you send this entry, or ask the organizer.' : canShrink ? `You can ${smaller} instead. Or ask the organizer.` : 'Ask the organizer what they can do.'}
         <span className="block"><ContactLinks contact={ask} /></span>
       </p>
+      {refused === 'full' && (
+        <button type="button" onClick={handleCheckAgain} disabled={checking} className="line-btn line-btn--brand mt-4 w-full sm:w-auto">
+          {checking ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking...</> : 'Check again'}
+        </button>
+      )}
     </div>
   );
   const lineLinks = siteLinks(orgSlug, tournament.slug, lineSearch);
@@ -735,7 +783,8 @@ export const OrgRegistrationPage: React.FC = () => {
   const entry = savedRegistration;
   const entryPaid = Boolean(entry) && /already (been )?paid/i.test(submitError || '');
   const entryPlayers = entry?.team_members?.length ? [...entry.team_members].sort((a, b) => a.position - b.position).map((member) => member.name) : players.map((player) => player.name);
-  const entryAmount = formatUsdFromCents(entry?.payment_amount_cents ?? grandTotalCents);
+  // Card checkout works out an entry with add-ons again at the fee of that moment, so only it knows the total.
+  const entryAmount = entry?.payment_amount_cents == null || (isStripeMode && selectedAddOnItems.length > 0) ? null : formatUsdFromCents(entry.payment_amount_cents);
   // A full team that can't get in has no reason to fill in the form. After a refusal it stays, with what was typed.
   const formless = fit === 'none' && !canShrink && !refused;
 
@@ -810,18 +859,25 @@ export const OrgRegistrationPage: React.FC = () => {
                       {entryPlayers.map((name, index) => <li key={index}>{name}</li>)}
                     </ul>
                   </div>
-                  {!entryPaid && <div className="p-4 bg-neutral-100 rounded-2xl flex justify-between items-baseline">
-                    <span className="text-sm font-medium text-neutral-700">Amount to pay</span>
-                    <span className="text-xl font-bold text-neutral-900">{entryAmount}</span>
-                  </div>}
+                  {!entryPaid && (entryAmount ? (
+                    <div className="p-4 bg-neutral-100 rounded-2xl flex justify-between items-baseline">
+                      <span className="text-sm font-medium text-neutral-700">Amount to pay</span>
+                      <span className="text-xl font-bold text-neutral-900">{entryAmount}</span>
+                    </div>
+                  ) : (
+                    <p className="p-4 bg-neutral-100 rounded-2xl text-base text-neutral-900">You’ll see the exact total before you pay.</p>
+                  ))}
                   <p className="text-base text-neutral-700">
                     {entryPaid ? 'To change the players, ask the organizer.' : spotOpened ? 'To change the players or give up the spot, ask the organizer before you pay.' : 'The players can’t be changed here now. To change them, ask the organizer before you pay.'}
                     <span className="block"><ContactLinks contact={ask} /></span>
                   </p>
+                  {entry.payment_token && !entryPaid && (
+                    <p className="text-base text-neutral-700">Keep this page open until you pay. If you close or reload it, you’ll have to ask the organizer how to pay.</p>
+                  )}
                 </div>
                 {entry.payment_token && !entryPaid && (
                   <button type="button" onClick={handleSubmit} disabled={submitState !== 'idle'} className="line-btn line-btn--brand mt-6 w-full sm:w-auto">
-                    {submitState === 'idle' ? <>Pay {entryAmount}<ChevronRight className="w-4 h-4" /></> : <><Loader2 className="h-4 w-4 animate-spin" /> Opening the payment page...</>}
+                    {submitState === 'idle' ? <>{entryAmount ? `Pay ${entryAmount}` : 'Pay for this entry'}<ChevronRight className="w-4 h-4" /></> : <><Loader2 className="h-4 w-4 animate-spin" /> Opening the payment page...</>}
                   </button>
                 )}
                 {submitState === 'redirecting' && paymentUrl && (
@@ -1517,7 +1573,9 @@ export const OrgRegistrationPage: React.FC = () => {
 
                       <div className="bg-brand-600/5 rounded-2xl p-4">
                         <p className="text-sm text-neutral-600">
-                          {fit === 'none'
+                          {placesUnread
+                            ? 'Nothing to pay yet.'
+                            : fit === 'none'
                             ? 'Nothing to pay. This entry can’t be sent as it is.'
                             : waitlisted
                             ? 'Nothing to pay now. You pay only if a spot opens for you.'
@@ -1534,6 +1592,7 @@ export const OrgRegistrationPage: React.FC = () => {
             </div>
 
             {fit === 'none' && <div className="mt-8">{noFit}</div>}
+            {placesNote && <p role="status" className="mt-6 text-base font-semibold text-neutral-900">{placesNote}</p>}
 
             {/* Navigation Buttons */}
             <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -1608,7 +1667,9 @@ export const OrgRegistrationPage: React.FC = () => {
                   <div className="min-w-0">
                     <span className="block font-bold text-base text-neutral-900">Registration Summary</span>
                     <span className="block text-xs text-neutral-500 truncate">
-                      {selectedAddOnItems.length > 0
+                      {entry
+                        ? tournament.name
+                        : selectedAddOnItems.length > 0
                         ? `Total: ${formatUsdFromCents(grandTotalCents)}`
                         : isEmployeeValidated
                           ? formatUsdFromCents(effectiveFeeCents)
@@ -1651,6 +1712,8 @@ export const OrgRegistrationPage: React.FC = () => {
                 </div>
 
                 <div className="border-t border-neutral-100 pt-4 mb-6">
+                  {/* A saved entry has its own price, so this fee and count no longer speak for it. */}
+                  {!entry && <>
                   <div className="flex justify-between items-baseline mb-2">
                     <span className="text-neutral-500 text-sm">Entry Fee</span>
                     {isEmployeeValidated ? (
@@ -1682,6 +1745,7 @@ export const OrgRegistrationPage: React.FC = () => {
                         : formatEntryUnitSubtitle(teamSize, allowPartialTeams, tournament.capacity_unit)}
                     </p>
                   )}
+                  </>}
 
                   {selectedAddOnItems.length > 0 && (
                     <div className="mt-4 pt-3 border-t border-neutral-100 space-y-1.5">
@@ -1689,17 +1753,17 @@ export const OrgRegistrationPage: React.FC = () => {
                       {selectedAddOnItems.map(({ item, quantity }) => (
                         <div key={item.id} className="flex justify-between text-xs text-neutral-700">
                           <span>{quantity}× {item.name}</span>
-                          <span className="font-semibold">{formatUsdFromCents(item.price_cents * quantity)}</span>
+                          {!entry && <span className="font-semibold">{formatUsdFromCents(item.price_cents * quantity)}</span>}
                         </div>
                       ))}
-                      <div className="flex justify-between items-baseline pt-2 border-t border-neutral-100">
+                      {!entry && <div className="flex justify-between items-baseline pt-2 border-t border-neutral-100">
                         <span className="text-xs font-semibold text-neutral-700">Order Total</span>
                         <span className="text-lg font-bold text-brand-700">{formatUsdFromCents(grandTotalCents)}</span>
-                      </div>
+                      </div>}
                     </div>
                   )}
 
-                  {capacitySummary.label && (
+                  {!entry && !placesUnread && capacitySummary.label && (
                     <div className="mt-4 space-y-1.5">
                       <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider">Capacity</p>
                       <p className="text-sm text-neutral-600 leading-relaxed">{capacitySummary.label}</p>

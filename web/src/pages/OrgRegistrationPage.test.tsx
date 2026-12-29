@@ -60,9 +60,9 @@ function Success() {
 }
 
 /** Opens the page and goes to the last step with the captain and, if asked, one more player. */
-async function review(over: object, partner?: string) {
+async function review(over: object, partner?: string, addOns: object[] = []) {
   const load = vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue(event(over) as never);
-  vi.spyOn(api, 'getTournamentAddOns').mockResolvedValue({ add_ons: [] } as never);
+  vi.spyOn(api, 'getTournamentAddOns').mockResolvedValue({ add_ons: addOns } as never);
   await act(async () => {
     root.render(
       <MemoryRouter initialEntries={['/classic-2027/register']}>
@@ -176,3 +176,89 @@ it('sends a team the server waitlisted to the waitlist page, never to payment', 
   expect(mount.querySelector('[data-testid="success"]')?.textContent).toContain('"waitlisted":true');
   expect(checkout).not.toHaveBeenCalled();
 });
+
+it('keeps a refused team from sending again until the places have been read', async () => {
+  const load = await review({ capacity_summary: field(2) }, 'Alex Example');
+  const create = vi.spyOn(api, 'createRegistration').mockRejectedValue(new Error('Tournament is at capacity.'));
+  load.mockRejectedValue(new Error('Failed to fetch'));
+  await press('Register & Pay');
+  const note = () => mount.querySelector('[data-testid="registration-no-fit"]')?.textContent;
+  expect(note()).toContain('We couldn’t check how many places are open.');
+  expect(button('Register & Pay')).toBeUndefined();
+  expect(mount.textContent).toContain('Alex Example');
+  expect(mount.querySelector('[data-testid="registration-summary-body"]')?.textContent).not.toContain('Capacity');
+
+  // Still no answer: still nothing to send.
+  await press('Check again');
+  expect(mount.textContent).toContain('We still couldn’t check.');
+  expect(button('Register & Pay')).toBeUndefined();
+
+  // The server's own answer, never the service worker's saved copy.
+  expect(load).toHaveBeenLastCalledWith('island-club', 'classic-2027', { fresh: true });
+  load.mockResolvedValue(event({ capacity_summary: field(0), can_register: false }) as never);
+  await press('Check again');
+  expect(note()).toContain('No places are open.');
+  expect(button('Register & Pay')).toBeUndefined();
+
+  load.mockResolvedValue(event({ capacity_summary: field(2) }) as never);
+  await press('Check again');
+  expect(note()).toBeUndefined();
+  expect(mount.querySelector('[role="alert"]')).toBeNull();
+  expect(mount.textContent).toContain('There is room for your team now.');
+  expect(button('Register & Pay')).toBeTruthy();
+  expect(create).toHaveBeenCalledTimes(1);
+  await press('Back');
+  expect(mount.querySelector<HTMLInputElement>('#player-1-name')?.value).toBe('Alex Example');
+});
+
+it('says registration has closed when the check finds places but the event no longer takes entries', async () => {
+  const load = await review({ capacity_summary: field(2) }, 'Alex Example');
+  vi.spyOn(api, 'createRegistration').mockRejectedValue(new Error('Tournament is at capacity.'));
+  load.mockRejectedValue(new Error('Failed to fetch'));
+  await press('Register & Pay');
+  load.mockResolvedValue(event({ capacity_summary: field(2), can_register: false }) as never);
+  await press('Check again');
+  expect(mount.querySelector('[data-testid="registration-no-fit"]')?.textContent).toContain('Registration is closed.');
+  expect(button('Register & Pay')).toBeUndefined();
+});
+
+it('gives no figure for a saved card entry with add-ons, and none that has gone out of date', async () => {
+  const addOn = { id: 3, name: 'Mulligan', price_cents: 1000, active: true, sold_out: false, max_quantity_per_order: 5, remaining_quantity: null };
+  await review({}, undefined, [addOn]);
+  await act(async () => mount.querySelector<HTMLButtonElement>('[aria-label="Add Mulligan"]')!.click());
+  expect(mount.textContent).toContain('$160');
+  vi.spyOn(api, 'createRegistration').mockResolvedValue(savedEntry('confirmed', ['Sam Sample']) as never);
+  const checkout = vi.spyOn(api, 'createCheckoutSession').mockRejectedValue(new Error('Payment processing error'));
+  await press('Register & Pay');
+  const page = mount.querySelector('#content')!;
+  expect(page.textContent).toContain('You’ll see the exact total before you pay.');
+  expect(page.textContent).toContain('1× Mulligan');
+  expect(page.textContent).not.toContain('$');
+  expect(page.textContent).not.toContain('143 / 144');
+  expect(page.textContent).toContain('If you close or reload it, you’ll have to ask the organizer how to pay.');
+  await press('Pay for this entry');
+  expect(checkout).toHaveBeenLastCalledWith('token-9');
+});
+
+it('hides the count of places once the entry is saved', async () => {
+  await review({});
+  const summary = () => mount.querySelector('[data-testid="registration-summary-body"]')!.textContent;
+  expect(summary()).toContain('Capacity');
+  vi.spyOn(api, 'createRegistration').mockResolvedValue(savedEntry('confirmed', ['Sam Sample']) as never);
+  vi.spyOn(api, 'createCheckoutSession').mockRejectedValue(new Error('Payment processing error'));
+  await press('Register & Pay');
+  expect(summary()).not.toContain('Capacity');
+  expect(button('Pay $150')).toBeTruthy();
+});
+
+it.each([['online', {}, 'Register & Pay'], ['offline', { payment_mode: 'offline' }, 'Complete Registration']])(
+  'sends no waitlist entry once a spot is open, so none is booked unasked: %s', async (_case, over, next) => {
+    const load = await review({ waitlist_enabled: true, ...over }, 'Alex Example');
+    const create = vi.spyOn(api, 'createRegistration');
+    load.mockResolvedValue(event({ waitlist_enabled: true, capacity_summary: field(2), ...over }) as never);
+    await press('Join Waitlist');
+    expect(create).not.toHaveBeenCalled();
+    expect(mount.textContent).toContain('A spot has opened, so this is no longer a waitlist entry. Nothing is saved or charged yet.');
+    expect(button(next)).toBeTruthy();
+    expect(button('Join Waitlist')).toBeUndefined();
+  });
