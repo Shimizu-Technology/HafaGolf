@@ -1,9 +1,11 @@
-import { useId, useMemo, useState, type CSSProperties } from 'react';
-import { ArrowDown, ArrowRight } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { SiteCover } from '../themes/sites/SiteCovers';
 import { lineDateParts } from '../themes/line/lineContent';
 import { buildBrandingCssVariables, resolveTournamentBranding } from '../../utils/branding';
 import type { ThemePackId } from '../../utils/themePacks';
+import { FitField } from './FitField';
+import { carryPlan, setPlan } from './planDraft';
 import '../themes/line/line.css';
 import '../themes/sites/site.css';
 
@@ -21,9 +23,9 @@ interface SampleStyle {
 
 /** One made-up tournament per template. Colors are sample Brand Kits. */
 const STYLES: SampleStyle[] = [
-  { id: 'charity-bright', label: 'Charity', name: 'Swing for Swim Lessons', org: 'Bright Harbor Fund', primary: '#0A6FA8', accent: '#FFC533', line: 'Every kid should know how to swim', anyLine: 'Every team helps' },
-  { id: 'crest-classic', label: 'Alumni', name: 'Northpoint Alumni Classic', org: 'Northpoint Alumni', primary: '#1F3F8F', accent: '#E3B23C', line: 'Hosted by the Class of 2007', anyLine: 'Alumni golf tournament' },
-  { id: 'memorial-formal', label: 'Memorial', name: 'Thomas R. Calder Memorial Golf Tournament', org: 'Calder Committee', primary: '#233A52', accent: '#B99A5B', line: 'Played each May in his memory', anyLine: 'Played in loving memory' },
+  { id: 'charity-bright', label: 'Charity', name: 'Swing for Swim Lessons', org: 'Sample Swim Fund', primary: '#0A6FA8', accent: '#FFC533', line: 'Every kid should know how to swim', anyLine: 'Every team helps' },
+  { id: 'crest-classic', label: 'Alumni', name: 'Samplewood Alumni Classic', org: 'Samplewood Alumni', primary: '#1F3F8F', accent: '#E3B23C', line: 'Hosted by the Class of 2007', anyLine: 'Alumni golf tournament' },
+  { id: 'memorial-formal', label: 'Memorial', name: 'Orrin V. Fairhollow Memorial Golf Tournament', org: 'Fairhollow Committee', primary: '#233A52', accent: '#B99A5B', line: 'Played each May in his memory', anyLine: 'Played in loving memory' },
   { id: 'default-clean', label: 'Club', name: 'Banyan Cup', org: 'Banyan Cup', primary: '#14614A', accent: '#D9A441', line: 'One day, eighteen holes', anyLine: 'One day, eighteen holes' },
 ];
 
@@ -49,8 +51,8 @@ function PhoneSite({ style, typed }: { style: SampleStyle; typed: string }) {
   const line = typed ? style.anyLine : style.line;
   const dark = style.id === 'charity-bright' || style.id === 'crest-classic';
   return (
-    <div className="ph-phone" {...{ inert: '' }} aria-hidden="true">
-      <div className="ph-phone-view line-root st-root" data-line-skin={style.id} key={style.id}>
+    <div className="ph-phone ph-no-capture" {...{ inert: '' }} aria-hidden="true">
+      <div className="ph-phone-view line-root st-root" data-line-skin={style.id}>
         <SiteCover
           as="p"
           packId={style.id}
@@ -83,54 +85,83 @@ function PhoneSite({ style, typed }: { style: SampleStyle; typed: string }) {
 
 export const HERO_HEADLINE = 'Run your golf tournament from one place.';
 
+/** Shows the opening style's course first and brings in the others once the page is quiet. */
+function useCourseArt(styleId: ThemePackId) {
+  const [ready, setReady] = useState<ThemePackId[]>([styleId]);
+  useEffect(() => setReady((ids) => (ids.includes(styleId) ? ids : [...ids, styleId])), [styleId]);
+  useEffect(() => {
+    const all = () => setReady(STYLES.map((item) => item.id));
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(all, { timeout: 4000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const handle = window.setTimeout(all, 2500);
+    return () => window.clearTimeout(handle);
+  }, []);
+  return ready;
+}
+
 export function NameIt() {
   const id = useId();
   const [styleId, setStyleId] = useState<ThemePackId>(STYLES[0].id);
   const [typed, setTyped] = useState('');
+  const [landed, setLanded] = useState(0);
+  const picked = useRef(false);
   const style = STYLES.find((item) => item.id === styleId) || STYLES[0];
   const vars = useMemo(() => cssVars(style), [style]);
-  const name = typed.trim() || style.name;
+  const ready = useCourseArt(styleId);
+  const name = typed.trim();
+
+  useEffect(() => setPlan({ name, style: picked.current ? style.label : '' }), [name, style]);
+  // The template plays its own opening again once a name has settled.
+  useEffect(() => {
+    if (!name) return;
+    const timer = window.setTimeout(() => setLanded((count) => count + 1), 550);
+    return () => window.clearTimeout(timer);
+  }, [name]);
+
+  const type = (next: string) => {
+    picked.current = true;
+    setTyped(next);
+  };
+  const pick = (next: ThemePackId) => {
+    picked.current = true;
+    setStyleId(next);
+  };
 
   return (
     <section id="top" className="ph-hero" data-style={style.id} style={vars} aria-labelledby="ph-home-title">
-      <div className="ph-wrap ph-hero-grid">
-        <div className="ph-hero-copy">
+      <div className="ph-hero-grid">
+        <div className="ph-stage">
+          <div className="ph-courses" aria-hidden="true">
+            {STYLES.map((item) => (
+              <div key={item.id} data-course={item.id} data-on={item.id === style.id || undefined} data-ready={ready.includes(item.id) || undefined} />
+            ))}
+          </div>
           <h1 id="ph-home-title" className="ph-display">{HERO_HEADLINE}</h1>
-          <p>Sign-ups, sponsors, check-in, scores and the raffle, with a site that carries your name.</p>
-          <div className="ph-actions">
-            <a className="ph-action ph-action-main" href="/contact">Plan a tournament <ArrowRight aria-hidden="true" size={18} /></a>
-            <a className="ph-action ph-action-text" href="#tournament-day">See the day <ArrowDown aria-hidden="true" size={16} /></a>
+          <div className="ph-hero-phone">
+            <PhoneSite key={`${style.id}-${landed}`} style={style} typed={name} />
           </div>
         </div>
+        <p className="ph-hero-lead">Sign-ups, sponsors, check-in, scores and the raffle, with a site that carries your name.</p>
         <div className="ph-try">
           <label htmlFor={id}>Type your tournament’s name</label>
-          <input
-            id={id}
-            type="text"
-            value={typed}
-            maxLength={MAX_NAME}
-            placeholder={style.name}
-            autoComplete="off"
-            spellCheck={false}
-            enterKeyHint="done"
-            onChange={(event) => setTyped(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-          />
+          <FitField id={id} value={typed} maxLength={MAX_NAME} placeholder={style.name} fontKey={style.id} onChange={type} />
           <fieldset>
             <legend>Pick its style</legend>
             {STYLES.map((item) => (
               <label key={item.id}>
-                <input type="radio" name={`${id}-style`} value={item.id} checked={item.id === styleId} onChange={() => setStyleId(item.id)} />
+                <input type="radio" name={`${id}-style`} value={item.id} checked={item.id === styleId} onChange={() => pick(item.id)} />
                 <span>{item.label}</span>
               </label>
             ))}
           </fieldset>
         </div>
-        <figure className="ph-hero-phone">
-          <PhoneSite style={style} typed={typed.trim()} />
-          <figcaption>Sample date, course and price. Your logo and colors go in too.</figcaption>
-          <p className="sr-only" aria-live="polite">Showing the {style.label.toLowerCase()} style for {name}.</p>
-        </figure>
+        <div className="ph-hero-next">
+          <a className="ph-action ph-action-main" href="/contact" onClick={carryPlan}>Plan a tournament <ArrowRight aria-hidden="true" size={18} /></a>
+          <p>The date, course, price and drawings are samples. Your logo and colors go in too.</p>
+        </div>
+        <p className="sr-only" aria-live="polite">Showing the {style.label.toLowerCase()} style.</p>
       </div>
     </section>
   );

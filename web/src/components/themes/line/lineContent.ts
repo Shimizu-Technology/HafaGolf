@@ -14,9 +14,11 @@ export interface LineNavLink {
 
 function parseIsoDate(dateStr?: string | null): Date | null {
   if (!dateStr) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
-  if (!match) return null;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const text = dateStr.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  // Older events carry their date in words ("May 9, 2026").
+  if (!match && !/^[a-z]+\.? \d{1,2},? \d{4}$/i.test(text)) return null;
+  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(text);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

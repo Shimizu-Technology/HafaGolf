@@ -174,8 +174,8 @@ export function DonationsPage() {
           sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
           donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
         })}
-        title="Donations Unavailable"
-        message="Online donations are not currently enabled for this event."
+        tournament={tournament}
+        contact={{ email: organization?.contact_email, phone: organization?.contact_phone }}
       />
     );
   }

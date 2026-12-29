@@ -202,11 +202,11 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
 });
 
 it.each([
-  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', 'Sponsorship Checkout Unavailable', SponsorCheckoutPage],
-  ['/island-club/tournaments/classic-2027/donate', 'donate', 'Donations Unavailable', DonationsPage],
+  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', 'Sponsorships are not open online', SponsorCheckoutPage],
+  ['/island-club/tournaments/classic-2027/donate', 'donate', 'Donations are not open online', DonationsPage],
 ] as const)('styles the charity closed state for %s without loading a disabled flow', async (url, page, heading, Page) => {
   vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
-    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright',
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'open', registration_open: true, can_register: true,
     features: { sponsor_checkout: false, donations: false },
   } as never);
   const sponsorTiers = vi.spyOn(api, 'getSponsorTiers');

@@ -4,6 +4,7 @@ import { getOrganizerConsoleHref } from '../utils/adminHost';
 import { PlatformFooter, PlatformHeader } from '../components/platform/PlatformChrome';
 import { BuiltSites } from '../components/platform/BuiltSites';
 import { NameIt } from '../components/platform/NameIt';
+import { carryPlan } from '../components/platform/planDraft';
 import { TournamentsDirectory } from '../components/platform/TournamentsDirectory';
 import { TournamentDayFlow } from '../components/platform/TournamentDayFlow';
 
@@ -28,7 +29,7 @@ export function PlatformHomePage() {
             <h2 id="ph-closing-heading" className="ph-display">Got a date in mind?</h2>
             <p>Tell us the date, the course and about how many players. We’ll walk your committee through it.</p>
             <div className="ph-actions">
-              <a href="/contact" className="ph-action ph-action-main">Plan a tournament <ArrowRight aria-hidden="true" size={18} /></a>
+              <a href="/contact" className="ph-action ph-action-main" onClick={carryPlan}>Plan a tournament <ArrowRight aria-hidden="true" size={18} /></a>
               <a href={consoleHref} className="ph-action ph-action-text">Organizer sign in <ArrowUpRight aria-hidden="true" size={16} /></a>
             </div>
           </div>

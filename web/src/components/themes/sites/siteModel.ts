@@ -98,6 +98,38 @@ export function siteStatusText(tournament: Tournament, status: TournamentPublicS
   return status.label.charAt(0) + status.label.slice(1).toLowerCase();
 }
 
+export interface SupportClosedCopy {
+  title: string;
+  message: string;
+  /** What to say before the organizer's email or phone. */
+  ask: string;
+  opens: { label: string; date: string } | null;
+}
+
+/**
+ * Words for a sponsor or donate page the organizer has switched off. The only opening
+ * date an event carries is the one for registration, so that is what the date is called.
+ */
+export function supportClosedCopy(tournament: Tournament, kind: 'sponsor' | 'donate'): SupportClosedCopy {
+  const things = kind === 'sponsor' ? 'Sponsorships' : 'Donations';
+  const lower = things.toLowerCase();
+  const phase = sitePhase(tournament);
+  if (phase === 'finished') {
+    return { title: `${things} are closed`, message: `${tournament.name} has been played.`, ask: 'Questions? Contact', opens: null };
+  }
+  const ask = kind === 'sponsor' ? 'Want to sponsor? Contact' : 'Want to give? Contact';
+  if (phase !== 'pre-open') {
+    return { title: `${things} are not open online`, message: `The organizer is not taking ${lower} online for this event.`, ask, opens: null };
+  }
+  const opens = lineDateParts(tournament.registration_opens_at);
+  return {
+    title: `${things} are not open yet`,
+    message: opens ? 'Nothing to pay or fill in today. Here is the date to remember.' : 'Nothing to pay or fill in today. The organizer has not posted an opening date.',
+    ask,
+    opens: opens ? { label: 'Registration opens', date: opens.long } : null,
+  };
+}
+
 export interface ScheduleItem {
   time: string | null;
   label: string;

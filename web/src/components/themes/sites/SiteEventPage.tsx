@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { isSectionEnabled, type ResolvedHomepageConfig } from '../../../utils/homepageConfig';
 import type { Tournament } from '../../../services/api';
 import type { ThemePackDefinition, ThemePackId } from '../../../utils/themePacks';
-import type { TournamentPublicStatus } from '../../../utils/tournamentStatus';
+import { getTournamentPublicStatus, type TournamentPublicStatus } from '../../../utils/tournamentStatus';
 import { buildEventFacts, buildFaq, findHoleTier, formatCurrencyCents, formatExplainer, readableFee } from '../line/lineContent';
 import { SiteCover } from './SiteCovers';
 import { siteLogo } from './siteLogo';
@@ -111,6 +111,9 @@ interface SiteEventPageProps {
 
 export function SiteEventPage(props: SiteEventPageProps) {
   const { tournament, organization, pack, status, logoUrl, reversedLogoUrl, photoUrl, lockupUrl, links, homepageConfig } = props;
+  // An event photo set to fill the opening takes the drawing's place there, so it is not shown twice.
+  const coursePhotoUrl = tournament.banner_url_override && homepageConfig.artwork_display === 'full_bleed_bg' ? photoUrl : null;
+  const albumPhotoUrl = coursePhotoUrl ? null : photoUrl;
   const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
   const tiers = useSiteTiers(tournament.id, sponsorOn);
   const on = (key: Parameters<typeof isSectionEnabled>[1]) => isSectionEnabled(homepageConfig, key);
@@ -160,8 +163,8 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const questions = (ground: 'light' | 'tint') => faq.length > 0 && (
     <SiteSection id="questions" title="Good to know" ground={ground} className="st-questions"><Questions items={faq} /></SiteSection>
   );
-  const album = (ground: 'light' | 'tint', title?: string) => (photos.length > 0 || photoUrl) && (
-    <SiteSection id="photos" title={title} ground={ground} className="st-album"><StoryPhotos photos={photos} wideUrl={photoUrl} wideAlt={tournament.name} /></SiteSection>
+  const album = (ground: 'light' | 'tint', title?: string) => (photos.length > 0 || albumPhotoUrl) && (
+    <SiteSection id="photos" title={title} ground={ground} className="st-album"><StoryPhotos photos={photos} wideUrl={albumPhotoUrl} wideAlt={tournament.name} /></SiteSection>
   );
 
   const bodies: Record<ThemePackId, () => ReactNode> = {
@@ -296,11 +299,13 @@ export function SiteEventPage(props: SiteEventPageProps) {
         logoUrl={homepageConfig.logo_display === 'none' ? null : logoUrl}
         edition={tournament.edition?.trim() || null}
         statusText={statusText}
+        today={phase === 'live'}
         date={lineDateParts(tournament.event_date)}
         venue={tournament.location_name}
         facts={facts}
         progress={siteProgress(tournament)}
         lockupUrl={lockupUrl}
+        coursePhotoUrl={coursePhotoUrl}
         bar={<SiteBar orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={links.hub} links={nav.slice(1)} />}
         actions={actions.length > 0 ? <SiteActions actions={actions} onDark={DARK_COVER[pack.id]} /> : undefined}
       />
@@ -362,6 +367,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         edition={pack.id === 'charity-bright' ? null : tagline}
         lead={pack.id === 'charity-bright' ? tagline || mission : tagline ? null : mission}
         statusText={next && status ? homeStatus(next, status, orgName) : null}
+        today={status === 'live'}
         date={lineDateParts(next?.event_date)}
         venue={next?.location_name}
         facts={next ? buildEventFacts(next) : []}
@@ -402,7 +408,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
 
 function homeStatus(tournament: Tournament, phase: SitePhase, orgName: string): string {
   const words: Record<SitePhase, string> = {
-    'pre-open': 'Registration is not open yet',
+    'pre-open': tournament.registration_opens_at ? getTournamentPublicStatus(tournament).label : 'Registration is not open yet',
     open: 'Registration is open',
     waitlist: 'Field full, waitlist open',
     full: 'The field is full',

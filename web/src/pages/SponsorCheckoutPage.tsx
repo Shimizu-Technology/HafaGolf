@@ -230,8 +230,8 @@ export function SponsorCheckoutPage() {
           sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
           donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
         })}
-        title="Sponsorship Checkout Unavailable"
-        message="Online sponsorship checkout is not currently enabled for this tournament."
+        tournament={tournament}
+        contact={{ email: organization?.contact_email, phone: organization?.contact_phone }}
       />
     );
   }

@@ -554,7 +554,7 @@ export const OrgRegistrationPage: React.FC = () => {
           ? `Public registration for ${tournament.name} is full because sponsor-reserved slots are held separately.`
           : `${tournament.name} has reached maximum capacity.`
         : isPreOpen
-          ? `Online player registration for ${tournament.name} has not opened yet.`
+          ? 'Nothing to fill in or pay today.'
           : `Registration for ${tournament.name} is currently closed.`;
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
     const donateOn = Boolean(tournament.features?.donations);
@@ -583,7 +583,7 @@ export const OrgRegistrationPage: React.FC = () => {
         >
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
         </LinePageHeader>
-        <main className={`line-on-paper st-in py-12 sm:py-16 w-full`}>
+        <main className="line-on-paper st-in py-12 sm:py-16">
           {!isPreOpen && !sponsorOn && !donateOn && (
             <div className="flex flex-wrap gap-4">
               <LineButton to={lineLinks.event} variant="brand">Back to Tournament</LineButton>

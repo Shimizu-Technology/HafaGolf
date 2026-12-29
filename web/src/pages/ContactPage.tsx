@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckCircle2, Clock, Mail, MapPin, Send } from 'lucide-react';
+import { ArrowRight, Mail } from 'lucide-react';
 import { PlatformSubpageLayout } from '../components/platform/PlatformSubpageLayout';
 import { PLATFORM_CONTACT_EMAIL } from '../components/platform/platformContact';
+import { clearPlan, planMessage, readPlan } from '../components/platform/planDraft';
 
 type InquiryType = 'host_tournament' | 'join_tournament' | 'sponsorship' | 'general';
 
@@ -16,12 +17,14 @@ const INQUIRY_OPTIONS: Array<{ value: InquiryType; label: string }> = [
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ContactPage() {
+  // What someone typed on the home page, if they came from there. All of it stays editable.
+  const [plan] = useState(readPlan);
   const [inquiryType, setInquiryType] = useState<InquiryType>('host_tournament');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [organizationName, setOrganizationName] = useState('');
+  const [organizationName, setOrganizationName] = useState(plan?.name ?? '');
   const [estimatedDate, setEstimatedDate] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(plan ? planMessage(plan) : '');
   const [website, setWebsite] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,10 +33,11 @@ export function ContactPage() {
 
   useEffect(() => {
     document.title = 'Contact | HafaGolf';
+    clearPlan();
   }, []);
 
   const mailtoHref = `mailto:${PLATFORM_CONTACT_EMAIL}?subject=${encodeURIComponent(
-    `HafaGolf inquiry${organizationName.trim() ? ` — ${organizationName.trim()}` : ''}`
+    `HafaGolf inquiry${organizationName.trim() ? `: ${organizationName.trim()}` : ''}`
   )}&body=${encodeURIComponent(
     [
       name.trim() ? `Name: ${name.trim()}` : null,
@@ -109,37 +113,26 @@ export function ContactPage() {
 
   return (
     <PlatformSubpageLayout
-      title="Talk with the HafaGolf team"
-      subtitle="Planning a charity, memorial, or alumni tournament—or have a question about an upcoming event? Send a note and we’ll reply directly."
+      title="Tell us about your tournament"
+      subtitle="Send the basics. We write back, usually within one business day."
     >
-      <div className="ph-contact grid gap-10 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:items-start">
-        <div className="border-t-2 border-[var(--ph-evergreen)] pt-5">
+      <div className="ph-contact">
+        <div>
           {submitted ? (
-            <div className="py-6 text-center" role="status">
-              <span className="mx-auto inline-flex h-12 w-12 items-center justify-center bg-[#e6f4ee] text-[var(--ph-evergreen)]">
-                <CheckCircle2 aria-hidden="true" className="h-6 w-6" />
-              </span>
-              <h2 className="ph-display mt-4 text-2xl font-semibold text-[var(--ph-ink)]">
-                Message received
-              </h2>
-              <p className="mx-auto mt-2 max-w-md text-base text-[var(--ph-ink-muted)]">
-                Thanks, {submitted.name}. We received your note and will get back to{' '}
-                <strong className="font-medium text-[var(--ph-ink)]">{submitted.email}</strong> shortly.
+            <div role="status">
+              <h2 className="ph-display">Message received</h2>
+              <p>
+                Thanks, {submitted.name}. We’ll write back to <strong>{submitted.email}</strong> shortly.
               </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <a
-                  href="/"
-                  className="inline-flex min-h-[44px] items-center justify-center bg-[var(--ph-evergreen)] px-6 text-sm font-semibold text-white hover:bg-[var(--ph-fairway)]"
-                >
-                  Back to HafaGolf
-                </a>
+              <div className="ph-actions mt-6">
+                <a href="/" className="ph-action ph-action-main">Back to HafaGolf</a>
                 <button
                   type="button"
+                  className="ph-action ph-action-text"
                   onClick={() => {
                     setSubmitted(null);
                     setMessage('');
                   }}
-                  className="inline-flex min-h-[44px] items-center justify-center border border-[#d8cfbb] px-5 text-sm font-semibold text-[var(--ph-ink)] hover:border-[var(--ph-brass)]"
                 >
                   Send another message
                 </button>
@@ -147,85 +140,39 @@ export function ContactPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate>
-              <fieldset disabled={submitting} className="space-y-5">
-                <fieldset>
-                  <legend className="text-sm font-semibold text-[var(--ph-ink)]">How can we help?</legend>
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
-                    {INQUIRY_OPTIONS.map((option) => {
-                      const selected = inquiryType === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setInquiryType(option.value)}
-                          className="ph-contact-choice"
-                        >
-                          {option.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+              <fieldset disabled={submitting}>
+                {plan && <p className="ph-contact-carried">We brought over what you tried on the home page. Change anything you like; nothing is sent until you press send.</p>}
+                <fieldset className="ph-choices">
+                  <legend>What is it about?</legend>
+                  {INQUIRY_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={inquiryType === option.value}
+                      onClick={() => setInquiryType(option.value)}
+                      className="ph-contact-choice"
+                    >
+                      {option.label}
+                    </button>
+                  ))}
                 </fieldset>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block space-y-1.5">
-                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
-                      Your name <span className="text-red-700">*</span>
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      maxLength={120}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="ph-contact-input"
-                    />
+                <div className="ph-pairs">
+                  <label>
+                    <span>Your name</span>
+                    <input type="text" required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className="ph-contact-input" />
                   </label>
-
-                  <label className="block space-y-1.5">
-                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
-                      Email address <span className="text-red-700">*</span>
-                    </span>
-                    <input
-                      type="email"
-                      required
-                      maxLength={180}
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@organization.org"
-                      className="ph-contact-input"
-                    />
+                  <label>
+                    <span>Email address</span>
+                    <input type="email" required maxLength={180} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="ph-contact-input" />
                   </label>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block space-y-1.5">
-                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
-                      Organization or tournament
-                    </span>
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={organizationName}
-                      onChange={(e) => setOrganizationName(e.target.value)}
-                      placeholder="Optional"
-                      className="ph-contact-input"
-                    />
+                  <label>
+                    <span>Organization or tournament (optional)</span>
+                    <input type="text" maxLength={160} value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} className="ph-contact-input" />
                   </label>
-
-                  <label className="block space-y-1.5">
-                    <span className="block text-sm font-semibold text-[var(--ph-ink)]">
-                      Target event date
-                    </span>
-                    <input
-                      type="text"
-                      maxLength={80}
-                      value={estimatedDate}
-                      onChange={(e) => setEstimatedDate(e.target.value)}
-                      placeholder="e.g. Fall 2027"
-                      className="ph-contact-input"
-                    />
+                  <label>
+                    <span>Target event date (optional)</span>
+                    <input type="text" maxLength={80} value={estimatedDate} onChange={(e) => setEstimatedDate(e.target.value)} placeholder="Fall 2027" className="ph-contact-input" />
                   </label>
                 </div>
 
@@ -233,101 +180,51 @@ export function ContactPage() {
                 <div className="hidden" aria-hidden="true">
                   <label>
                     Website
-                    <input
-                      type="text"
-                      name="website"
-                      tabIndex={-1}
-                      autoComplete="off"
-                      value={website}
-                      onChange={(e) => setWebsite(e.target.value)}
-                    />
+                    <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
                   </label>
                 </div>
 
-                <label className="block space-y-1.5">
-                  <span className="block text-sm font-semibold text-[var(--ph-ink)]">
-                    How can we help? <span className="text-red-700">*</span>
-                  </span>
+                <label>
+                  <span>How can we help?</span>
                   <textarea
                     required
                     rows={5}
                     maxLength={2000}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Tell us about your event size, format, sponsorship tiers, or what you’d like to see in a walkthrough."
+                    placeholder="How many players, which course, and what you need help with."
                     className="ph-contact-input"
                   />
                 </label>
 
                 {error && (
-                  <div role="alert" className="border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
+                  <div role="alert" className="ph-contact-error">
                     <p>{error}</p>
                     {showEmailFallback && (
-                      <a
-                        href={mailtoHref}
-                        className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[var(--ph-evergreen)] underline"
-                      >
-                        <Mail aria-hidden="true" className="h-4 w-4" />
-                        Open in your email app instead
-                      </a>
+                      <a href={mailtoHref}><Mail aria-hidden="true" size={18} /> Open in your email app instead</a>
                     )}
                   </div>
                 )}
 
-                <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-[var(--ph-ink-muted)]">
-                    By sending this note you agree to our{' '}
-                    <a href="/privacy" className="inline-flex min-h-[44px] items-center underline hover:text-[var(--ph-ink)]">
-                      Privacy Policy
-                    </a>
-                    .
-                  </p>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 bg-[var(--ph-evergreen)] px-7 text-[15px] font-semibold text-white hover:bg-[var(--ph-fairway)] disabled:opacity-60"
-                  >
-                    <Send aria-hidden="true" className="h-4 w-4" />
-                    {submitting ? 'Sending…' : 'Send message'}
+                <div className="ph-contact-send">
+                  <button type="submit" disabled={submitting} className="ph-action ph-action-main disabled:opacity-60">
+                    {submitting ? 'Sending…' : 'Send message'} <ArrowRight aria-hidden="true" size={18} />
                   </button>
+                  <p>By sending this note you agree to our <a href="/privacy">Privacy Policy</a>.</p>
                 </div>
               </fieldset>
             </form>
           )}
         </div>
 
-        <aside className="space-y-6 bg-[var(--ph-sand)] p-5 sm:p-6">
-          <div className="border-t-2 border-[var(--ph-evergreen)] pt-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ph-brass-text)]">
-              Direct contact
-            </p>
-            <h2 className="ph-display mt-2 text-2xl font-semibold text-[var(--ph-ink)]">Shimizu Technology</h2>
-            <ul className="mt-4 space-y-3 text-sm text-[var(--ph-ink-muted)]">
-              <li className="flex items-center gap-2.5">
-                <Mail aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ph-fairway)]" />
-                <a href={`mailto:${PLATFORM_CONTACT_EMAIL}`} className="inline-flex min-h-[44px] items-center font-medium text-[var(--ph-ink)] underline">
-                  {PLATFORM_CONTACT_EMAIL}
-                </a>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <MapPin aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ph-fairway)]" />
-                <span>Guam · Serving Guam, CNMI, and the Pacific</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Clock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ph-fairway)]" />
-                <span>Usually replies within one business day (ChST)</span>
-              </li>
-            </ul>
-          </div>
-
-          <div className="border-t border-[var(--ph-line)] pt-5 text-sm leading-relaxed text-[var(--ph-ink-muted)]">
-            <h3 className="ph-display text-lg font-semibold text-[var(--ph-ink)]">What a walkthrough covers</h3>
-            <ul className="mt-3 list-disc space-y-1.5 pl-5">
-              <li>Setting up your branded tournament page and custom domain</li>
-              <li>Online registration, Stripe or offline check/cash reconciliation</li>
-              <li>Sponsor self-service links, morning check-in, and the live raffle board</li>
-            </ul>
-          </div>
+        <aside>
+          <h2 className="ph-display">Or just email us</h2>
+          <a className="ph-contact-email" href={`mailto:${PLATFORM_CONTACT_EMAIL}`}>{PLATFORM_CONTACT_EMAIL}</a>
+          <ul>
+            <li>HafaGolf is made on Guam by Shimizu Technology.</li>
+            <li>For tournaments on Guam, in the CNMI and across the Pacific.</li>
+            <li>A walkthrough covers your site, sign-ups, sponsors, check-in and the raffle.</li>
+          </ul>
         </aside>
       </div>
     </PlatformSubpageLayout>

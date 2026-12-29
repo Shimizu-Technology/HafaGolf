@@ -5,10 +5,11 @@
  * their public pages already say; any state they have not been in yet is filled
  * with obvious sample values and labelled as sample on screen.
  */
+import samplePhoto from '../src/assets/course/horizon-wide.webp';
 import type { PricedSponsorTier, Sponsor, Tournament } from '../src/services/api';
 import type { Organization } from '../src/stores/organizationStore';
 
-export const STATES = ['pre-open', 'open', 'nearly-full', 'waitlist', 'full', 'event-day', 'finished', 'long-names', 'bare', 'error'] as const;
+export const STATES = ['pre-open', 'open', 'nearly-full', 'waitlist', 'full', 'closed', 'event-day', 'finished', 'support-closed', 'course-photo', 'long-names', 'bare', 'error'] as const;
 export type State = (typeof STATES)[number];
 
 export interface Tenant {
@@ -103,14 +104,14 @@ export const TENANTS: Tenant[] = [
     { name: 'Banyan Cup', primary_color: '#14614A', accent_color: '#D9A441', settings: { homepage_tagline: 'One day, eighteen holes, every spring' } },
     { name: 'Banyan Cup', slug: 'banyan-cup', edition: '12th year', event_date: '2027-03-13', location_name: 'Sample Hills Golf Club', format_name: '4-Person Scramble', team_size: 4, entry_fee: 60000, entry_fee_dollars: 600, current_fee: 60000, current_fee_dollars: 600, entry_fee_display: '$600/team', formatted_entry_fee_display: '$600/team', capacity_unit: 'teams', max_capacity: 36, fee_includes: 'Green fee, cart, breakfast, lunch' }),
   template('charity', 'The flag (Charity Bright)', 'charity-bright',
-    { name: 'Bright Harbor Fund', primary_color: '#0A6FA8', accent_color: '#FFC533', description: 'Bright Harbor Fund pays for swim lessons and boat safety for island kids.', settings: { homepage_tagline: 'Every kid should know how to swim', homepage_mission: 'Bright Harbor Fund pays for swim lessons and boat safety for island kids.' } },
+    { name: 'Sample Swim Fund', primary_color: '#0A6FA8', accent_color: '#FFC533', description: 'Sample Swim Fund pays for swim lessons and boat safety for island kids.', settings: { homepage_tagline: 'Every kid should know how to swim', homepage_mission: 'Sample Swim Fund pays for swim lessons and boat safety for island kids.' } },
     { name: 'Swing for Swim Lessons', slug: 'swing-for-swim', edition: '3rd Annual', event_date: '2027-04-24', location_name: 'Sample Bay Resort', format_name: '2-Person Scramble', formatted_entry_fee_display: '$300/team', entry_fee_display: '$300/team', entry_fee: 30000, entry_fee_dollars: 300, current_fee: 30000, current_fee_dollars: 300, capacity_unit: 'teams', max_capacity: 72, fee_includes: 'Green fee, cart, lunch, one raffle ticket', raffle_description: '$5 a ticket, drawn at lunch' }),
   template('memorial', 'The program (Memorial Formal)', 'memorial-formal',
-    { name: 'Calder Memorial Committee', primary_color: '#233A52', accent_color: '#B99A5B', settings: { homepage_tagline: 'Played each January in his memory' } },
-    { name: 'Thomas R. Calder Memorial Golf Tournament', slug: 'calder-memorial', edition: 'Ninth annual', event_date: '2027-01-30', location_name: 'Sample Coast Country Club', format_name: 'Individual Callaway', team_size: 1, formatted_entry_fee_display: '$125/player', entry_fee_display: '$125/player', entry_fee: 12500, entry_fee_dollars: 125, current_fee: 12500, current_fee_dollars: 125, max_capacity: 120, fee_includes: 'Green fee, cart, lunch', sponsor_wall_title: 'With thanks to' }),
+    { name: 'Fairhollow Memorial Committee', primary_color: '#233A52', accent_color: '#B99A5B', settings: { homepage_tagline: 'Played each January in his memory' } },
+    { name: 'Orrin V. Fairhollow Memorial Golf Tournament', slug: 'fairhollow-memorial', edition: 'Ninth annual', event_date: '2027-01-30', location_name: 'Sample Coast Country Club', format_name: 'Individual Callaway', team_size: 1, formatted_entry_fee_display: '$125/player', entry_fee_display: '$125/player', entry_fee: 12500, entry_fee_dollars: 125, current_fee: 12500, current_fee_dollars: 125, max_capacity: 120, fee_includes: 'Green fee, cart, lunch', sponsor_wall_title: 'With thanks to' }),
   template('alumni', 'The shotgun start (Crest Classic)', 'crest-classic',
-    { name: 'Northpoint Alumni', primary_color: '#1F3F8F', accent_color: '#E3B23C', settings: { homepage_tagline: 'Northpoint Academy alumni golf' } },
-    { name: 'Northpoint Alumni Classic', slug: 'alumni-classic', edition: 'Hosted by the Class of 2007', event_date: '2027-05-22', location_name: 'Sample Valley Golf Links', format_name: '2-Person Scramble', formatted_entry_fee_display: '$150/player', fee_includes: 'Green fee, cart, breakfast, lunch' }),
+    { name: 'Samplewood Alumni', primary_color: '#1F3F8F', accent_color: '#E3B23C', settings: { homepage_tagline: 'Samplewood Academy alumni golf' } },
+    { name: 'Samplewood Alumni Classic', slug: 'alumni-classic', edition: 'Hosted by the Class of 2007', event_date: '2027-05-22', location_name: 'Sample Valley Golf Links', format_name: '2-Person Scramble', formatted_entry_fee_display: '$150/player', fee_includes: 'Green fee, cart, breakfast, lunch' }),
   {
     key: 'fd', label: 'FD Alumni Golf', real: 'pre-open',
     organization: org({
@@ -211,6 +212,13 @@ export function buildScene(tenant: Tenant, state: State): Scene {
     case 'nearly-full': event = withField(next, max - 6, {}); break;
     case 'waitlist': event = withField(next, max, { can_register: true }); break;
     case 'full': event = withField(next, max, { waitlist_enabled: false }); break;
+    case 'closed': event = withField(next, max - 9, { ...closed, status: 'closed', registration_deadline: '2026-12-01' }); break;
+    // Registration, sponsorships and donations all still shut, with a sample opening date.
+    case 'support-closed':
+      event = withField(next, 0, { ...closed, status: 'closed', registration_opens_at: '2027-03-15', sponsors: [], ...(tenant.key === 'fd' ? { event_schedule: null, start_time: null, check_in_time: null } : {}), features: { ...next.features, sponsor_checkout: false, donations: false } });
+      break;
+    // Stands in for a client's own course photo.
+    case 'course-photo': event = withField(next, Math.round(max * 0.45), { banner_url_override: samplePhoto, homepage_config: { artwork_display: 'full_bleed_bg' } }); break;
     case 'event-day': event = withField(next, max, { ...closed, status: 'in_progress' }); break;
     case 'finished': if (tenant.real !== 'finished') event = withField(next, max, { ...closed, status: 'completed' }); break;
     case 'long-names':

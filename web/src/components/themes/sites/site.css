@@ -427,3 +427,9 @@
 [data-line-skin='memorial-formal'] .st-prize h3 { font-family: var(--line-text); font-size: 1.4rem; font-weight: 600; letter-spacing: 0; }
 [data-line-skin='memorial-formal'] .st-ticket { margin-inline: auto; }
 [data-line-skin='memorial-formal'] .st-ticket h2 { justify-content: center; }
+
+/* ---- a page the organizer has switched off ---- */
+.st-closed { display: grid; justify-items: start; gap: 1.75rem; }
+.st-closed-date { font-size: 1.125rem; }
+.st-closed-date strong { display: block; margin-top: 0.35rem; font-family: var(--line-display); font-size: clamp(2.1rem, 6vw, 3.6rem); font-weight: var(--line-display-weight, 700); line-height: 1.02; color: var(--line-brand); text-wrap: balance; }
+.line-inline-link { display: inline-flex; min-height: 44px; align-items: center; font-weight: 650; text-decoration: underline; text-underline-offset: 0.2em; }

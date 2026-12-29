@@ -21,6 +21,15 @@
   overflow-wrap: break-word;
   text-wrap: balance;
 }
+.sc .sc-title[data-marks] {
+  line-height: 1.08;
+}
+.sc .sc-text {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sc--program .sc-title {
+  max-width: 100%;
+}
 .sc-status {
   display: flex;
   align-items: center;
@@ -41,6 +50,11 @@
   align-items: center;
   gap: 0.75rem;
 }
+.sc-when > span { display: block; }
+@container cover (min-width: 760px) {
+  .sc:not(.sc--program) .sc-when > span { display: inline; }
+  .sc:not(.sc--program) .sc-when > span + span::before { content: '· '; }
+}
 .sc-progress {
   width: min(100%, 24rem);
   font-size: 0.95rem;
@@ -58,6 +72,13 @@
   background: rgb(var(--accent-400-rgb));
 }
 .sc figcaption {
+  padding: 0.4rem 0.7rem;
+  background: #fff;
+  color: #16211c;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.sc .sc-note {
   font-size: 0.875rem;
 }
 
@@ -182,10 +203,8 @@
 }
 .sc--yardage figcaption {
   position: absolute;
-  left: 0.9rem;
-  bottom: 0.6rem;
-  color: #fff;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+  left: 0;
+  bottom: 0;
 }
 @container cover (min-width: 760px) {
   .sc--yardage .sc-in {
@@ -329,6 +348,7 @@
 }
 .sc-flag-cloth span { font-size: calc(9.5 * var(--u)); }
 .sc-flag-cloth strong { font-size: calc(19 * var(--u)); font-weight: 800; }
+.sc-flag-cloth strong:only-child { font-size: calc(14 * var(--u)); }
 @container cover (min-width: 760px) {
   .sc--flag .sc-in { min-height: clamp(38rem, 54cqw, 52rem); }
   .sc--flag .sc-text { gap: 1.1rem; width: 50%; padding: clamp(2.5rem, 7cqw, 6rem) 0 3rem; }
@@ -535,9 +555,10 @@
 .sc--board figcaption {
   position: absolute;
   z-index: 2;
-  right: 1.25rem;
-  bottom: 0.6rem;
-  color: rgb(255 255 255 / 0.86);
+  right: 0;
+  bottom: 0;
+  background: rgb(var(--brand-950-rgb));
+  color: #fff;
 }
 .sc-slats {
   position: relative;
@@ -588,6 +609,17 @@
   .sc-slats > div:first-child { padding-left: max(1.5rem, calc((100cqw - 76rem) / 2)); }
   .sc-slats dd { font-size: 2.5rem; }
 }
+
+/* ------------------------------------------------ a real course photo */
+.sc[data-photo] .sc-plan-art { background: var(--sc-photo) center / cover; }
+.sc[data-photo] .sc-callouts { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: 2px; }
+.sc[data-photo] .sc-callouts > div { position: static; flex: 1 1 auto; max-width: none; transform: none; box-shadow: none; }
+.sc[data-photo] .sc-callouts > div::before { content: none; }
+.sc[data-photo] .sc-sea-art { background: var(--sc-photo) center / cover; }
+.sc[data-photo] .sc-flag { --tx: 74% !important; --wx: 80% !important; --wy: 88% !important; top: 96%; }
+.sc[data-photo] .sc-flag-shadow { display: none; }
+.sc[data-photo] .sc-dawn { bottom: 0; background-image: var(--sc-photo); background-position: center; }
+.sc[data-photo] .sc-routing-image::before { background: var(--sc-photo) center / cover; }
 
 /*
  * One moment per template, played once when the page opens. Opacity, transform
