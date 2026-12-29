@@ -1,26 +1,19 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
+import { Pause, Play, RefreshCw } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
-import { resolveTournamentBranding } from '../utils/branding';
+import { LineButton, LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
+import { PublicMessage } from '../components/themes/sites/PublicMessage';
+import { orgContact, siteNav } from '../components/themes/sites/siteModel';
+import { siteLinks } from '../components/themes/sites/siteLinks';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
+import { isEventDay } from '../components/themes/sites/siteModel';
+import type { Tournament } from '../services/api';
+import { useApplyBranding } from '../utils/branding';
 import { getDefaultOrgSlug } from '../utils/tenant';
-import { motion, AnimatePresence, MotionConfig, useInView } from 'framer-motion';
-import {
-  Trophy,
-  RefreshCw,
-  Users,
-  Clock,
-  ChevronUp,
-  ChevronDown,
-  Minus,
-  ArrowLeft,
-  Wifi,
-  WifiOff,
-  Award,
-} from 'lucide-react';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+const API_URL = import.meta.env.VITE_API_URL;
+const REFRESH_MS = 30000;
 
 interface LeaderboardEntry {
   position: number;
@@ -37,241 +30,52 @@ interface LeaderboardEntry {
   golfers?: { id: number; name: string }[];
 }
 
-interface Tournament {
-  id: string;
-  name: string;
-  format: string;
-  total_holes: number;
-  total_par: number;
-}
-
 interface LeaderboardData {
-  tournament: Tournament;
+  tournament: { id: string; name: string; format: string; total_holes: number; total_par: number };
   scoring_type: 'individual' | 'team';
   leaderboard: LeaderboardEntry[];
   last_updated: string;
 }
 
-interface OrgInfo {
-  primary_color?: string;
-  name?: string;
-}
+const clock = (date: Date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
 
-// ---------------------------------------------------------------------------
-// Animation config
-// ---------------------------------------------------------------------------
-
-const ease = [0.22, 1, 0.36, 1] as [number, number, number, number];
-
-const staggerContainer = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.06, delayChildren: 0.1 },
-  },
-};
-
-const rowVariant = {
-  hidden: { opacity: 0, y: 20, scale: 0.97 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.5, ease },
-  },
-  exit: {
-    opacity: 0,
-    y: -10,
-    scale: 0.97,
-    transition: { duration: 0.3, ease },
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-import { hexToRgba } from '../utils/colors';
-
-// ---------------------------------------------------------------------------
-// Position badge (top 3 get medal-like glow badges)
-// ---------------------------------------------------------------------------
-
-function PositionBadge({ position }: { position: number }) {
-  if (position <= 3) {
-    const config = {
-      1: {
-        bg: 'bg-gradient-to-br from-yellow-300 to-amber-500',
-        glow: '0 0 20px rgba(251,191,36,0.5), 0 0 40px rgba(251,191,36,0.2)',
-        text: 'text-amber-900',
-        ring: 'ring-yellow-400/40',
-      },
-      2: {
-        bg: 'bg-gradient-to-br from-gray-200 to-gray-400',
-        glow: '0 0 20px rgba(156,163,175,0.4), 0 0 40px rgba(156,163,175,0.15)',
-        text: 'text-gray-700',
-        ring: 'ring-gray-300/40',
-      },
-      3: {
-        bg: 'bg-gradient-to-br from-orange-300 to-amber-600',
-        glow: '0 0 20px rgba(217,119,6,0.4), 0 0 40px rgba(217,119,6,0.15)',
-        text: 'text-amber-900',
-        ring: 'ring-orange-400/40',
-      },
-    }[position as 1 | 2 | 3];
-
-    return (
-      <motion.div
-        className={`w-11 h-11 rounded-full ${config.bg} ${config.text} ring-2 ${config.ring} flex items-center justify-center font-bold text-sm`}
-        style={{ boxShadow: config.glow }}
-        initial={{ scale: 0, rotate: -180 }}
-        animate={{ scale: 1, rotate: 0 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-      >
-        <Award className="w-5 h-5" strokeWidth={2.5} />
-      </motion.div>
-    );
-  }
-
-  return (
-    <div className="w-11 h-11 rounded-full bg-gray-800 border border-gray-700 flex items-center justify-center">
-      <span className="text-gray-300 font-bold text-sm">{position}</span>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Score flash (pulses when score updates)
-// ---------------------------------------------------------------------------
-
-function ScoreDisplay({
-  displayScore,
-  totalRelative,
-  totalStrokes,
-  thru,
-  entryKey,
-}: {
-  displayScore: string | null;
-  totalRelative: number;
-  totalStrokes: number;
-  thru: number;
-  entryKey: string;
-}) {
-  const getScoreColor = (relative: number) => {
-    if (relative < 0) return 'text-red-400';
-    if (relative > 0) return 'text-blue-400';
-    return 'text-gray-100';
-  };
-
-  const getScoreIcon = (relative: number) => {
-    if (relative < 0) return <ChevronDown className="w-4 h-4 text-red-400" />;
-    if (relative > 0) return <ChevronUp className="w-4 h-4 text-blue-400" />;
-    return <Minus className="w-4 h-4 text-gray-500" />;
-  };
-
-  return (
-    <div className="text-right">
-      <div className="flex items-center gap-1 justify-end">
-        {getScoreIcon(totalRelative)}
-        <motion.span
-          key={`${entryKey}-${displayScore}`}
-          className={`text-2xl font-bold tabular-nums ${getScoreColor(totalRelative)}`}
-          initial={{ scale: 1.3, opacity: 0.6 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.4, ease }}
-        >
-          {displayScore || 'E'}
-        </motion.span>
-      </div>
-      <p className="text-xs text-gray-500 mt-0.5">
-        {totalStrokes} strokes &middot; Thru {thru}
-      </p>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Empty state with breathing animation
-// ---------------------------------------------------------------------------
-
-function EmptyState() {
-  return (
-    <div className="text-center py-16">
-      <motion.div
-        animate={{ scale: [1, 1.05, 1], opacity: [0.5, 0.8, 0.5] }}
-        transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        <Trophy className="w-16 h-16 text-gray-700 mx-auto" strokeWidth={1.5} />
-      </motion.div>
-      <motion.h2
-        className="text-xl font-semibold text-gray-300 mt-5 mb-2"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2, duration: 0.5, ease }}
-      >
-        No Scores Yet
-      </motion.h2>
-      <motion.p
-        className="text-gray-500"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.4, duration: 0.5 }}
-      >
-        Scores will appear here as they're entered.
-      </motion.p>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------------
-
-export const LeaderboardPage: React.FC = () => {
+export function LeaderboardPage() {
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
+  const { search } = useLocation();
   const { organization } = useOrganization();
   const orgSlug = organization?.slug || getDefaultOrgSlug();
+  const [tournament, setTournament] = useState<Tournament | null>(null);
   const [data, setData] = useState<LeaderboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
-  const [orgInfo, setOrgInfo] = useState<OrgInfo>({});
+  const branding = useApplyBranding(organization, tournament);
 
-  const listRef = useRef(null);
-  const isInView = useInView(listRef, { once: true, margin: '0px' });
-
-  // Fetch org info for primaryColor
-  useEffect(() => {
-    if (!orgSlug) return;
-    fetch(`${import.meta.env.VITE_API_URL}/api/v1/organizations/${orgSlug}`)
-      .then((res) => res.ok ? res.json() : null)
-      .then((d) => {
-        if (d) setOrgInfo({ primary_color: d.primary_color, name: d.name });
-      })
-      .catch(() => {});
-  }, [orgSlug]);
-
+  // Requests are numbered so a slow answer never replaces a newer one.
+  const asked = useRef(0);
+  const shown = useRef(0);
   const fetchLeaderboard = useCallback(async (isManual = false) => {
+    const request = ++asked.current;
     if (isManual) setRefreshing(true);
     try {
-      const tournamentRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/v1/organizations/${orgSlug}/tournaments/${tournamentSlug}`
-      );
+      const tournamentRes = await fetch(`${API_URL}/api/v1/organizations/${orgSlug}/tournaments/${tournamentSlug}`);
       if (!tournamentRes.ok) throw new Error('Tournament not found');
       const tournamentData = await tournamentRes.json();
-
-      const tournamentId = tournamentData.id || tournamentData.tournament?.id;
-      const leaderboardRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/v1/tournaments/${tournamentId}/scores/leaderboard`
-      );
+      const found: Tournament = tournamentData.tournament ?? tournamentData;
+      const leaderboardRes = await fetch(`${API_URL}/api/v1/tournaments/${found.id}/scores/leaderboard`);
       if (!leaderboardRes.ok) throw new Error('Failed to load leaderboard');
-      const leaderboardData = await leaderboardRes.json();
-
-      setData(leaderboardData);
+      const scores: LeaderboardData = await leaderboardRes.json();
+      if (request < shown.current) return;
+      shown.current = request;
+      // The event goes in with its scores: a finished one stops the refresh, so it has to have them.
+      setTournament(found);
+      setData(scores);
       setLastRefresh(new Date());
       setError(null);
     } catch (err) {
+      if (request < shown.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load leaderboard');
     } finally {
       setLoading(false);
@@ -280,248 +84,110 @@ export const LeaderboardPage: React.FC = () => {
   }, [orgSlug, tournamentSlug]);
 
   useEffect(() => {
+    // Anything still on its way belongs to the page before this one.
+    shown.current = asked.current + 1;
     fetchLeaderboard();
   }, [fetchLeaderboard]);
 
+  const finished = tournament?.status === 'completed' || tournament?.status === 'archived';
   useEffect(() => {
-    if (!autoRefresh) return;
-    const interval = setInterval(() => fetchLeaderboard(), 30000);
+    if (!autoRefresh || finished) return;
+    const interval = setInterval(() => fetchLeaderboard(), REFRESH_MS);
     return () => clearInterval(interval);
-  }, [autoRefresh, fetchLeaderboard]);
+  }, [autoRefresh, finished, fetchLeaderboard]);
 
-  const primaryColor = resolveTournamentBranding(orgInfo.primary_color ? orgInfo : organization).primaryColor;
+  const links = siteLinks(orgSlug, tournamentSlug || '', search);
 
-  const formatTime = (date: Date) =>
-    date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-
-  // Loading
-  if (loading) {
+  if (loading) return <PublicMessage loading title="Loading the leaderboard" />;
+  // A failed refresh keeps the last scores on screen.
+  if (!data || !tournament) {
     return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <motion.div
-            animate={{ rotate: 360 }}
-            transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-          >
-            <RefreshCw className="w-10 h-10 text-green-500 mx-auto" />
-          </motion.div>
-          <motion.p
-            className="text-gray-400 mt-4 text-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            Loading leaderboard...
-          </motion.p>
-        </div>
-      </div>
+      <PublicMessage title="Leaderboard Unavailable" action={{ label: 'Back to the event', to: links.event }}>
+        {error === 'Tournament not found' ? 'We could not find this tournament.' : 'The scores did not load. Please try again in a moment.'}
+      </PublicMessage>
     );
   }
 
-  // Error
-  if (error || !data) {
-    return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-        <motion.div
-          className="text-center max-w-md"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease }}
-        >
-          <div className="w-20 h-20 bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Trophy className="w-10 h-10 text-gray-600" strokeWidth={1.5} />
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-3">Leaderboard Unavailable</h2>
-          <p className="text-gray-400 mb-8 leading-relaxed">
-            {error || "The leaderboard is currently unavailable. This could be because the tournament hasn't started yet or scores haven't been entered."}
-          </p>
-          <Link
-            to={`/${tournamentSlug}`}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors shadow-lg shadow-green-600/25"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Tournament
-          </Link>
-        </motion.div>
-      </div>
-    );
-  }
-
-  const { tournament, scoring_type, leaderboard } = data;
+  const { scoring_type: scoringType, leaderboard } = data;
+  const team = scoringType === 'team';
+  const pack = branding.themePack;
+  const logos = brandingLogos(branding);
+  const logo = siteLogo(pack.id, logos.logoUrl, logos.reversedLogoUrl);
+  const orgName = organization?.name || tournament.name;
+  const nav = siteNav(tournament, links);
+  const positions = leaderboard.map((entry) => entry.position);
+  const place = (position: number) => positions.filter((item) => item === position).length > 1 ? `T${position}` : String(position);
+  const subtitle = [
+    leaderboard.length > 0 ? `${leaderboard.length} ${team ? (leaderboard.length === 1 ? 'team' : 'teams') : (leaderboard.length === 1 ? 'player' : 'players')}` : null,
+    data.tournament.total_par ? `Par ${data.tournament.total_par}` : null,
+  ].filter(Boolean).join(', ');
 
   return (
-    <MotionConfig reducedMotion="user">
-    <div className="min-h-screen bg-gray-900">
-      {/* Header with org-color gradient */}
-      <motion.header
-        className="sticky top-0 z-10 border-b border-gray-700/50"
-        style={{
-          background: `linear-gradient(135deg, ${hexToRgba(primaryColor, 0.15)} 0%, rgba(31,41,55,1) 50%, rgba(31,41,55,1) 100%)`,
-        }}
-        initial={{ y: -60, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.5, ease }}
-      >
-        <div className="max-w-4xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <Link
-                to={`/${tournamentSlug}`}
-                className="inline-flex items-center gap-1 text-gray-400 hover:text-white text-sm mb-1 transition-colors duration-200"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back
-              </Link>
-              <motion.h1
-                className="text-xl font-bold text-white"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.2, duration: 0.5, ease }}
-              >
-                {tournament.name}
-              </motion.h1>
-              <p className="text-gray-400 text-sm">
-                Live Leaderboard &middot; Par {tournament.total_par}
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setAutoRefresh(!autoRefresh)}
-                className={`p-2 rounded-lg transition-colors duration-200 ${
-                  autoRefresh
-                    ? 'bg-green-900/50 text-green-400'
-                    : 'bg-gray-700 text-gray-400'
-                }`}
-                title={autoRefresh ? 'Auto-refresh ON' : 'Auto-refresh OFF'}
-              >
-                {autoRefresh ? <Wifi className="w-5 h-5" /> : <WifiOff className="w-5 h-5" />}
-              </button>
-              <button
-                onClick={() => fetchLeaderboard(true)}
-                className="p-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors duration-200"
-              >
-                <motion.div
-                  animate={refreshing ? { rotate: 360 } : { rotate: 0 }}
-                  transition={
-                    refreshing
-                      ? { duration: 0.8, repeat: Infinity, ease: 'linear' }
-                      : { duration: 0.3 }
-                  }
-                >
-                  <RefreshCw className="w-5 h-5" />
-                </motion.div>
-              </button>
-            </div>
+    <div className="line-root st-root" data-line-skin={pack.id} data-line-page="leaderboard">
+      <LinePageHeader
+        orgName={orgName}
+        logoUrl={logo.url}
+        logoOnPlate={logo.plate}
+        homeTo={links.hub}
+        links={nav}
+        backTo={links.event}
+        backLabel={tournament.name}
+        title={finished ? 'Results' : 'Leaderboard'}
+        subtitle={subtitle || undefined}
+      />
+      <main id="content" tabIndex={-1} className="st st--light line-on-paper st-board">
+        <div className="st-in">
+          <div className="st-board-bar">
+            <p role="status">
+              {error ? `Could not refresh. Scores from ${clock(lastRefresh)}.` : finished ? 'Final scores' : `Updated ${clock(lastRefresh)}`}
+            </p>
+            {!finished && (
+              <div>
+                <button type="button" onClick={() => setAutoRefresh(!autoRefresh)} aria-pressed={autoRefresh}>
+                  {autoRefresh ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
+                  {autoRefresh ? 'Pause updates' : 'Resume updates'}
+                </button>
+                <button type="button" onClick={() => fetchLeaderboard(true)} disabled={refreshing}>
+                  <RefreshCw className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+                  Refresh
+                </button>
+              </div>
+            )}
           </div>
-          <motion.div
-            className="flex items-center gap-4 mt-2 text-xs text-gray-500"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4, duration: 0.5 }}
-          >
-            <span className="flex items-center gap-1">
-              <Clock className="w-3 h-3" />
-              Updated {formatTime(lastRefresh)}
-            </span>
-            <span className="flex items-center gap-1">
-              <Users className="w-3 h-3" />
-              {leaderboard.length} {scoring_type === 'team' ? 'teams' : 'players'}
-            </span>
-          </motion.div>
+          {leaderboard.length === 0 ? (
+            <div className="st-board-empty">
+              <h2>No scores yet</h2>
+              <p>{isEventDay(tournament) ? 'Scores show up here as groups turn them in.' : 'Scores show up here on the day of play.'}</p>
+              <LineButton to={links.event} variant="brand">See the event</LineButton>
+            </div>
+          ) : (
+            <table className="st-scores">
+              <thead>
+                <tr><th scope="col">Place</th><th scope="col">{team ? 'Team' : 'Player'}</th><th scope="col">Thru</th><th scope="col">Strokes</th><th scope="col">Score</th></tr>
+              </thead>
+              <tbody>
+                {leaderboard.map((entry) => {
+                  const done = entry.thru >= data.tournament.total_holes;
+                  return (
+                    <tr key={String(entry.golfer_id || entry.group_id || entry.position)} data-lead={entry.position === 1 || undefined}>
+                      <td>{place(entry.position)}</td>
+                      <th scope="row">
+                        {team ? entry.team_name : entry.name}
+                        {team && entry.golfers && entry.golfers.length > 0 && <small>{entry.golfers.map((golfer) => golfer.name).join(', ')}</small>}
+                        <small className="st-scores-phone">{done ? 'Finished' : `Thru ${entry.thru}`}, {entry.total_strokes} strokes</small>
+                      </th>
+                      <td>{done ? 'F' : entry.thru}</td>
+                      <td>{entry.total_strokes}</td>
+                      <td data-under={entry.total_relative < 0 || undefined}>{entry.display_score || 'E'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
-      </motion.header>
-
-      {/* Leaderboard */}
-      <main className="max-w-4xl mx-auto px-4 py-6 pb-20">
-        {leaderboard.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <motion.div
-            ref={listRef}
-            className="space-y-2"
-            initial="hidden"
-            animate={isInView ? 'visible' : 'hidden'}
-            variants={staggerContainer}
-          >
-            <AnimatePresence mode="popLayout">
-              {leaderboard.map((entry) => {
-                const entryKey = String(entry.golfer_id || entry.group_id || entry.position);
-                const isTop3 = entry.position <= 3;
-
-                return (
-                  <motion.div
-                    key={entryKey}
-                    layout
-                    layoutId={entryKey}
-                    variants={rowVariant}
-                    initial="hidden"
-                    animate="visible"
-                    exit="exit"
-                    className={`rounded-xl border p-4 transition-colors duration-300 ${
-                      isTop3
-                        ? 'bg-gray-800/80 border-gray-600/50 backdrop-blur-sm'
-                        : 'bg-gray-800/40 border-gray-700/30'
-                    }`}
-                    style={
-                      isTop3
-                        ? {
-                            boxShadow: `0 0 24px ${hexToRgba(
-                              entry.position === 1
-                                ? '#fbbf24'
-                                : entry.position === 2
-                                ? '#9ca3af'
-                                : '#d97706',
-                              0.08
-                            )}`,
-                          }
-                        : undefined
-                    }
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <PositionBadge position={entry.position} />
-                        <div>
-                          <p className="font-semibold text-gray-100">
-                            {scoring_type === 'team' ? entry.team_name : entry.name}
-                          </p>
-                          {scoring_type === 'team' && entry.golfers && (
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              {entry.golfers.map((g) => g.name).join(' \u00B7 ')}
-                            </p>
-                          )}
-                          {entry.group_number && (
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              Group {entry.group_number}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <ScoreDisplay
-                        displayScore={entry.display_score}
-                        totalRelative={entry.total_relative}
-                        totalStrokes={entry.total_strokes}
-                        thru={entry.thru}
-                        entryKey={entryKey}
-                      />
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </motion.div>
-        )}
       </main>
-
-      {/* Footer */}
-      <footer className="fixed bottom-0 left-0 right-0 bg-gray-800/90 backdrop-blur-sm border-t border-gray-700/50 py-3">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <p className="text-gray-500 text-sm">
-            Powered by Shimizu Technology &middot; Scores update every 30 seconds
-          </p>
-        </div>
-      </footer>
+      <LineFooter orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={links.hub} links={nav} contact={orgContact(organization)} />
     </div>
-    </MotionConfig>
   );
-};
+}

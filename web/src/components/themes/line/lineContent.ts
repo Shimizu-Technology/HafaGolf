@@ -14,9 +14,11 @@ export interface LineNavLink {
 
 function parseIsoDate(dateStr?: string | null): Date | null {
   if (!dateStr) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
-  if (!match) return null;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const text = dateStr.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  // Older events carry their date in words ("May 9, 2026").
+  if (!match && !/^[a-z]+\.? \d{1,2},? \d{4}$/i.test(text)) return null;
+  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(text);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -86,7 +88,7 @@ export function startLabel(tournament: Tournament): { value: string; detail?: st
 export function buildEventFacts(tournament: Tournament): ScorecardFact[] {
   const facts: ScorecardFact[] = [];
   const date = lineDateParts(tournament.event_date);
-  if (date) facts.push({ label: 'Date', value: date.short, detail: `${date.weekday}, ${date.year}` });
+  if (date) facts.push({ label: 'Date', value: `${date.weekday.slice(0, 3)}, ${date.short}`, detail: date.year });
   if (tournament.format_name) {
     facts.push({ label: 'Format', value: tournament.format_name, detail: teamLabel(tournament.team_size) });
   }
@@ -98,7 +100,8 @@ export function buildEventFacts(tournament: Tournament): ScorecardFact[] {
   if (tournament.max_capacity) {
     facts.push({ label: 'Field', value: String(tournament.max_capacity), detail: capacityUnitLabel(tournament) });
   }
-  facts.push({ label: 'Entry', ...entryFeeFact(tournament) });
+  // Nobody can enter an event that has been played.
+  if (tournament.status !== 'completed' && tournament.status !== 'archived') facts.push({ label: 'Entry', ...entryFeeFact(tournament) });
   return facts;
 }
 
@@ -114,7 +117,7 @@ export function formatExplainer(tournament: Tournament): string[] {
     );
   }
   if (tournament.shotgun_start) {
-    lines.push('Shotgun start: every team tees off at the same time, each from its own hole, and plays the full round.');
+    lines.push(`Shotgun start: every ${size > 1 ? 'team' : 'group'} tees off at the same time, from holes all around the course, and plays the full round.`);
   }
   return lines;
 }
@@ -136,9 +139,13 @@ export function buildFaq(
   tournament: Tournament,
   tiers: PricedSponsorTier[],
   registrationOpensLabel?: string | null,
-  { organizationPaymentMode, showContact = true }: {
+  { organizationPaymentMode, showContact = true, beforeOpening = false, signUpsOver = false }: {
     organizationPaymentMode?: Tournament['payment_mode'] | null;
     showContact?: boolean;
+    /** Registration has not opened, so paying is something for later. */
+    beforeOpening?: boolean;
+    /** Nobody can enter any more, so how to pay for it is no longer a question. */
+    signUpsOver?: boolean;
   } = {},
 ): LineFaqItem[] {
   const faq: LineFaqItem[] = [];
@@ -162,7 +169,7 @@ export function buildFaq(
     const parts: string[] = [];
     if (size > 1) parts.push(`Teams of ${size}.`);
     if (tournament.max_capacity) parts.push(`The field is limited to ${tournament.max_capacity} ${capacityUnitLabel(tournament)}.`);
-    faq.push({ question: 'How big is a team?', answer: parts.join(' ') });
+    faq.push({ question: size > 1 ? 'How big is a team?' : 'How many can play?', answer: parts.join(' ') });
   }
 
   const methods: string[] = [];
@@ -172,12 +179,14 @@ export function buildFaq(
     methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');
   }
   const paymentMode = tournament.payment_mode || organizationPaymentMode || 'offline';
-  if (paymentMode === 'offline') {
+  if (signUpsOver) {
+    // Left out.
+  } else if (tournament.payment_instructions?.trim()) {
+    faq.push({ question: 'How do I pay?', answer: tournament.payment_instructions.trim() });
+  } else if (paymentMode === 'offline') {
     faq.push({ question: 'How do I pay?', answer: 'No online payment is required. Pay on tournament day.' });
-  } else if (tournament.payment_instructions) {
-    faq.push({ question: 'How do I pay?', answer: tournament.payment_instructions });
   } else if (methods.length > 0) {
-    faq.push({ question: 'How do I pay?', answer: `${readableFee(tournament)}, by ${joinList(methods)}.` });
+    faq.push({ question: 'How do I pay?', answer: `${beforeOpening ? 'When registration opens: ' : ''}${readableFee(tournament)}, by ${joinList(methods)}.` });
   }
 
   if (tournament.fee_includes) {
@@ -189,7 +198,7 @@ export function buildFaq(
     const most = withPlayers.reduce((a, b) => (b.included_player_slots > a.included_player_slots ? b : a));
     faq.push({
       question: 'Do sponsorships include playing spots?',
-      answer: `${joinWith(withPlayers.map((tier) => tier.label), 'and')} ${withPlayers.length === 1 ? 'includes' : 'include'} player spots, up to ${most.included_player_slots} players with ${most.label}.`,
+      answer: `${joinWith(withPlayers.map((tier) => tier.label), 'and')} ${withPlayers.length === 1 ? 'includes' : 'include'} player spots, up to ${most.included_player_slots} players with ${most.label}.${tournament.at_capacity ? ' The field is full right now, so spots aren’t certain.' : ''}`,
     });
   }
 
@@ -209,6 +218,14 @@ export function buildFaq(
   return faq;
 }
 
+/** Every spot is taken, sponsors' included, so a level that comes with players needs a word with the organizer first, when there is one to ask. */
+export function fullFieldNote(tournament: Pick<Tournament, 'at_capacity'>, tiers: PricedSponsorTier[], canAsk: boolean): string | null {
+  if (!tournament.at_capacity || !tiers.some((tier) => tier.included_player_slots > 0 && !tier.sold_out)) return null;
+  return canAsk
+    ? 'The field is full right now. Ask the organizer about player spots before you choose a level that includes them.'
+    : 'The field is full right now, so player spots with a sponsorship aren’t certain.';
+}
+
 export function findHoleTier(tiers: PricedSponsorTier[]): PricedSponsorTier | null {
   return tiers.find((tier) => tier.key === 'hole')
     ?? tiers.find((tier) => tier.key === 'hole_sponsor')
@@ -226,16 +243,6 @@ export function holeTierCaption(tier: PricedSponsorTier | null, totalHoles?: num
   return `${tier.label}: ${formatCurrencyCents(tier.price_cents)}.`;
 }
 
-export function lineNavLinks(
-  tournament: Pick<Tournament, 'features'>,
-  links: { event: string; sponsor: string; donate: string }
-): LineNavLink[] {
-  const nav: LineNavLink[] = [{ label: 'The event', to: links.event }];
-  if (tournament.features?.sponsor_checkout) nav.push({ label: 'Sponsor', to: links.sponsor });
-  if (tournament.features?.donations) nav.push({ label: 'Donate', to: links.donate });
-  return nav;
-}
-
 export function lineInitials(name?: string | null): string {
   const words = (name || '').trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return '';
@@ -244,4 +251,10 @@ export function lineInitials(name?: string | null): string {
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase() ?? '')
     .join('');
+}
+
+/** True when a benefit already says how many players are included, such as "2 teams (4 players)". */
+export function benefitsCountPlayers(tier: Pick<PricedSponsorTier, 'benefits' | 'included_player_slots'>): boolean {
+  const count = new RegExp(`\\b${tier.included_player_slots}[ -](player|golfer|playing)`, 'i');
+  return tier.benefits.some((benefit) => count.test(benefit));
 }

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DonationsPage } from './DonationsPage';
 import { OrgRegistrationPage } from './OrgRegistrationPage';
 import { SponsorCheckoutPage } from './SponsorCheckoutPage';
+import { ScrollToTop } from '../components/ScrollToTop';
 import { api } from '../services/api';
 
 const mockOrg = {
@@ -152,7 +153,7 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
     });
     await flush();
 
-    expect(Boolean(mount.querySelector('[data-line-page="sponsor"]'))).toBe(Boolean(theme));
+    expect(mount.querySelector('[data-line-page="sponsor"]')?.getAttribute('data-line-skin')).toBe(theme ?? 'default-clean');
     const sponsorBtn = Array.from(mount.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Sponsor This Tier')
     );
@@ -161,6 +162,14 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
     await act(async () => {
       sponsorBtn!.click();
     });
+
+    // The panel is a named dialog with labelled fields, and Escape closes it.
+    const dialog = mount.querySelector('[role="dialog"]')!;
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toContain('$');
+    for (const field of dialog.querySelectorAll('input[id], textarea[id]')) expect(mount.querySelector(`label[for="${field.id}"]`)).toBeTruthy();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(mount.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => { sponsorBtn!.click(); });
 
     const checkRadio = Array.from(mount.querySelectorAll('button[role="radio"]')).find((b) =>
       b.textContent?.includes('Reserve & Pay by Check')
@@ -202,11 +211,11 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
 });
 
 it.each([
-  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', 'Sponsorship Checkout Unavailable', SponsorCheckoutPage],
-  ['/island-club/tournaments/classic-2027/donate', 'donate', 'Donations Unavailable', DonationsPage],
+  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', "Online sponsorships aren’t open yet", SponsorCheckoutPage],
+  ['/island-club/tournaments/classic-2027/donate', 'donate', "Online donations aren’t open yet", DonationsPage],
 ] as const)('styles the charity closed state for %s without loading a disabled flow', async (url, page, heading, Page) => {
   vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
-    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright',
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'open', registration_open: true, can_register: true,
     features: { sponsor_checkout: false, donations: false },
   } as never);
   const sponsorTiers = vi.spyOn(api, 'getSponsorTiers');
@@ -227,6 +236,145 @@ it.each([
   expect(screen?.querySelector('form')).toBeNull();
   expect(sponsorTiers).not.toHaveBeenCalled();
   expect(donations).not.toHaveBeenCalled();
+});
+
+it('reads as not open yet when checkout is on but no level can be chosen', async () => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'open', registration_open: true, can_register: true,
+    contact_email: 'golf@example.com', features: { sponsor_checkout: true },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({ sponsor_tiers: [] } as never);
+
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/island-club/tournaments/classic-2027/sponsor']}>
+        <Routes>
+          <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  });
+
+  expect(mount.querySelector('h1')?.textContent).toBe('Online sponsorships aren’t open yet');
+  expect(mount.querySelector('main a[href="mailto:golf@example.com"]')).toBeTruthy();
+  expect([...mount.querySelectorAll('main button')].map((item) => item.textContent)).toEqual(['Share the event']);
+});
+
+it.each(['in_progress', 'completed'])('sells nothing once play has started (%s), even with checkout left on', async (status) => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status, features: { sponsor_checkout: true },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
+    sponsor_tiers: [{ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, sold_out: false }],
+  } as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/island-club/tournaments/classic-2027/sponsor']}>
+        <Routes><Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  expect(mount.querySelector('h1')?.textContent).toBe('Online sponsorships are closed');
+  expect(mount.querySelector('main button')).toBeNull();
+});
+
+it.each(['success', 'cancelled'])('claims nothing about a %s return to a finished event, and sells nothing', async (result) => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'completed', features: { sponsor_checkout: true },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
+    sponsor_tiers: [{ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, sold_out: false }],
+  } as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[`/island-club/tournaments/classic-2027/sponsor?checkout=${result}`]}>
+        <Routes><Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  expect(mount.querySelector('main')?.textContent).toContain('can’t tell whether a payment went through');
+  expect(mount.textContent).not.toMatch(/thank you|no charge/i);
+  expect(mount.querySelector('h1')?.textContent).toBe('Online sponsorships are closed');
+  expect(mount.querySelector('main button, [data-tier-key]')).toBeNull();
+});
+
+it('lands on the level in the address once the levels have loaded', async () => {
+  const scrolled: string[] = [];
+  Element.prototype.scrollIntoView = function scrollIntoView() { scrolled.push(this.id); };
+  window.history.replaceState(null, '', '#level-gold');
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'open', features: { sponsor_checkout: true },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
+    sponsor_tiers: [{ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, sold_out: false }],
+  } as never);
+  try {
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/island-club/tournaments/classic-2027/sponsor#level-gold']}>
+          <Routes><Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} /></Routes>
+        </MemoryRouter>
+      );
+    });
+    expect(scrolled).toEqual(['level-gold']);
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it('ends at the chosen level, not at the top, when "Sponsor a hole" opens the page', async () => {
+  const moves: string[] = [];
+  vi.stubGlobal('scrollTo', () => moves.push('top'));
+  Element.prototype.scrollIntoView = function scrollIntoView() { moves.push(this.id); };
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'crest-classic', status: 'open', features: { sponsor_checkout: true },
+  } as never);
+  let levels: (value: unknown) => void = () => undefined;
+  vi.spyOn(api, 'getSponsorTiers').mockReturnValue(new Promise((resolve) => { levels = resolve; }) as never);
+  const page = '/island-club/tournaments/classic-2027/sponsor#level-hole';
+  try {
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/event']}>
+          <ScrollToTop />
+          <Routes>
+            <Route path="/event" element={<Link to={page}>Sponsor a hole</Link>} />
+            <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    window.history.replaceState(null, '', '#level-hole');
+    await act(async () => { mount.querySelector('a')!.click(); });
+    expect(moves).toEqual(['top']);
+    await act(async () => levels({ sponsor_tiers: [{ id: 1, key: 'hole', label: 'Hole Sponsor', price_cents: 50000, benefits: [], included_player_slots: 0, sold_out: false }] }));
+    expect(moves).toEqual(['top', 'level-hole']);
+  } finally {
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  }
+});
+
+it('gives the skip link a target on the open registration form', async () => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'open', registration_open: true, can_register: true, team_size: 2, features: {},
+  } as never);
+  vi.spyOn(api, 'getTournamentAddOns').mockResolvedValue([] as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/classic-2027/register?org=island-club']}>
+        <Routes><Route path="/:tournamentSlug/register" element={<OrgRegistrationPage />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  expect(mount.querySelector('a[href="#content"]')).toBeTruthy();
+  expect(mount.querySelector('#content')?.textContent).toContain('Team Captain');
+
+  const next = [...mount.querySelectorAll<HTMLButtonElement>('#content button')].find((button) => button.textContent?.startsWith('Next'))!;
+  await act(async () => { next.click(); await new Promise((resolve) => setTimeout(resolve, 30)); });
+  // Pressing Next with something missing takes the keyboard to the first field that needs an answer.
+  expect(document.activeElement?.tagName).toBe('INPUT');
+  expect(document.activeElement?.parentElement?.textContent).toMatch(/required/i);
 });
 
 it('renders an enabled donation form on the charity line', async () => {
@@ -273,4 +421,99 @@ it('offers the raffle from closed charity registration and preserves the local t
   const main = mount.querySelector('[data-line-page="register"][data-line-skin="charity-bright"] main');
   expect(main?.querySelector('a[href="/classic-2027/raffle?org=island-club"]')?.textContent).toBe('View raffle');
   expect(main?.querySelector('form')).toBeNull();
+  // The board leads on a finished event, so the figures stay on the event page.
+  expect(mount.querySelector('header dl')).toBeNull();
+});
+
+it.each([
+  ['a full field', { at_capacity: true, team_size: 1 }],
+  ['a team that needs more spots than are open', { team_size: 4, capacity_summary: { capacity_unit: 'players', max_capacity: 144, remaining: 2, public_remaining: 2, at_capacity: false, public_at_capacity: false } }],
+])('tells a waitlisted team there is nothing to pay on the last step: %s', async (_case, field) => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 78, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', registration_open: true, can_register: true, waitlist_enabled: true, ...field,
+    payment_mode: 'platform_collect', entry_fee: 15000, waiver_enabled: false, features: {},
+  } as never);
+  vi.spyOn(api, 'getTournamentAddOns').mockResolvedValue([] as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/classic-2027/register?org=island-club']}>
+        <Routes><Route path="/:tournamentSlug/register" element={<OrgRegistrationPage />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  const button = (label: string) => [...mount.querySelectorAll<HTMLButtonElement>('#content button')].find((item) => item.textContent?.includes(label));
+  const value = (type: string, index: number, step: number) => ({ email: `sam${step}${index}@example.com`, tel: `671555014${index}`, text: `Sam Sample ${index}` })[type];
+  for (let step = 0; step < 6 && !button('Join Waitlist'); step += 1) {
+    await act(async () => {
+      mount.querySelectorAll<HTMLInputElement>('#content input').forEach((input, index) => {
+        const text = value(input.type, index % 10, step);
+        if (input.type === 'checkbox') { if (!input.checked) input.click(); } else if (text && input.value.length < 8) setNativeValue(input, text);
+      });
+    });
+    await act(async () => { button('Next')!.click(); await new Promise((resolve) => setTimeout(resolve, 30)); });
+  }
+  expect(button('Join Waitlist')).toBeTruthy();
+  expect(mount.textContent).toContain('Nothing to pay now. You pay only if a spot opens for you.');
+  expect(mount.textContent).toContain('Total if a spot opens');
+  expect(mount.textContent).not.toContain('redirected to complete payment');
+});
+
+it('puts the organizer beside the full-field note, on the page and in the window', async () => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 79, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', at_capacity: true, contact_email: 'hello@example.com', contact_phone: '671-555-0142',
+    payment_mode: 'platform_collect', features: { sponsors: true, sponsor_checkout: true },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
+    sponsor_tiers: [{ id: 5, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, max_quantity: 4, remaining_quantity: 2, sold_out: false }],
+  } as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/island-club/tournaments/classic-2027/sponsor']}>
+        <Routes><Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  await flush();
+  const notes = () => [...mount.querySelectorAll('p')].filter((item) => item.textContent?.startsWith('The field is full right now'));
+  expect(notes()).toHaveLength(1);
+  await act(async () => { mount.querySelector<HTMLButtonElement>('button[aria-label^="Sponsor This Tier: Gold"]')!.click(); });
+  expect(notes()).toHaveLength(2);
+  notes().forEach((note) => {
+    expect(note.querySelector('a[href="mailto:hello@example.com"]')).toBeTruthy();
+    expect(note.querySelector('a[href="tel:6715550142"]')).toBeTruthy();
+  });
+});
+
+it.each([
+  ['sponsor', 'success', false, SponsorCheckoutPage],
+  ['sponsor', 'cancelled', false, SponsorCheckoutPage],
+  ['donate', 'success', false, DonationsPage],
+  ['donate', 'cancelled', false, DonationsPage],
+  ['sponsor', 'success', true, SponsorCheckoutPage],
+  ['sponsor', 'cancelled', true, SponsorCheckoutPage],
+  ['donate', 'success', true, DonationsPage],
+  ['donate', 'cancelled', true, DonationsPage],
+] as const)('never takes the address as proof of a payment: %s, %s, page on: %s', async (page, result, open, Page) => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', status: 'open', payment_mode: 'platform_collect', contact_email: 'hello@example.com', features: { sponsor_checkout: open, donations: open },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
+    sponsor_tiers: [{ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, sold_out: false }],
+  } as never);
+  vi.spyOn(api, 'getDonationsSummary').mockResolvedValue({ payment_mode: 'platform_collect', total_raised_cents: 0, donor_count: 0, recent_donations: [] } as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[`/island-club/tournaments/classic-2027/${page}?checkout=${result}`]}>
+        <Routes><Route path={`/:orgSlug/tournaments/:tournamentSlug/${page}`} element={<Page />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  await flush();
+  const note = mount.querySelector('main [role="status"]');
+  expect(note?.textContent).toContain('Back from paying?');
+  expect(note?.textContent).toContain('ask the organizer before you pay again');
+  expect(note?.querySelector('a[href="mailto:hello@example.com"]')).toBeTruthy();
+  expect(mount.textContent).not.toMatch(/thank you|no charge|being confirmed|nothing to pay/i);
+  expect(note?.textContent).not.toContain('receipt');
+  if (!open) expect(mount.querySelector('main form, [data-tier-key]')).toBeNull();
 });

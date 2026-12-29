@@ -11,7 +11,8 @@ const organization = vi.hoisted(() => ({
   slug: 'highland',
   show_homepage_sponsors: false,
   banner_url: '/fixture-banner.jpg',
-  settings: { homepage_mission: 'Supporting local families.' },
+  homepage_config: {} as { artwork_display?: 'showcase_split' },
+  settings: { homepage_mission: 'Supporting local families.', homepage_stats: [{ value: '14', label: 'Events hosted' }, { value: '', label: '' }] },
 }));
 vi.mock('../components/OrganizationProvider', () => ({
   useOrganization: () => ({ organization, isLoading: false }),
@@ -40,6 +41,7 @@ it.each([
   ['charity-bright', false],
 ] as const)('honors the %s homepage sponsor wall setting (%s)', async (theme, enabled) => {
   organization.show_homepage_sponsors = enabled;
+  organization.homepage_config = enabled ? { artwork_display: 'showcase_split' } : {};
   vi.spyOn(api, 'getOrganizationTournaments').mockResolvedValue([{ ...event, theme_preset: theme }]);
   const loadSponsors = vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
     ...event,
@@ -54,12 +56,60 @@ it.each([
     });
     expect(mount.querySelector(`[data-line-page="home"][data-line-skin="${theme}"]`)).toBeTruthy();
     if (theme === 'charity-bright') {
-      expect(mount.querySelector('header figure img')?.getAttribute('src')).toBe('/fixture-banner.jpg');
-      expect(mount.querySelector('header')?.textContent).toContain('Supporting local families.');
+      // The banner shows only once the organizer has chosen how to show artwork.
+      expect(mount.querySelector('#photos img')?.getAttribute('src')).toBe(enabled ? '/fixture-banner.jpg' : undefined);
+      expect(mount.querySelector('#mission')?.textContent).toContain('Supporting local families.');
     }
+    expect(mount.querySelector('header [data-status-pill]')?.textContent).not.toContain('Spring Open');
     expect(loadSponsors).toHaveBeenCalledTimes(enabled ? 1 : 0);
     expect(mount.textContent?.includes('Community Partners')).toBe(enabled);
     expect(mount.textContent?.includes('Fairway Supplies')).toBe(enabled);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it.each([['default-clean', true], ['memorial-formal', true], ['charity-bright', false]] as const)('shows saved homepage highlights on %s (%s)', async (theme, shown) => {
+  vi.spyOn(api, 'getOrganizationTournaments').mockResolvedValue([{ ...event, theme_preset: theme }]);
+  const mount = document.createElement('div');
+  const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MemoryRouter><OrganizationLandingPage /></MemoryRouter>));
+    expect([...mount.querySelectorAll('#highlights dl > div')].map((item) => item.textContent)).toEqual(shown ? ['Events hosted14'] : []);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('gives the course address in the %s home opening', async (theme) => {
+  vi.spyOn(api, 'getOrganizationTournaments').mockResolvedValue([{ ...event, theme_preset: theme, location_name: 'Example Links', location_address: '1 Fairway Road' }]);
+  const mount = document.createElement('div');
+  const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MemoryRouter><OrganizationLandingPage /></MemoryRouter>));
+    expect(mount.querySelector('header')?.textContent).toContain('1 Fairway Road');
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it.each([
+  ['open', { status: 'open', can_register: true, registration_open: true, raffle_enabled: true, features: { sponsor_checkout: true, donations: true } }, ['Register your team', 'About the event'], ['Sponsor', 'Give', 'Raffle']],
+  ['paused', { status: 'closed', can_register: false, registration_open: false, event_date: '2099-05-15', max_capacity: 144, features: { sponsor_checkout: false, donations: false } }, ['Save the date', 'About the event'], []],
+  ['pre-open', { status: 'closed', can_register: false, registration_open: false, registration_opens_at: '2099-03-15', event_date: '2099-05-15', raffle_enabled: true, features: { sponsor_checkout: true, donations: true } }, ['Become a sponsor', 'Save the date'], ['Give', 'Raffle']],
+  ['raffle-only', { status: 'closed', can_register: false, registration_open: false, registration_opens_at: '2099-03-15', event_date: '2099-05-15', raffle_enabled: true, features: { sponsor_checkout: false, donations: false } }, ['Save the date', 'About the event'], ['Raffle']],
+])('opens an %s event with one thing to do and one place to read more', async (state, fields, opening, more) => {
+  vi.spyOn(api, 'getOrganizationTournaments').mockResolvedValue([{ ...event, team_size: 2, ...fields } as Tournament]);
+  const mount = document.createElement('div');
+  const root = createRoot(mount);
+  try {
+    await act(async () => { root.render(<MemoryRouter><OrganizationLandingPage /></MemoryRouter>); });
+    expect([...mount.querySelectorAll('header .sc-actions a')].map((link) => link.textContent)).toEqual(opening);
+    expect([...mount.querySelectorAll('#ways h3')].map((title) => title.textContent)).toEqual(more);
+    // While there is nothing to do but wait, the usual questions are answered on the front page.
+    expect(Boolean(mount.querySelector('#questions'))).toBe(state === 'paused');
+    expect(Boolean(mount.querySelector('#save-the-date'))).toBe(state !== 'open');
+    expect(mount.querySelector('a[href="/spring-open"]')?.textContent).toBeTruthy();
   } finally {
     act(() => root.unmount());
   }

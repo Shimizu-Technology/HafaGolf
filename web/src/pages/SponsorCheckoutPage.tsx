@@ -1,24 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
-  Award,
-  Building2,
-  Check,
   CheckCircle2,
-  ChevronLeft,
   CreditCard,
   FileText,
   Loader2,
   Printer,
   ShieldCheck,
   Upload,
-  Users,
   X,
 } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
-import { PublicHero } from '../components/PublicHero';
 import {
   api,
   PricedSponsorTier,
@@ -26,15 +20,19 @@ import {
   SponsorTiersListResponse,
   Tournament,
 } from '../services/api';
-import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
+import { useApplyBranding } from '../utils/branding';
 import { formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { PublicMessage } from '../components/themes/sites/PublicMessage';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
+import { siteLinks } from '../components/themes/sites/siteLinks';
+import { eventContact, holeBoardNames, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
-import { lineNavLinks, findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
+import { findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
 import { LineTierTable } from '../components/themes/line/LineTierTable';
-import { HoleCard } from '../components/themes/line/Scorecard';
+import { FullFieldNote, HoleBoard, PaymentReturnNote } from '../components/themes/sites/SiteParts';
 
 function formatCurrency(cents: number): string {
   const dollars = cents / 100;
@@ -156,6 +154,38 @@ export function SponsorCheckoutPage() {
     };
   }, [orgLoading, paramOrgSlug, orgSlug, tournamentSlug]);
 
+  // "Sponsor a hole" opens at that level, not at the top of the list.
+  useEffect(() => {
+    if (tiersData && window.location.hash.startsWith('#level-')) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [tiersData]);
+
+  // The panel takes the keyboard while it is open, Escape closes it, and focus goes back to the button that opened it.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const panelOpen = Boolean(selectedTier);
+  const busy = useRef(false);
+  busy.current = submitting;
+  useEffect(() => {
+    if (!panelOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy.current) setSelectedTier(null);
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const stops = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input, textarea, a[href]')];
+      const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+      if (document.activeElement !== edge && !(event.shiftKey && document.activeElement === dialogRef.current)) return;
+      event.preventDefault();
+      (event.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      opener?.focus?.();
+    };
+  }, [panelOpen]);
+
   const isOfflineMode = tiersData?.payment_mode === 'offline';
   const allowCheckInvoice = tiersData?.allow_sponsor_check_invoice !== false;
 
@@ -213,92 +243,50 @@ export function SponsorCheckoutPage() {
     }
   };
 
-  if (orgLoading || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-600 mx-auto" />
-          <p className="mt-4 text-sm text-neutral-500">Loading sponsorship opportunities...</p>
-        </div>
-      </div>
-    );
-  }
+  if (orgLoading || loading) return <PublicMessage loading title="Loading sponsor levels" />;
 
   const backHref = tournament ? `/${tournament.slug}` : '/';
+  const logos = brandingLogos(branding);
+  const logo = siteLogo(pack.id, logos.logoUrl, logos.reversedLogoUrl);
 
-  if (pack.line?.opening === 'mission' && featureDisabled && tournament) {
+  // Checkout switched off, or on with no level to choose: either way nothing can be sponsored here today.
+  const nothingToSponsor = tiersData?.sponsor_tiers.length === 0 && !generatedInvoice;
+  // From the morning of play nobody can promise a sign or a playing spot, so the organizer takes it from here.
+  const played = Boolean(tournament) && ['live', 'finished'].includes(sitePhase(tournament!));
+  // An invoice made on this page is still shown, without anything new to buy.
+  if ((featureDisabled || nothingToSponsor || (played && !generatedInvoice)) && tournament) {
     return (
       <LineClosedPage
         skin={pack.line.skin}
         page="sponsor"
         orgName={organization?.name || tournament.name}
-        logoUrl={branding.reversedLogoUrl || branding.organizationLogoUrl}
+        logoUrl={logo.url}
+        logoOnPlate={logo.plate}
         homeTo={withPreservedOrgParam('/', search)}
         backTo={withPreservedOrgParam(backHref, search)}
-        links={lineNavLinks(tournament, {
-          event: withPreservedOrgParam(backHref, search),
-          sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
-          donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
-        })}
-        title="Sponsorship Checkout Unavailable"
-        message="Online sponsorship checkout is not currently enabled for this tournament."
+        links={siteNav(tournament, siteLinks(orgSlug, tournament.slug, search))}
+        tournament={tournament}
+        contact={orgContact(organization)}
+        result={checkoutState}
       />
-    );
-  }
-
-  if (featureDisabled) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-6">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-200 p-8 text-center shadow-sm">
-          <Award className="w-10 h-10 text-neutral-300 mx-auto mb-4" />
-          <h1 className="text-xl font-semibold text-neutral-900">Sponsorship Checkout Unavailable</h1>
-          <p className="mt-2 text-sm text-neutral-600">
-            Online sponsorship checkout is not currently enabled for this tournament.
-          </p>
-          <Link
-            to={backHref}
-            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-brand-600 text-brand-foreground hover:bg-brand-700 transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Tournament
-          </Link>
-        </div>
-      </div>
     );
   }
 
   if (error || !tournament) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-6">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-200 p-8 text-center shadow-sm">
-          <AlertCircle className="w-10 h-10 text-neutral-300 mx-auto mb-4" />
-          <h1 className="text-xl font-semibold text-neutral-900">Unable to Load Sponsorships</h1>
-          <p className="mt-2 text-sm text-neutral-600">{error || 'Tournament not found.'}</p>
-          <Link
-            to="/"
-            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-brand-600 text-brand-foreground hover:bg-brand-700 transition-colors"
-          >
-            Back to Events
-          </Link>
-        </div>
-      </div>
+      <PublicMessage title="Unable to Load Sponsorships" action={{ label: 'Back to events', to: withPreservedOrgParam('/', search) }}>
+        {error || 'Tournament not found.'}
+      </PublicMessage>
     );
   }
 
   const tiers = tiersData?.sponsor_tiers || [];
+  const askContact = eventContact(tournament, organization);
   const taxEnabled = Boolean(tiersData?.tax_receipt_enabled);
   const fmvPerPlayer = tiersData?.fmv_per_player_cents ?? 0;
   const canSelfReserve = !isOfflineMode || allowCheckInvoice;
-  const isLine = Boolean(pack.line);
-  const lineLinks = {
-    hub: withPreservedOrgParam('/', search),
-    event: withPreservedOrgParam(backHref, search),
-    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
-    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
-  };
-  const lineLogoUrl = (pack.line?.opening === 'mission' && branding.reversedLogoUrl)
-      || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
-  const lineHoleTier = isLine ? findHoleTier(tiers) : null;
+  const lineLinks = siteLinks(orgSlug, tournament.slug, search);
+  const lineHoleTier = findHoleTier(tiers);
   const tierActionLabel = (tier: PricedSponsorTier) =>
     tier.sold_out
       ? 'Sold Out'
@@ -311,59 +299,35 @@ export function SponsorCheckoutPage() {
   return (
     <div
       data-line-skin={pack.line?.skin}
-      data-line-page={isLine ? 'sponsor' : undefined}
-      className={`min-h-screen ${isLine ? 'line-root' : pack.surfaces.pageClass} print:bg-white`}
+      data-line-page="sponsor"
+      className="line-root st-root print:bg-white"
       data-theme-pack={pack.id}
     >
-      {isLine && (
-        <div className="print:hidden">
-          <LinePageHeader
-            orgName={organization?.name || tournament.name}
-            logoUrl={lineLogoUrl}
-            homeTo={lineLinks.hub}
-            links={lineNavLinks(tournament, lineLinks)}
-            backTo={lineLinks.event}
-            backLabel={tournament.name}
-            eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
-            title="Become a Sponsor"
-            subtitle={`Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
-          />
-        </div>
-      )}
-      <div className={isLine ? 'hidden' : 'print:hidden'}>
-        <PublicHero
-          imageUrl={branding.bannerUrl}
-          imageAlt={`${tournament.name} sponsorship banner`}
-          containerClassName="min-h-[220px]"
-          contentClassName={pack.hero.contentWrapperClass}
-          themePack={pack}
-        >
-          <div className="max-w-3xl">
-            <Link
-              to={backHref}
-              className="inline-flex items-center gap-1 text-sm text-white/75 hover:text-white transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Back to {tournament.name}
-            </Link>
-            <div className={`mt-4 ${pack.hero.accentRuleClass}`} />
-            <h1 className={`mt-3 ${pack.typography.heroTitleClass}`}>Become a Sponsor</h1>
-            <p className={pack.typography.heroSubtitleClass}>
-              Support {organization?.name || tournament.name}
-              {tournament.event_date ? ` · ${formatEventDate(tournament.event_date)}` : ''}
-            </p>
-          </div>
-        </PublicHero>
+      <div className="print:hidden">
+        <LinePageHeader
+          orgName={organization?.name || tournament.name}
+          logoUrl={logo.url}
+          logoOnPlate={logo.plate}
+          homeTo={lineLinks.hub}
+          links={siteNav(tournament, lineLinks)}
+          backTo={lineLinks.event}
+          backLabel={tournament.name}
+          eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
+          title={played ? 'Your sponsorship' : 'Become a Sponsor'}
+          subtitle={played ? undefined
+            : `Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
+        />
       </div>
-
       <main
-        className={`${isLine ? 'max-w-6xl px-5 sm:px-8 py-12 sm:py-16' : 'max-w-5xl px-6 lg:px-8 py-12'} mx-auto print:py-0 print:px-0 print:max-w-none`}
+        id="content"
+        tabIndex={-1}
+        className="st-in py-12 sm:py-16 print:max-w-none print:px-0 print:py-0"
       >
         {/* Printable Itemized Check Invoice */}
         {generatedInvoice && (
           <section
             data-testid="sponsor-check-invoice"
-            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none${isLine ? ' line-on-paper' : ''}`}
+            className={`mb-10 rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden print:border-0 print:shadow-none print:rounded-none line-on-paper`}
           >
             <div className="bg-emerald-50 border-b border-emerald-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
               <div className="flex items-start gap-2.5 text-sm text-emerald-900">
@@ -534,39 +498,9 @@ export function SponsorCheckoutPage() {
         )}
 
         <div className={generatedInvoice ? 'print:hidden' : undefined}>
-          {checkoutState === 'success' && (
-            <div className="mb-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-              <div className="text-sm text-emerald-900">
-                <p className="font-semibold">Thank you for your sponsorship!</p>
-                <p className="mt-1 text-emerald-800">
-                  Your payment is being confirmed. If your tier includes player slots, you will receive a
-                  Sponsor Portal access link at your contact email to enter your players.
-                </p>
-                <Link
-                  to="/sponsor-portal"
-                  className="mt-2 inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
-                >
-                  Open Sponsor Portal
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </div>
-          )}
+          <PaymentReturnNote result={checkoutState} kind="sponsor" contact={askContact} />
 
-          {checkoutState === 'cancelled' && (
-            <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3 text-sm text-amber-900">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">Checkout was cancelled</p>
-                <p className="mt-1 text-amber-800">
-                  No charge was made. Choose a sponsorship tier below whenever you are ready.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {isOfflineMode && !allowCheckInvoice && (
+          {isOfflineMode && !allowCheckInvoice && !played && (
             <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3 text-sm text-amber-900">
               <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
@@ -581,13 +515,17 @@ export function SponsorCheckoutPage() {
             </div>
           )}
 
-          {isLine && tiers.length > 0 ? (
+          {played ? (
+            <p className="line-on-paper text-lg line-muted">Online sponsorships are closed for this event.</p>
+          ) : tiers.length > 0 ? (
             <div className="line-on-paper">
+              <FullFieldNote tournament={tournament} tiers={tiers} contact={askContact} />
               <LineTierTable
                 tiers={tiers}
                 renderAction={(tier) => (
                   <button
                     type="button"
+                    aria-label={`${tierActionLabel(tier)}: ${tier.label}, ${formatCurrency(tier.price_cents)}`}
                     disabled={tier.sold_out || !canSelfReserve}
                     onClick={() => openTierModal(tier)}
                     className={`line-btn w-full ${tier.sold_out || !canSelfReserve ? 'line-btn--ghost' : 'line-btn--outline'}`}
@@ -598,12 +536,10 @@ export function SponsorCheckoutPage() {
               />
               {lineHoleTier && (
                 <div className="mt-14">
-                  <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">The hole card</h2>
+                  <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">Tee boxes</h2>
                   <div className="mt-6">
-                    <HoleCard
-                      totalHoles={tournament.total_holes}
-                      caption={holeTierCaption(lineHoleTier, tournament.total_holes)}
-                    />
+                    <HoleBoard tier={lineHoleTier} totalHoles={tournament.total_holes} sponsors={holeBoardNames(tournament, lineHoleTier)} />
+                    <p className="mt-4 text-lg line-muted">{holeTierCaption(lineHoleTier, tournament.total_holes)}</p>
                   </div>
                 </div>
               )}
@@ -614,109 +550,27 @@ export function SponsorCheckoutPage() {
                 </p>
               )}
             </div>
-          ) : tiers.length === 0 ? (
-            <div className={`${pack.surfaces.cardClass} p-12 text-center`}>
-              <Building2 className="w-10 h-10 text-neutral-300 mx-auto mb-3" />
-              <h2 className="text-lg font-semibold text-neutral-900">No Online Tiers Available Yet</h2>
-              <p className="mt-2 text-sm text-neutral-500">
+          ) : (
+            <div className="line-on-paper">
+              <h2 className="line-heading text-3xl text-[color:var(--line-brand)] sm:text-4xl">No sponsor levels online yet</h2>
+              <p className="mt-3 max-w-xl text-lg line-muted">
                 Sponsorship packages for this event are being finalized. Please contact the organizer for details.
               </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {tiers.map((tier) => (
-                <div
-                  key={tier.id}
-                  className={`${pack.surfaces.cardClass} flex flex-col justify-between overflow-hidden`}
-                >
-                  <div>
-                    <div className={pack.surfaces.cardAccentBarClass} />
-                    <div className="p-6">
-                      <div className="flex items-start justify-between gap-3">
-                        <h2 className="text-lg font-bold text-neutral-900">{tier.label}</h2>
-                        {tier.sold_out ? (
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-neutral-200 text-neutral-600 shrink-0">
-                            Sold Out
-                          </span>
-                        ) : tier.remaining_quantity !== null ? (
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 shrink-0">
-                            {tier.remaining_quantity} left
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <p className="mt-3 text-3xl font-bold tracking-tight text-brand-700">
-                        {formatCurrency(tier.price_cents)}
-                      </p>
-
-                      {tier.included_player_slots > 0 && (
-                        <div className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-brand-50 text-brand-700">
-                          <Users className="w-3.5 h-3.5" />
-                          Includes {tier.included_player_slots} player{' '}
-                          {tier.included_player_slots === 1 ? 'slot' : 'slots'}
-                        </div>
-                      )}
-
-                      {tier.description && (
-                        <p className="mt-3 text-sm text-neutral-600 leading-relaxed">{tier.description}</p>
-                      )}
-
-                      {tier.benefits.length > 0 && (
-                        <ul className="mt-5 space-y-2 text-sm text-neutral-700">
-                          {tier.benefits.map((benefit, index) => (
-                            <li key={index} className="flex items-start gap-2">
-                              <Check className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
-                              <span>{benefit}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="p-6 pt-0">
-                    <button
-                      type="button"
-                      disabled={tier.sold_out || !canSelfReserve}
-                      onClick={() => openTierModal(tier)}
-                      className={`w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold transition-colors ${
-                        tier.sold_out || !canSelfReserve
-                          ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed'
-                          : 'bg-brand-600 text-brand-foreground hover:bg-brand-700'
-                      }`}
-                    >
-                      {isOfflineMode && allowCheckInvoice ? (
-                        <FileText className="w-4 h-4" />
-                      ) : (
-                        <CreditCard className="w-4 h-4" />
-                      )}
-                      {tier.sold_out
-                        ? 'Sold Out'
-                        : !canSelfReserve
-                          ? 'Contact Organizer to Sponsor'
-                          : isOfflineMode
-                            ? 'Reserve & Generate Invoice'
-                            : 'Sponsor This Tier'}
-                    </button>
-                  </div>
-                </div>
-              ))}
             </div>
           )}
         </div>
       </main>
 
-      {isLine && (
-        <div className="print:hidden">
-          <LineFooter
-            orgName={organization?.name || tournament.name}
-            logoUrl={lineLogoUrl}
-            description={organization?.description}
-            homeTo={lineLinks.hub}
-            links={lineNavLinks(tournament, lineLinks)}
-          />
-        </div>
-      )}
+      <div className="print:hidden">
+        <LineFooter
+          orgName={organization?.name || tournament.name}
+          logoUrl={logo.url}
+          logoOnPlate={logo.plate}
+          homeTo={lineLinks.hub}
+          links={siteNav(tournament, lineLinks)}
+          contact={orgContact(organization)}
+        />
+      </div>
 
       {selectedTier && (
         <div
@@ -724,7 +578,12 @@ export function SponsorCheckoutPage() {
           onClick={() => !submitting && setSelectedTier(null)}
         >
           <div
-            className={`bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto${isLine ? ' line-on-paper' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sponsor-checkout-title"
+            ref={dialogRef}
+            tabIndex={-1}
+            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto line-on-paper focus:outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 mb-4">
@@ -732,18 +591,21 @@ export function SponsorCheckoutPage() {
                 <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
                   Sponsorship Checkout
                 </p>
-                <h2 className="text-xl font-bold text-neutral-900 mt-0.5">
+                <h2 id="sponsor-checkout-title" className="text-xl font-bold text-neutral-900 mt-0.5">
                   {selectedTier.label} — {formatCurrency(selectedTier.price_cents)}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => !submitting && setSelectedTier(null)}
-                className="p-2 rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600"
+                aria-label="Close"
+                className="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-neutral-600 hover:bg-neutral-100"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <FullFieldNote tournament={tournament} tiers={[selectedTier]} contact={askContact} className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950" />
 
             {checkoutError && (
               <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
@@ -762,14 +624,14 @@ export function SponsorCheckoutPage() {
                   className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${
                     paymentChoice === 'card'
                       ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-600/20'
-                      : 'border-neutral-200 hover:bg-neutral-50'
+                      : 'border-neutral-500 hover:bg-neutral-50'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
                     <CreditCard className="w-4 h-4 text-brand-600" />
                     Pay Online by Card
                   </div>
-                  <p className="text-xs text-neutral-500">Instant confirmation &amp; portal access</p>
+                  <p className="text-xs text-neutral-600">Instant confirmation &amp; portal access</p>
                 </button>
                 <button
                   type="button"
@@ -779,74 +641,78 @@ export function SponsorCheckoutPage() {
                   className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${
                     paymentChoice === 'check'
                       ? 'border-brand-600 bg-brand-50/70 ring-1 ring-brand-600/20'
-                      : 'border-neutral-200 hover:bg-neutral-50'
+                      : 'border-neutral-500 hover:bg-neutral-50'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
                     <FileText className="w-4 h-4 text-brand-600" />
                     Reserve &amp; Pay by Check
                   </div>
-                  <p className="text-xs text-neutral-500">Holds tier &amp; generates invoice</p>
+                  <p className="text-xs text-neutral-600">Holds tier &amp; generates invoice</p>
                 </button>
               </div>
             )}
 
             <form onSubmit={handleCheckoutSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                <label htmlFor="sponsor-name" className="block text-sm font-medium text-neutral-700 mb-1">
                   Company or Sponsor Name *
                 </label>
                 <input
+                  id="sponsor-name"
                   type="text"
                   required
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="Acme Island Builders"
-                  className="w-full rounded-xl border border-neutral-300 px-3.5 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  className="line-input"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                <label htmlFor="sponsor-email" className="block text-sm font-medium text-neutral-700 mb-1">
                   Contact Email *{' '}
-                  <span className="text-xs font-normal text-neutral-400">
+                  <span className="text-xs font-normal text-neutral-600">
                     (used for receipt &amp; Sponsor Portal access)
                   </span>
                 </label>
                 <input
+                  id="sponsor-email"
                   type="email"
                   required
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                   placeholder="sponsor@company.com"
-                  className="w-full rounded-xl border border-neutral-300 px-3.5 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  className="line-input"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
-                  Website URL <span className="text-xs font-normal text-neutral-400">(optional)</span>
+                <label htmlFor="sponsor-website" className="block text-sm font-medium text-neutral-700 mb-1">
+                  Website URL <span className="text-xs font-normal text-neutral-600">(optional)</span>
                 </label>
                 <input
+                  id="sponsor-website"
                   type="url"
                   value={websiteUrl}
                   onChange={(e) => setWebsiteUrl(e.target.value)}
                   placeholder="https://company.com"
-                  className="w-full rounded-xl border border-neutral-300 px-3.5 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  className="line-input"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                <label htmlFor="sponsor-note" className="block text-sm font-medium text-neutral-700 mb-1">
                   Short Recognition Note{' '}
-                  <span className="text-xs font-normal text-neutral-400">(optional)</span>
+                  <span className="text-xs font-normal text-neutral-600">(optional)</span>
                 </label>
                 <textarea
+                  id="sponsor-note"
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Optional tagline or recognition message"
-                  className="w-full rounded-xl border border-neutral-300 px-3.5 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  className="line-input"
                 />
               </div>
 
@@ -854,10 +720,10 @@ export function SponsorCheckoutPage() {
                 <>
                   <div>
                     <label className="block text-sm font-medium text-neutral-700 mb-1">
-                      Company Logo <span className="text-xs font-normal text-neutral-400">(optional, PNG/JPEG/SVG)</span>
+                      Company Logo <span className="text-xs font-normal text-neutral-600">(optional, PNG/JPEG/SVG)</span>
                     </label>
                     <div className="flex items-center gap-3">
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-neutral-300 bg-neutral-50 px-3.5 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-100">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-neutral-500 bg-neutral-50 px-3.5 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-100">
                         <Upload className="w-4 h-4 text-brand-600" />
                         {logoFile ? 'Change Logo' : 'Upload Logo'}
                         <input
@@ -924,14 +790,14 @@ export function SponsorCheckoutPage() {
                   type="button"
                   disabled={submitting}
                   onClick={() => setSelectedTier(null)}
-                  className="px-4 py-2.5 rounded-xl border border-neutral-300 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+                  className="min-h-[48px] px-4 py-2.5 rounded-xl border border-neutral-500 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 text-brand-foreground text-sm font-semibold hover:bg-brand-700 disabled:opacity-50"
+                  className="inline-flex min-h-[48px] items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 text-brand-foreground text-sm font-semibold hover:bg-brand-700 disabled:opacity-50"
                 >
                   {submitting ? (
                     <>

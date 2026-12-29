@@ -46,3 +46,6 @@ marianas-open/
 # Playwright test artifacts
 web/test-results/
 web/playwright-report/
+
+# Design preview build
+web/preview-dist/

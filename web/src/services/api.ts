@@ -1149,8 +1149,10 @@ export class ApiClient {
     }));
   }
 
-  async getOrganizationTournament(orgSlug: string, tournamentSlug: string): Promise<Tournament> {
-    return this.request(`/api/v1/organizations/${orgSlug}/tournaments/${tournamentSlug}`, {}, false);
+  /** `fresh` asks for an address no cache has seen, so the service worker can't answer a failed read with a saved copy. */
+  async getOrganizationTournament(orgSlug: string, tournamentSlug: string, { fresh = false } = {}): Promise<Tournament> {
+    const path = `/api/v1/organizations/${orgSlug}/tournaments/${tournamentSlug}`;
+    return fresh ? this.request(`${path}?fresh=${Date.now()}`, { cache: 'no-store' }, false) : this.request(path, {}, false);
   }
 
   async getMyOrganizations(): Promise<Organization[]> {

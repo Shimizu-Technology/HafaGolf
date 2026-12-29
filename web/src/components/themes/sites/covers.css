@@ -1,0 +1,787 @@
+/*
+ * The four template openings. Each one sizes to its own container, never the
+ * window, so the same component works full width and inside a phone preview.
+ */
+.sc {
+  container: cover / inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.sc-in {
+  position: relative;
+  z-index: 2;
+  width: min(100% - 2.5rem, 76rem);
+  margin-inline: auto;
+}
+.sc :is(h1, p, dl, dd, figure) {
+  margin: 0;
+}
+.sc-title {
+  --room: calc(100cqw - 2.5rem);
+  font-size: min(var(--size), calc(var(--room) / (var(--word, 1) * var(--letter, 0.6))));
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.sc--program .sc-title { font-size: inherit; }
+.sc-honoree { font-size: min(var(--size), calc(var(--room) / (var(--word, 1) * var(--letter, 0.6)))); }
+.sc .sc-title[data-marks] {
+  line-height: 1.08;
+}
+.sc .sc-text {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sc--program .sc-title {
+  max-width: 100%;
+}
+.sc-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.sc-status > span {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.sc-when > span { display: block; }
+.sc .sc-terms > span { display: inline-block; }
+@container cover (min-width: 760px) {
+  .sc:not(.sc--program) .sc-when > span { display: inline; }
+  .sc:not(.sc--program) .sc-when:not(.sc-terms) > span + span::before { content: '· '; }
+}
+.sc-event {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.sc-progress {
+  width: min(100%, 24rem);
+  font-size: 0.95rem;
+}
+.sc-progress > div {
+  margin-top: 0.45rem;
+  height: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.sc-progress span {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: rgb(var(--accent-400-rgb));
+}
+.sc figcaption {
+  padding: 0.4rem 0.7rem;
+  background: #fff;
+  color: #16211c;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.sc .sc-note {
+  font-size: 0.875rem;
+}
+
+/* ------------------------------------------------ yardage book */
+.sc--yardage {
+  background: #fff;
+  color: #16211c;
+  font-family: 'Yardage', 'Yardage Fallback', Arial, sans-serif;
+}
+.sc--yardage .sc-text {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.6rem 0 1.75rem;
+}
+.sc--yardage .sc-status {
+  color: rgb(var(--brand-700-rgb));
+}
+.sc--yardage .sc-title {
+  font-family: inherit;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  word-spacing: 0.03em;
+  line-height: 0.96;
+  --size: 2.6rem;
+}
+.sc--yardage .sc-title[data-step='s'] { --size: 3.5rem; }
+.sc--yardage .sc-title[data-step='m'] { --size: 3.1rem; }
+.sc--yardage .sc-title[data-step='xl'] { --size: 2.05rem; line-height: 1; }
+.sc--yardage :is(.sc-edition, .sc-when, .sc-lead) {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  color: #45534c;
+}
+.sc--yardage .sc-lead {
+  max-width: 38ch;
+}
+.sc--yardage .sc-actions {
+  margin-top: 0.35rem;
+}
+.sc-plan {
+  position: relative;
+  margin-inline: -1.25rem !important;
+}
+.sc-plan-art {
+  position: relative;
+  aspect-ratio: 1080 / 1400;
+  background: #55762f url('../../../assets/course/yardage-hole.webp') center / 100% 100%;
+}
+.sc-plan-art svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sc-flight {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.6;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.55));
+}
+.sc-ball,
+.sc-pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
+.sc-pin {
+  background: rgb(var(--brand-600-rgb));
+  outline: 3px solid #fff;
+}
+.sc-callouts > div {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  max-width: 11.5rem;
+  background: #fff;
+  color: #16211c;
+  padding: 0.55rem 0.8rem 0.6rem;
+  transform: translate(1.6rem, -50%);
+  box-shadow: 0 2px 10px rgb(8 25 15 / 0.28);
+}
+.sc-callouts > div::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 1.3rem;
+  height: 2px;
+  margin-top: -1px;
+  background: #fff;
+}
+.sc-callouts > :is([data-spot='turn'], [data-spot='tee']) {
+  transform: translate(calc(-100% - 1.6rem), -50%);
+}
+.sc-callouts > :is([data-spot='turn'], [data-spot='tee'])::before {
+  right: auto;
+  left: 100%;
+}
+/* The start sits near the foot of the drawing, so its label rides up clear of the caption. */
+@container cover (max-width: 759px) {
+  .sc-callouts > [data-spot='tee'] { transform: translate(calc(-100% - 1.6rem), -72%); }
+  .sc-callouts > [data-spot='tee']::before { top: 72%; }
+}
+@container cover (min-width: 760px) {
+  .sc-callouts > [data-spot='tee'] { transform: translate(1.6rem, -50%); }
+  .sc-callouts > [data-spot='tee']::before { right: 100%; left: auto; }
+}
+.sc-callouts dt {
+  font-size: 0.875rem;
+  color: #55635b;
+  line-height: 1.2;
+}
+.sc-callouts dd {
+  font-size: 1.3rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.sc-callouts .sc-callout-detail {
+  margin-top: 0.15rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #55635b;
+}
+.sc--yardage figcaption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+@container cover (min-width: 760px) {
+  .sc--yardage .sc-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(2rem, 5cqw, 5rem);
+  }
+  .sc--yardage .sc-text {
+    align-content: center;
+    gap: 1.15rem;
+    padding: 2rem 0 3.5rem;
+  }
+  .sc--yardage .sc-title { --size: clamp(3.2rem, 6cqw, 5.4rem) !important; }
+  .sc--yardage .sc-title[data-step='s'] { --size: clamp(4rem, 8.2cqw, 7.4rem) !important; }
+  .sc--yardage .sc-title[data-step='l'] { --size: clamp(2.7rem, 5.1cqw, 4.6rem) !important; }
+  .sc--yardage .sc-title[data-step='xl'] { --size: clamp(2.2rem, 3.8cqw, 3.4rem) !important; }
+  .sc--yardage :is(.sc-edition, .sc-when, .sc-lead) { font-size: 1.2rem; }
+  .sc-plan {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-inline: 0 calc(-1 * (100cqw - min(100cqw - 2.5rem, 76rem)) / 2) !important;
+  }
+  .sc-plan-art {
+    height: 100%;
+    max-height: 54rem;
+    margin-left: auto;
+  }
+  .sc-callouts dd { font-size: 1.6rem; }
+  /* The figures below the opening already carry these. */
+  .sc-terms[data-below] { display: none; }
+}
+/* On a tablet the hole is too narrow to pin labels to, so they sit under it. */
+@container cover (min-width: 760px) and (max-width: 1039px) {
+  .sc-plan { padding-bottom: 12rem; }
+  .sc-plan-art { height: auto; }
+  .sc--yardage .sc-callouts { position: absolute; inset: 100% 0 auto; display: grid; padding-top: 0.5rem; }
+  .sc--yardage .sc-callouts > div { position: static; display: grid; grid-template-columns: 3.75rem minmax(0, 1fr); align-items: baseline; max-width: none; transform: none !important; box-shadow: none; }
+  .sc--yardage .sc-callouts > div::before { content: none; }
+  .sc--yardage .sc-callouts dd { font-size: 1.3rem; }
+  .sc--yardage .sc-callouts .sc-callout-detail { grid-column: 2; margin: 0; font-size: 0.95rem; }
+  .sc--yardage figcaption { top: 0; bottom: auto; }
+}
+
+/* ------------------------------------------------ the flag */
+.sc--flag {
+  --sea: rgb(var(--brand-600-rgb));
+  background: var(--sea);
+  color: #fff;
+  font-family: 'Poster', 'Poster Fallback', Arial, sans-serif;
+}
+.sc--flag .sc-text {
+  display: grid;
+  gap: 0.7rem;
+  padding: calc(67cqw - 4.25rem) 0 2rem;
+}
+.sc--flag .sc-title {
+  font-family: inherit;
+  font-weight: 800;
+  letter-spacing: -0.027em;
+  word-spacing: 0.03em;
+  line-height: 0.94;
+  --size: 3.15rem;
+}
+.sc--flag .sc-title[data-step='s'] { --size: 4.1rem; }
+.sc--flag .sc-title[data-step='m'] { --size: 3.7rem; }
+.sc--flag .sc-title[data-step='xl'] { --size: 2.3rem; line-height: 0.96; }
+.sc--flag :is(.sc-lead, .sc-when) {
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  font-weight: 500;
+  max-width: 34ch;
+}
+.sc--flag .sc-status > span {
+  background: rgb(var(--accent-400-rgb));
+}
+.sc--flag .sc-actions {
+  margin-top: 0.4rem;
+}
+.sc-sea {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.sc-sea-art {
+  position: absolute;
+  inset: 0 0 auto;
+  aspect-ratio: 900 / 800;
+  background: url('../../../assets/course/cove-tall.webp') 50% 31% / 100% auto;
+}
+.sc-sea-art::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0 -2px;
+  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.92) 4%, rgb(var(--brand-700-rgb) / 0.72) 11%, rgb(var(--brand-600-rgb) / 0) 28%, rgb(var(--brand-600-rgb) / 0) 52%, rgb(var(--brand-600-rgb) / 0.9) 70%, var(--sea) 92%);
+}
+.sc-flag {
+  --u: 0.84cqw;
+  position: absolute;
+  left: var(--tx);
+  top: 62%;
+  width: 0;
+  height: 0;
+}
+.sc-flag-pole {
+  position: absolute;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  height: calc(45 * var(--u));
+  border-radius: 3px;
+  background: linear-gradient(90deg, #fff 45%, #c9d3dc);
+}
+.sc-flag-shadow {
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: calc(34 * var(--u));
+  height: 7px;
+  transform-origin: left center;
+  transform: rotate(24deg);
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgb(4 24 12 / 0.55), rgb(4 24 12 / 0));
+}
+.sc-flag-cloth {
+  position: absolute;
+  bottom: calc(14.5 * var(--u));
+  right: 2px;
+  width: calc(46 * var(--u));
+  height: calc(30.5 * var(--u));
+  transform-origin: right center;
+  color: rgb(var(--accent-foreground-rgb));
+}
+.sc-flag-cloth svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: rgb(var(--accent-600-rgb));
+  filter: drop-shadow(0 calc(1.4 * var(--u)) calc(1.8 * var(--u)) rgb(2 30 60 / 0.35));
+}
+.sc-flag-cloth .sc-flag-fold {
+  fill: rgb(255 255 255 / 0.16);
+}
+.sc-flag-cloth p {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1.8 * var(--u));
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.sc-flag-cloth span { font-size: calc(9.5 * var(--u)); }
+.sc-flag-cloth strong { font-size: calc(19 * var(--u)); font-weight: 800; }
+.sc-flag-cloth strong:only-child { font-size: calc(14 * var(--u)); }
+@container cover (min-width: 760px) {
+  .sc--flag .sc-in { min-height: clamp(38rem, 54cqw, 52rem); }
+  .sc--flag .sc-text { gap: 1.1rem; width: 50%; padding: clamp(2.5rem, 7cqw, 6rem) 0 3rem; }
+  .sc-flag-pole { height: calc(60 * var(--u)); }
+  .sc-flag-cloth { bottom: calc(29 * var(--u)); }
+  .sc--flag .sc-title { --size: clamp(4rem, 8.6cqw, 7.2rem) !important; }
+  .sc--flag .sc-title[data-step='l'] { --size: clamp(3.4rem, 6.2cqw, 6rem) !important; }
+  .sc--flag .sc-title[data-step='xl'] { --size: clamp(2.6rem, 4.4cqw, 4.2rem) !important; }
+  .sc--flag :is(.sc-lead, .sc-when) { font-size: 1.25rem; }
+  .sc-sea-art {
+    aspect-ratio: 2000 / 1250;
+    top: 0;
+    bottom: auto;
+    background: url('../../../assets/course/cove-wide.webp') center / 100% 100%;
+  }
+  .sc-sea-art::before {
+    background: linear-gradient(rgb(var(--brand-700-rgb) / 0.95) 5%, rgb(var(--brand-700-rgb) / 0.78) 10%, rgb(var(--brand-700-rgb) / 0) 24%), linear-gradient(98deg, var(--sea) 12%, rgb(var(--brand-600-rgb) / 0.93) 38%, rgb(var(--brand-600-rgb) / 0.6) 50%, rgb(var(--brand-600-rgb) / 0) 68%);
+  }
+  .sc-flag { --u: 0.45cqw; left: var(--wx); top: var(--wy); }
+}
+/* Between a phone and a desktop the words run longer than the picture, so it melts into the sea. */
+@container cover (min-width: 760px) and (max-width: 1199px) {
+  .sc-sea-art::before {
+    background: linear-gradient(rgb(var(--brand-600-rgb) / 0) 62%, var(--sea) 98%), linear-gradient(rgb(var(--brand-700-rgb) / 0.95) 5%, rgb(var(--brand-700-rgb) / 0.78) 10%, rgb(var(--brand-700-rgb) / 0) 24%), linear-gradient(98deg, var(--sea) 12%, rgb(var(--brand-600-rgb) / 0.93) 38%, rgb(var(--brand-600-rgb) / 0.45) 54%, rgb(var(--brand-600-rgb) / 0) 68%);
+  }
+}
+
+/* ------------------------------------------------ the program */
+.sc--program {
+  background: #f0e3c8;
+  color: rgb(var(--brand-950-rgb));
+  font-family: 'Program Text', 'Program Text Fallback', Georgia, serif;
+  text-align: center;
+}
+/* Taller than the opening, so the horizon sits under the words and the light falls on the actions. */
+.sc-dawn {
+  position: absolute;
+  inset: 0 0 -28%;
+  z-index: 0;
+  background: url('../../../assets/course/horizon-tall.webp') center top / cover;
+}
+.sc-dawn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(251 245 230 / 0.78), rgb(251 243 224 / 0.62) 38%, rgb(251 243 224 / 0.2) 56%, rgb(251 243 224 / 0) 66%);
+}
+.sc--program .sc-in {
+  display: flex;
+  min-height: 43rem;
+  flex-direction: column;
+}
+.sc--program .sc-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 2.25rem 0 3rem;
+}
+.sc--program .sc-edition {
+  font-size: 1.25rem;
+}
+.sc--program .sc-title {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+.sc-honoree {
+  display: block;
+  font-family: 'Program Caps', 'Program Caps Fallback', Georgia, serif;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.08;
+  --size: 2.6rem;
+}
+[data-step='l'] > .sc-honoree { --size: 2.1rem; }
+[data-step='xl'] > .sc-honoree { --size: 1.75rem; line-height: 1.15; }
+.sc-rest {
+  display: block;
+  margin-top: 0.7rem;
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+.sc-lockup img {
+  display: block;
+  width: min(100%, 34rem);
+  margin-inline: auto;
+}
+.sc-ornament {
+  width: 9rem;
+  height: 5px;
+  margin: 0.5rem 0 0.35rem;
+  border-block: 1px solid rgb(var(--accent-700-rgb));
+}
+.sc--program .sc-when:not(.sc-terms) { font-size: 1.4rem; line-height: 1.25; }
+.sc--program .sc-venue,
+.sc--program .sc-terms,
+.sc--program .sc-lead { font-size: 1.2rem; line-height: 1.4; max-width: 34ch; }
+.sc--program .sc-status { font-size: 1.2rem; font-weight: 600; }
+.sc--program .sc-status > span { display: none; }
+.sc--program .sc-actions { justify-content: center; margin-top: auto; padding-top: 2.5rem; }
+.sc--program .sc-progress { width: min(100%, 18rem); font-size: 1.1rem; }
+/* Short phones get both buttons whole. */
+@container cover (max-width: 759px) {
+  .sc--program .sc-text { gap: 0.65rem; padding-top: 1.25rem; }
+  .sc--program .sc-actions { padding-top: 1.25rem; }
+}
+.sc--program .sc-progress span { background: rgb(var(--brand-800-rgb)); }
+@container cover (min-width: 760px) {
+  .sc-dawn { background-image: url('../../../assets/course/horizon-wide.webp'); }
+  .sc--program .sc-in { min-height: clamp(43rem, 56cqw, 54rem); }
+  .sc--program .sc-text { padding: clamp(2rem, 3.4cqw, 3.5rem) 0 3.5rem; }
+  .sc-honoree { --size: clamp(3.6rem, 6.4cqw, 6rem); }
+  [data-step='l'] > .sc-honoree { --size: clamp(3rem, 5.2cqw, 4.9rem); }
+  [data-step='xl'] > .sc-honoree { --size: clamp(2.4rem, 3.8cqw, 3.6rem); }
+  .sc-rest { font-size: 2.1rem; }
+  .sc--program .sc-edition { font-size: 1.5rem; }
+  .sc--program .sc-when:not(.sc-terms) { font-size: 1.75rem; }
+  .sc--program .sc-venue, .sc--program .sc-lead { font-size: 1.35rem; }
+}
+
+/* ------------------------------------------------ the shotgun start */
+.sc--board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: rgb(var(--brand-900-rgb));
+  color: #fff;
+  font-family: 'Line Text', 'Line Text Fallback', Arial, sans-serif;
+}
+.sc--board .sc-text {
+  display: grid;
+  gap: 0.85rem;
+  padding-top: 1.25rem;
+}
+.sc-crest {
+  /* The first thing alumni look for. It takes the bar's place on the way in. */
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 13rem;
+  max-height: 6.75rem;
+}
+.sc--board:has(.sc-crest) .st-bar-home img { display: none; }
+.sc--board:has(.sc-crest) .st-bar-name { display: block; }
+/* On the front page the crest and the title already say whose site this is. */
+[data-line-page='home'] .sc--board:has(.sc-crest) .st-bar { display: none; }
+.sc--board:has(.sc-crest) .sc-title[data-step='m'] { --size: 3.4rem; }
+.sc--board .sc-edition {
+  margin-bottom: 0.35rem;
+  font-size: 1rem;
+  font-weight: 650;
+  color: rgb(var(--accent-400-rgb));
+}
+.sc--board .sc-title {
+  font-family: 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 0.88;
+  text-transform: uppercase;
+  --size: 3.7rem;
+}
+.sc--board .sc-title[data-step='s'] { --size: 5rem; }
+.sc--board .sc-title[data-step='m'] { --size: 4.3rem; }
+.sc--board .sc-title[data-step='xl'] { --size: 2.6rem; line-height: 0.94; }
+.sc--board :is(.sc-when, .sc-lead) { font-size: 1.0625rem; line-height: 1.45; max-width: 36ch; }
+.sc--board .sc-status > span { background: rgb(var(--accent-400-rgb)); }
+.sc--board .sc-actions { margin-top: 0.3rem; }
+.sc-routing {
+  position: relative;
+  z-index: 1;
+  display: flow-root;
+  overflow: hidden;
+  margin-top: 0.75rem !important;
+}
+.sc-routing-art {
+  position: relative;
+  aspect-ratio: 900 / 1400;
+  /* On a phone the course backs up the crest, so its empty ends stay out of view. */
+  margin-block: -20cqw;
+}
+.sc-routing-image {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--brand-700-rgb));
+  -webkit-mask-image: linear-gradient(transparent 13%, #000 30%);
+  mask-image: linear-gradient(transparent 13%, #000 30%);
+  isolation: isolate;
+}
+/* The event page has the day's figures to get to, so there the drawing is a band, unless its holes are for sale. */
+@container cover (max-width: 759px) {
+  [data-line-page='event'] .sc--board:not([data-holes]) .sc-routing-art { margin-block: -38cqw -46cqw; }
+  [data-line-page='event'] .sc--board:not([data-holes]) .sc-routing-image { -webkit-mask-image: linear-gradient(transparent 24%, #000 38%); mask-image: linear-gradient(transparent 24%, #000 38%); }
+  /* Holes 1 and 11 sit on the band's edges, where their flags would be cut in half. */
+  [data-line-page='event'] .sc--board:not([data-holes]) .sc-routing-flags > :is(:nth-child(1), :nth-child(11)) { display: none; }
+}
+/* The key takes a second line, so hole 14 needs the room above it. */
+@container cover (max-width: 759px) {
+  [data-holes] .sc-routing-art { margin-bottom: -13cqw; }
+}
+/* The aerial keeps its light and shade and takes the brand's own colour. */
+.sc-routing-image::before,
+.sc-routing-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.sc-routing-image::before {
+  background: url('../../../assets/course/routing-tall.webp') center / 100% 100%;
+  mix-blend-mode: luminosity;
+  filter: brightness(1.18) contrast(1.22);
+}
+.sc-routing-image::after {
+  background: rgb(var(--brand-800-rgb));
+  mix-blend-mode: multiply;
+  opacity: 0.24;
+}
+.sc-routing-flags > span {
+  position: absolute;
+  left: var(--tx);
+  top: var(--ty);
+  width: 2px;
+  height: 30px;
+  margin: -30px 0 0 -1px;
+  background: #fff;
+  transform-origin: bottom;
+}
+.sc-routing-flags i {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  display: grid;
+  min-width: 22px;
+  height: 17px;
+  place-items: center;
+  background: rgb(var(--accent-500-rgb));
+  color: rgb(var(--brand-950-rgb));
+  font: 700 0.875rem/1 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+}
+/* Hole 11 is at the edge of a phone, so its flag flies the other way. */
+.sc-routing-flags > :nth-child(11) i {
+  right: 2px;
+  left: auto;
+}
+.sc--board figcaption {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  background: rgb(var(--brand-950-rgb));
+  color: #fff;
+}
+.sc-slats {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  background: rgb(var(--brand-950-rgb));
+  padding: 2px 0;
+}
+.sc-slats > div {
+  padding: 0.9rem 1.25rem 1rem;
+  background: rgb(var(--brand-800-rgb));
+}
+.sc-slats[data-count='1'] > div,
+.sc-slats[data-count='3'] > div:last-child,
+.sc-slats[data-count='5'] > div:last-child {
+  grid-column: 1 / -1;
+}
+.sc-slats dt { font-size: 0.9rem; color: rgb(var(--accent-300-rgb)); font-weight: 600; }
+.sc-slats dd {
+  margin-top: 0.25rem;
+  font: 700 2rem/1 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.sc-slats .sc-slat-detail { font: 500 0.9rem/1.35 'Line Text', 'Line Text Fallback', Arial, sans-serif; color: rgb(255 255 255 / 0.82); }
+@container cover (min-width: 760px) {
+  .sc--board .sc-in { min-height: clamp(36rem, 49cqw, 47rem); }
+  .sc--board .sc-text { width: 44%; gap: 1.15rem; padding: clamp(2rem, 4cqw, 3.5rem) 0 3rem; }
+  .sc-crest { max-width: 19rem; max-height: 9.5rem; }
+  [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar { display: flex; }
+  [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar-home { visibility: hidden; }
+  .sc--board .sc-title { --size: clamp(4.4rem, 7.8cqw, 6.24rem) !important; }
+  .sc--board .sc-title[data-step='m'] { --size: clamp(4rem, 6.3cqw, 5.04rem) !important; }
+  .sc--board .sc-title[data-step='l'] { --size: clamp(3.8rem, 6.4cqw, 5.12rem) !important; }
+  .sc--board .sc-title[data-step='xl'] { --size: clamp(3rem, 4.6cqw, 4.4rem) !important; }
+  .sc--board :is(.sc-when, .sc-lead) { font-size: 1.2rem; }
+  .sc-routing { position: absolute; top: 0; right: 0; width: 71%; margin-top: 0 !important; }
+  .sc-routing-art { aspect-ratio: 2000 / 1200; margin-block: 0; }
+  .sc-routing-flags > :nth-child(11) i { left: 2px; right: auto; }
+  .sc-routing-image {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 78%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 78%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  .sc-routing-image::before { background-image: url('../../../assets/course/routing-wide.webp'); }
+  /* The page menu runs over the top of the drawing, so the drawing is darker there. */
+  .sc-routing-image::after {
+    background: linear-gradient(rgb(var(--brand-950-rgb) / 0.86) 64px, rgb(var(--brand-800-rgb) / 0.24) 128px);
+    opacity: 1;
+    mix-blend-mode: normal;
+  }
+  .sc-routing-flags > span { left: var(--wx); top: var(--wy); height: 40px; margin-top: -40px; }
+  .sc-routing-flags i { min-width: 28px; height: 21px; font-size: 1rem; }
+  .sc-slats { display: flex; }
+  .sc-slats > div { flex: 1 1 0; padding: 1.1rem 1.5rem 1.25rem; }
+  .sc-slats > div:first-child { flex: 0 0 auto; padding-left: max(1.5rem, calc((100cqw - 76rem) / 2)); }
+  .sc-slats dd { font-size: 2.5rem; }
+}
+@container cover (min-width: 760px) and (max-width: 1039px) {
+  .sc--board .sc-title[data-step='m'] { --size: 3.6rem !important; }
+  .sc--board .sc-title[data-step='l'] { --size: 3.3rem !important; }
+  .sc-routing { top: 2.75rem; }
+  .sc-slats { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .sc-slats > div { grid-column: span 2 !important; }
+  .sc-slats[data-count='5'] > div:nth-child(n + 4),
+  .sc-slats[data-count='4'] > div,
+  .sc-slats[data-count='2'] > div { grid-column: span 3 !important; }
+}
+
+/* A small tablet holds the course upright beside the words, down to the buttons. */
+@container cover (min-width: 760px) and (max-width: 899px) {
+  .sc--board:not([data-plain]) > :is(.sc-in, .sc-routing) { grid-area: 1 / 1; }
+  .sc-routing { position: relative; top: 0; justify-self: end; width: min(52%, 24rem); height: 100%; }
+  .sc-routing-art { position: absolute; inset: 1.5rem 0 auto; aspect-ratio: 900 / 1400; }
+  .sc-routing-image {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%), linear-gradient(transparent 4%, #000 16%, #000 84%, transparent 96%);
+    mask-image: linear-gradient(90deg, transparent, #000 40%), linear-gradient(transparent 4%, #000 16%, #000 84%, transparent 96%);
+  }
+  .sc-routing-image::before { background-image: url('../../../assets/course/routing-tall.webp'); }
+  .sc-routing-flags > span { left: var(--tx); top: var(--ty); }
+  .sc-routing-flags > :nth-child(11) i { right: 2px; left: auto; }
+}
+
+/* ------------------------------------------------ a real course photo */
+.sc[data-photo] .sc-plan-art { background: var(--sc-photo) center / cover; }
+.sc[data-photo] .sc-callouts { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: 2px; }
+.sc[data-photo] .sc-callouts > div { position: static; flex: 1 1 auto; max-width: none; transform: none; box-shadow: none; }
+.sc[data-photo] .sc-callouts > div::before { content: none; }
+.sc[data-photo] .sc-sea-art { background: var(--sc-photo) center / cover; }
+.sc[data-photo] .sc-flag { --tx: 74% !important; --wx: 80% !important; --wy: 88% !important; top: 96%; }
+.sc[data-photo] .sc-flag-shadow { display: none; }
+.sc[data-photo] .sc-dawn { bottom: 0; background-image: var(--sc-photo); background-position: center; }
+.sc[data-photo] .sc-routing-image::before { background: var(--sc-photo) center / cover; }
+
+/* ------------------------------------------------ words only */
+.sc--flag[data-plain] .sc-text { padding-top: 2.5rem; }
+.sc[data-plain] .sc-plan { padding-bottom: 1.5rem; }
+.sc[data-plain] .sc-plan-art { width: 100%; height: auto; max-height: none; aspect-ratio: auto; background: none; }
+.sc[data-plain] .sc-callouts { position: static; display: flex; flex-wrap: wrap; gap: 0; padding: 0; border-top: 1px solid rgb(22 33 28 / 0.2); }
+.sc[data-plain] .sc-callouts > div { position: static; display: block; flex: 1 1 auto; max-width: none; padding: 1rem 1.25rem; transform: none !important; box-shadow: none; }
+.sc[data-plain] .sc-callouts > div::before { content: none; }
+.sc--board[data-plain] .sc-in { padding-bottom: 2.5rem; }
+@container cover (min-width: 760px) {
+  .sc[data-plain] .sc-in { min-height: 0; }
+  .sc--yardage[data-plain] .sc-in { display: block; }
+  .sc[data-plain] .sc-plan { margin-inline: 0 !important; }
+  .sc[data-plain] .sc-callouts > div:first-child { padding-left: 0; }
+  .sc[data-plain]:not(.sc--program) .sc-text { width: min(100%, 60rem); }
+  .sc--flag[data-plain] .sc-text { padding-top: clamp(2.5rem, 7cqw, 6rem); }
+}
+
+/*
+ * One moment per template, played once when the page opens. Opacity, transform
+ * and one stroke only; nothing waits for it and nothing follows the scroll.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .sc-flight { animation: sc-flight 1500ms 350ms cubic-bezier(0.45, 0, 0.2, 1) backwards; }
+  .sc-pin { animation: sc-land 260ms 1750ms cubic-bezier(0.23, 1, 0.32, 1) backwards; }
+  .sc-flag-cloth { animation: sc-unfurl 900ms 250ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .sc-dawn { animation: sc-dawn 1800ms ease-out backwards; }
+  .sc-routing-flags > span { animation: sc-flags-up 520ms 700ms cubic-bezier(0.22, 1.3, 0.36, 1) backwards; }
+}
+@keyframes sc-flight { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes sc-land { from { opacity: 0; transform: scale(2); } }
+@keyframes sc-unfurl { from { opacity: 0.4; transform: scaleX(0.08) skewY(7deg); } 60% { transform: scaleX(1.04) skewY(-1.5deg); } }
+@keyframes sc-dawn { from { opacity: 0.15; } }
+@keyframes sc-flags-up { from { opacity: 0; transform: scaleY(0); } }
+
+/* The words get part of a wide opening, and the title's longest word still fits it. */
+@container cover (min-width: 760px) {
+  .sc--yardage .sc-title { --room: calc(min(100cqw - 2.5rem, 76rem) * 0.5); }
+  .sc--flag .sc-title { --room: calc(min(100cqw - 2.5rem, 76rem) * 0.5); }
+  .sc--board .sc-title { --room: calc(min(100cqw - 2.5rem, 76rem) * 0.44); }
+}
+
+/* Gold for a sponsored hole, white for one still open. */
+.sc-routing-flags i { transition: background-color 400ms; }
+.sc-routing-flags i[data-open] { background: #fff; }
+.sc-flag-key { display: flex; gap: 1rem; margin-bottom: 0.15rem; font-weight: 600; }
+.sc-flag-key > span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.sc-flag-key > span::before { content: ''; width: 0.9rem; height: 0.65rem; background: #fff; }
+.sc-flag-key > [data-sold]::before { background: rgb(var(--accent-500-rgb)); }
+
+/* Average letter width of each title face, measured, with a little to spare. */
+.sc--yardage { --letter: 0.555; }
+.sc--flag { --letter: 0.585; }
+.sc--program { --letter: 0.73; }
+.sc--board { --letter: 0.472; }

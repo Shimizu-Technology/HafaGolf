@@ -157,11 +157,24 @@ describe('Raffle Board', () => {
     const page = mount.querySelector('[data-line-page="raffle"][data-line-skin="charity-bright"]');
     expect(page?.querySelector('[data-scorecard="facts"]')).toBeTruthy();
     expect(page?.textContent).toContain('Golf Bag');
-    expect(page?.querySelector('a[href="/spring-open?org=test-org"]')?.textContent).toContain('Back to Tournament');
+    const back = page?.querySelector('a.line-page-back, .line-page-back a');
+    expect(back?.textContent).toContain('Spring Open');
+    expect(back?.getAttribute('href')).toBe('/spring-open?org=test-org');
     fillTicket('TIX-2001');
     await act(async () => button('Check Ticket').click());
     expect(lookup.mock.calls[0][0]).toContain('ticket_number=TIX-2001');
     expect(mount.querySelector('[role="status"]')?.textContent).toContain('Your ticket is active');
+  });
+
+  it('waits, rather than calling an empty raffle finished', async () => {
+    fixtureTheme = 'charity-bright';
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, options) => String(url).endsWith('/raffle/board')
+      ? Response.json({ tournament, prizes: [], stats: { total_prizes: 0, prizes_won: 0, prizes_remaining: 0, total_tickets_sold: 0 } })
+      : answer(url, options));
+    await render('?org=test-org');
+    expect(mount.textContent).toContain('No prizes listed yet');
+    expect(mount.textContent).not.toContain('Every prize has been drawn');
   });
 
   it('does not apply the public charity skin in projector mode', async () => {

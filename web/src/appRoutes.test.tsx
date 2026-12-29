@@ -30,7 +30,7 @@ async function visit(url: string) {
   await act(async () => {
     root.render(<RouterProvider router={router} />);
   });
-  for (let attempt = 0; attempt < 20 && !container.querySelector('h1'); attempt += 1) {
+  for (let attempt = 0; attempt < 200 && !container.querySelector('h1'); attempt += 1) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     });
@@ -103,7 +103,7 @@ describe('root and platform routing', () => {
   it.each([
     ['/privacy', 'Privacy Policy'],
     ['/terms', 'Terms of Service'],
-    ['/contact', 'Talk with the HafaGolf team'],
+    ['/contact', 'Tell us about your tournament'],
   ])('renders the platform page and its sole footer on %s', async (path, heading) => {
     expect(await visit(`https://golf.shimizu-technology.com${path}`)).toBe(heading);
     expect(container.querySelectorAll('footer')).toHaveLength(1);

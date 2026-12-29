@@ -33,7 +33,7 @@ function startOfToday(): Date {
 
 export function formatRegistrationOpensLabel(dateStr?: string | null): string {
   const parsed = parseCalendarDate(dateStr);
-  if (!parsed) return 'Registration Opening Soon';
+  if (!parsed) return 'Registration isn’t open yet';
 
   const today = startOfToday();
   const monthsAway =

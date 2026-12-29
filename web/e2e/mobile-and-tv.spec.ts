@@ -30,7 +30,9 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
     await expect(stepNav.getByText(/Captain|Player/i).first()).toBeVisible();
     await expect(stepNav.getByText(/Partner|Teammates/i).first()).toBeVisible();
 
-    // Summary is visible on step 1, then automatically folds after moving to step 2
+    // The summary starts folded with the fee on show, opens on a tap, and folds again on step 2
+    await expect(page.getByTestId('registration-summary-body')).toBeHidden();
+    await page.locator('[aria-controls="registration-summary-body"]').click();
     await expect(page.getByTestId('registration-summary-body')).toBeVisible();
 
     await captainName.fill('Avery Lindqvist');
@@ -85,7 +87,8 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
 
     // Public raffle page hides operator controls
     await page.goto(`${E2E_ORIGIN}/spring-classic/raffle?org=island-golf`);
-    await expect(page.getByText('Spring Classic 2027 Raffle')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Raffle' })).toBeVisible();
+    await expect(page.locator('.line-page-header').getByText('Spring Classic 2027').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /TV \/ Projector Mode/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Hold Winner|Auto-Dismiss/i })).toHaveCount(0);
 
@@ -108,35 +111,49 @@ test.describe('GOLF-3 phone-first registration, check-in station, and single-scr
     }
   });
 
-  test('platform home renders the public tee sheet with no overflow, Super Admin wears neutral branding, and settings splits Organization tab', async ({ page }) => {
+  test('platform home shows a typed name in every template with no overflow, Super Admin wears neutral branding, and settings splits Organization tab', async ({ page }) => {
     const state = createInitialE2eState();
     await installE2eHarness(page, state);
 
-    // 1. Platform home at 1440x900 and 390x844
+    // 1. Platform home from the smallest phone to a desktop
     for (const viewport of [
       { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+      { width: 320, height: 568 },
       { width: 390, height: 844 },
     ]) {
       await page.setViewportSize(viewport);
       await page.goto(`${E2E_ORIGIN}/platform`);
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('Golf tournament software built for event day.');
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Run your golf tournament from one place.');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `Platform home overflowed horizontally at ${viewport.width}px`).toBeLessThanOrEqual(1);
+      const phonesFit = await page.locator('.ph-step-media').evaluateAll((all) => all.every((media) => {
+        const room = media.getBoundingClientRect();
+        return [...media.querySelectorAll('.ph-phone')].every((phone) => {
+          const box = phone.getBoundingClientRect();
+          return box.left >= room.left - 1 && box.right <= room.right + 1;
+        });
+      }));
+      expect(phonesFit, `A phone picture left its column at ${viewport.width}px`).toBe(true);
     }
 
-    // The tee sheet switches the visible public tournament link.
-    const example = page.getByRole('tabpanel');
-    await expect(example.getByRole('link', { name: 'Visit site for FD Alumni Golf' })).toHaveAttribute(
-      'href', 'https://fd-golf.shimizu-technology.com/',
-    );
-    await page.getByRole('tab', { name: 'Charity' }).click();
-    await expect(example.getByRole('link', { name: 'Visit site for Golf for Wishes' })).toHaveAttribute(
-      'href', 'https://golfforwishes.com/',
-    );
-    await page.getByRole('tab', { name: 'Memorial' }).click();
-    await expect(example.getByRole('link', { name: 'Visit site for GIAA Memorial Golf' })).toHaveAttribute(
-      'href', 'https://giaa-tournament.netlify.app/',
-    );
+    // A long name fits its field on a phone, and each style puts it in a different template.
+    const name = 'Fairhollow Volunteer Firefighters Annual Benefit Golf Open';
+    const field = page.getByLabel('Type your tournament’s name');
+    await field.fill(name);
+    for (const [style, pack] of [['Alumni', 'crest-classic'], ['Memorial', 'memorial-formal'], ['Club', 'default-clean'], ['Charity', 'charity-bright']]) {
+      await page.getByRole('radio', { name: style }).check({ force: true });
+      await expect(page.locator(`.ph-hero .ph-phone [data-line-skin="${pack}"]`)).toContainText(name);
+      expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    // Sixty of the widest letters on the smallest phone still show in full once the field is left.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await field.fill('W'.repeat(60));
+    await field.blur();
+    expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth && el.scrollTop === 0)).toBe(true);
+    for (const href of ['https://fd-golf.shimizu-technology.com/', 'https://golfforwishes.com/', 'https://giaa-tournament.netlify.app/']) {
+      await expect(page.locator(`.ph-sites a[href="${href}"]`)).toBeVisible();
+    }
 
     // 2. Super Admin console stays neutral platform teal (#0f766e), not tenant color (#1b4332)
     await page.setViewportSize({ width: 1440, height: 900 });

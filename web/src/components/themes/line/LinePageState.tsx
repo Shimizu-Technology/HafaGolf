@@ -1,66 +1,65 @@
-import type { ReactNode } from 'react';
+import type { Tournament } from '../../../services/api';
+import { buildEventFacts } from './lineContent';
 import { LineButton, LineFooter, LinePageHeader, type LineNavLink } from './LinePrimitives';
-import { AlertCircle } from 'lucide-react';
+import { ScorecardFacts } from './Scorecard';
+import { SaveTheDate } from '../sites/SaveTheDate';
+import { PaymentReturnNote } from '../sites/SiteParts';
+import { sitePhase, supportClosedCopy, type SiteContact } from '../sites/siteModel';
 
-function preloadLineFont(label: HTMLParagraphElement | null) {
-  if (!label) return;
-  const { fontFamily, fontWeight } = getComputedStyle(label);
-  void label.ownerDocument.fonts?.load(`${fontWeight} 12px ${fontFamily}`).catch(() => {});
-}
-
-export function LineLoading({ label, skin }: { label: string; skin?: string }) {
-  if (skin) {
-    return (
-      <div data-line-skin={skin} className="line-root min-h-screen px-6 pt-16">
-        <p ref={preloadLineFont} role="status" className="line-label line-section-rule line-muted mx-auto max-w-lg border-[color:var(--line-rule)] pt-4">
-          {label}
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-white">
-      <div className="text-center" role="status">
-        <div aria-hidden="true" className="animate-spin rounded-full h-10 w-10 border-2 border-brand-600/20 border-t-brand-600 mx-auto" />
-        <p className="mt-5 text-sm text-neutral-500 tracking-wide uppercase">{label}</p>
-      </div>
-    </div>
-  );
-}
-
-export function LineUnavailable({ title, message, children }: { title: string; message: string; children: ReactNode }) {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-white">
-      <div className="text-center max-w-md px-6">
-        <AlertCircle className="w-12 h-12 text-neutral-300 mx-auto mb-6" strokeWidth={1.5} aria-hidden="true" />
-        <h1 className="text-2xl font-semibold text-neutral-900 tracking-tight">{title}</h1>
-        <p className="mt-3 text-neutral-500 leading-relaxed">{message}</p>
-        <div className="mt-6">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-export function LineClosedPage({ skin, page, orgName, logoUrl, homeTo, backTo, title, message, links }: {
+/** Sponsor and donate pages while the organizer has them switched off. */
+export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoOnPlate, homeTo, backTo, links, contact, result = null }: {
   skin: string;
   page: 'sponsor' | 'donate';
+  tournament: Tournament;
   orgName: string;
   logoUrl: string | null;
+  logoOnPlate?: boolean;
   homeTo: string;
   backTo: string;
   links: LineNavLink[];
-  title: string;
-  message: string;
+  contact?: SiteContact;
+  /** Set when the payment page sent this visitor back. It proves nothing about the payment. */
+  result?: string | null;
 }) {
+  const copy = supportClosedCopy(tournament, page);
+  const returned = result === 'success' || result === 'cancelled';
+  const played = ['live', 'finished'].includes(sitePhase(tournament));
+  const email = tournament.contact_email || contact?.email;
+  const phone = tournament.contact_phone || contact?.phone;
   return (
-    <div className="line-root flex min-h-screen flex-col" data-line-skin={skin} data-line-page={page}>
-      <LinePageHeader orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} title={title} links={links} />
-      <main className="line-on-paper mx-auto w-full max-w-6xl flex-1 px-5 py-12 sm:px-8 sm:py-16">
-        <p className="line-section-rule max-w-xl border-[color:var(--line-rule)] pt-5 text-lg">{message}</p>
-        <LineButton to={backTo} variant="brand" className="mt-6">Back to Tournament</LineButton>
+    <div className="line-root st-root flex flex-1 flex-col" data-line-skin={skin} data-line-page={page}>
+      <LinePageHeader
+        orgName={orgName}
+        logoUrl={logoUrl}
+        logoOnPlate={logoOnPlate}
+        homeTo={homeTo}
+        links={links}
+        backTo={backTo}
+        backLabel={tournament.name}
+        title={copy.title}
+        subtitle={returned ? undefined : copy.message}
+      >
+        <ScorecardFacts facts={buildEventFacts(tournament).filter((fact) => fact.label === 'Date' || fact.label === 'Start')} className="mt-8" />
+      </LinePageHeader>
+      <main id="content" tabIndex={-1} className="line-on-paper st-in flex-1 py-12 sm:py-16">
+        <PaymentReturnNote result={result} kind={page} contact={{ ...contact, email, phone }} />
+        <div className="st-closed">
+          {copy.opens && (
+            <p className="st-closed-date"><span>{copy.opens.label}</span> <strong>{copy.opens.date}</strong></p>
+          )}
+          {!returned && (email || phone) && (
+            <p className="text-lg">
+              {copy.ask}{' '}
+              {email && <a className="line-inline-link" href={`mailto:${email}`}>{email}</a>}
+              {email && phone && ' or '}
+              {phone && <a className="line-inline-link" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>}
+            </p>
+          )}
+          <LineButton to={backTo} variant="brand">See the event details</LineButton>
+          {!played && <SaveTheDate tournament={tournament} eventPath={backTo} quiet />}
+        </div>
       </main>
-      <LineFooter orgName={orgName} logoUrl={logoUrl} homeTo={homeTo} links={links} />
+      <LineFooter orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} links={links} contact={contact} />
     </div>
   );
 }

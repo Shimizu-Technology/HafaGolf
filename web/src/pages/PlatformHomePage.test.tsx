@@ -2,7 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HERO_HEADLINE } from '../components/platform/PlatformHero';
+import { HERO_HEADLINE } from '../components/platform/NameIt';
+import { clearPlan, readPlan } from '../components/platform/planDraft';
+import { ContactPage } from './ContactPage';
 import { PlatformHomePage } from './PlatformHomePage';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -10,12 +12,16 @@ import { PlatformHomePage } from './PlatformHomePage';
 let container: HTMLDivElement;
 let root: Root;
 
-const tabs = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-const panel = () => container.querySelector('[role="tabpanel"]:not([hidden])');
+const field = () => container.querySelector<HTMLTextAreaElement>('.ph-field textarea')!;
+const style = (label: string) => Array.from(container.querySelectorAll<HTMLLabelElement>('.ph-try fieldset label')).find((el) => el.textContent === label)!.querySelector('input')!;
+const phone = () => container.querySelector('.ph-hero .ph-phone')!;
 const checkInStatus = (testId: string) => container.querySelector(`[data-testid="${testId}"]`)?.textContent;
 
-function press(el: HTMLElement, key: string) {
-  act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); });
+function type(value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), value);
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }
 
 beforeEach(() => {
@@ -23,6 +29,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   vi.stubEnv('VITE_API_URL', '');
+  clearPlan();
 });
 
 afterEach(() => {
@@ -33,46 +40,65 @@ afterEach(() => {
 });
 
 describe('PlatformHomePage', () => {
-  it('routes prospective organizers to contact and gives each public site its own logo and tab panel', () => {
+  it('leads with the headline, sends organizers to contact, and links the three real sites', () => {
     act(() => root.render(<PlatformHomePage />));
 
     expect(container.querySelector('h1')?.textContent).toBe(HERO_HEADLINE);
-    const signIn = Array.from(container.querySelectorAll('header a')).find((a) => a.textContent?.includes('Organizer Sign In'));
+    const signIn = Array.from(container.querySelectorAll('header a')).find((a) => a.getAttribute('aria-label') === 'Organizer sign in');
     expect(signIn?.getAttribute('href')).toBe('/admin');
-    const inquiry = container.querySelector<HTMLAnchorElement>('.ph-hero .ph-action-brass');
+    const inquiry = container.querySelector<HTMLAnchorElement>('.ph-hero .ph-action-main');
     expect(inquiry?.textContent?.trim()).toBe('Plan a tournament');
     expect(inquiry?.getAttribute('href')).toBe('/contact');
-    expect(tabs().map((tab) => tab.textContent)).toEqual(['Alumni', 'Charity', 'Memorial']);
-    expect(tabs().every((tab) => tab.querySelector('img'))).toBe(true);
-    expect(panel()?.querySelector('a')?.href).toBe('https://fd-golf.shimizu-technology.com/');
-    expect(container.querySelector('.ph-sheet')?.hasAttribute('data-interacted')).toBe(false);
-
-    act(() => tabs()[1].click());
-    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
-    expect(tabs()[0].getAttribute('tabindex')).toBe('-1');
-    expect(panel()?.id).toBe(tabs()[1].getAttribute('aria-controls'));
-    expect(panel()?.getAttribute('aria-labelledby')).toBe(tabs()[1].id);
-    expect(panel()?.querySelector('a')?.href).toBe('https://golfforwishes.com/');
-    expect(container.querySelector('.ph-sheet')?.hasAttribute('data-interacted')).toBe(true);
-
-    act(() => tabs()[2].click());
-    expect(panel()?.querySelector('a')?.href).toBe('https://giaa-tournament.netlify.app/');
+    const sites = Array.from(container.querySelectorAll<HTMLAnchorElement>('.ph-sites a'));
+    expect(sites.map((a) => a.href).sort()).toEqual([
+      'https://fd-golf.shimizu-technology.com/',
+      'https://giaa-tournament.netlify.app/',
+      'https://golfforwishes.com/',
+    ]);
+    expect(sites.every((a) => a.querySelector('img'))).toBe(true);
   });
 
-  it('moves between event tabs with arrow, Home, and End keys', () => {
+  it('puts a typed name in all four templates with a line that suits any event', () => {
     act(() => root.render(<PlatformHomePage />));
+    expect(phone().textContent).toContain('Every kid should know how to swim');
 
-    press(tabs()[0], 'ArrowRight');
-    expect(document.activeElement).toBe(tabs()[1]);
-    press(tabs()[1], 'End');
-    expect(document.activeElement).toBe(tabs()[2]);
-    expect(panel()?.textContent).toContain('GIAA Memorial Golf');
-    press(tabs()[2], 'ArrowRight');
-    expect(document.activeElement).toBe(tabs()[0]);
-    press(tabs()[0], 'ArrowLeft');
-    expect(document.activeElement).toBe(tabs()[2]);
-    press(tabs()[2], 'Home');
-    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    type('Fairhollow Open');
+    expect(phone().textContent).toContain('Fairhollow Open');
+    expect(phone().textContent).not.toContain('swim');
+    for (const [label, pack] of [['Alumni', 'crest-classic'], ['Memorial', 'memorial-formal'], ['Club', 'default-clean'], ['Charity', 'charity-bright']]) {
+      act(() => style(label).click());
+      expect(phone().querySelector(`[data-line-skin="${pack}"]`)?.textContent).toContain('Fairhollow Open');
+    }
+    // The preview is a picture: nothing in it can be reached.
+    expect(phone().hasAttribute('inert')).toBe(true);
+    expect(phone().querySelector('a, button, input')).toBeNull();
+  });
+
+  it('keeps pasted line breaks out of the name', () => {
+    act(() => root.render(<PlatformHomePage />));
+    type('Fairhollow\n  Open');
+    expect(field().value).toBe('Fairhollow Open');
+  });
+
+  it('carries the name and style to the contact form only when asked, then forgets them', async () => {
+    const send = vi.spyOn(globalThis, 'fetch');
+    act(() => root.render(<PlatformHomePage />));
+    type('Fairhollow Open');
+    act(() => style('Memorial').click());
+    expect(sessionStorage.length).toBe(0);
+
+    const link = container.querySelector<HTMLAnchorElement>('.ph-hero .ph-action-main')!;
+    link.addEventListener('click', (event) => event.preventDefault());
+    act(() => link.click());
+    expect(link.getAttribute('href')).toBe('/contact');
+    expect(readPlan()).toEqual({ name: 'Fairhollow Open', style: 'Memorial' });
+
+    await act(async () => root.render(<ContactPage />));
+    const values = Array.from(container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('form input, form textarea'), (el) => el.value);
+    expect(values).toContain('Fairhollow Open');
+    expect(values).toContain('We’re planning Fairhollow Open. We like the Memorial style.');
+    expect(readPlan()).toBeNull();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('keeps the check-in exercise usable and all stages in reading order', () => {
@@ -80,10 +106,11 @@ describe('PlatformHomePage', () => {
     act(() => root.render(<PlatformHomePage />));
 
     expect(addListener.mock.calls.some(([type]) => type === 'scroll')).toBe(false);
-    expect(Array.from(container.querySelectorAll('.ph-day-list h3'), (heading) => heading.textContent)).toEqual([
-      'Registration and the sponsor portal',
-      'A–J and K–Z phone check-in',
-      'Live raffle board and payout statement',
+    expect(Array.from(container.querySelectorAll('.ph-step h3'), (heading) => heading.textContent)).toEqual([
+      'Players and sponsors sign up on their phones',
+      'Check-in from a phone, two lines at once',
+      'Scores go up while they play',
+      'Draw the raffle on the big screen',
     ]);
     expect(checkInStatus('ph-checkin-count')).toBe('1 of 4 checked in');
     expect(checkInStatus('ph-waiver-count')).toBe('2 of 4 waivers signed');

@@ -5,6 +5,7 @@ import { ExternalLink } from 'lucide-react';
 import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
 import { OrganizationProvider } from './components/OrganizationProvider';
 import { GolferAuthProvider } from './contexts/GolferAuthContext';
+import { ScrollToTop } from './components/ScrollToTop';
 import { PostHogPageView } from './providers/PostHogProvider';
 import { api } from './services/api';
 import { useOrganizationStore } from './stores/organizationStore';
@@ -212,7 +213,7 @@ function AdminBoundaryRoute() {
 function DeferredPlatformPage({ children }: { children: React.ReactNode }) {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-[#faf8f3] p-6 text-[#142d25]">
+      <div className="min-h-screen bg-[#085d8d] p-6 text-white">
         <p role="status">Loading HafaGolf…</p>
       </div>
     }>
@@ -257,6 +258,7 @@ function AppLayout() {
   return (
     <ErrorBoundary>
       <PostHogPageView />
+      {!isStaticFlow && <ScrollToTop />}
       <div data-static-flow={isStaticFlow || undefined} className="min-h-screen flex flex-col">
         <Toaster position="top-right" />
         <Outlet />
@@ -267,16 +269,16 @@ function AppLayout() {
             href="https://shimizu-technology.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-gray-900 transition-colors duration-200"
+            className="inline-flex min-h-[44px] items-center gap-1 hover:text-gray-900 transition-colors duration-200"
           >
             Built by <span className="font-medium">Shimizu Technology</span>
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/privacy" className="hover:text-gray-900 transition-colors duration-200">
+          <a href="/privacy" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-gray-900 transition-colors duration-200">
             Privacy
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/terms" className="hover:text-gray-900 transition-colors duration-200">
+          <a href="/terms" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-gray-900 transition-colors duration-200">
             Terms
           </a>
         </div>

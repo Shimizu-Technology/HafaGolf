@@ -1,0 +1,76 @@
+/* Tokens for every public template. Brand and accent always come from the Brand Kit. */
+[data-line-skin] {
+  --line-brand: rgb(var(--brand-600-rgb));
+  --line-deep: rgb(var(--brand-900-rgb));
+  --line-deepest: rgb(var(--brand-950-rgb));
+  --line-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --line-rule-weight: 1px;
+  --line-marker: '';
+  --line-on-brand: rgb(var(--brand-foreground-rgb));
+  --line-on-brand-detail: rgb(255 255 255 / 0.86);
+  --line-on-brand-secondary: rgb(255 255 255 / 0.86);
+  --line-on-accent: rgb(var(--accent-foreground-rgb));
+  --line-display-case: none;
+  --line-emblem-frame: solid;
+}
+[data-line-skin='default-clean'] {
+  --line-paper: #fff;
+  --line-paper-alt: #f1f5f2;
+  --line-ink: #16211c;
+  --line-muted: #4d5a53;
+  --line-rule: rgb(22 33 28 / 0.14);
+  --line-rule-strong: rgb(22 33 28 / 0.34);
+  --line-accent: rgb(var(--accent-300-rgb));
+  --line-accent-soft: rgb(255 255 255 / 0.28);
+  --line-on-accent: #16211c;
+  --line-display: 'Yardage', 'Yardage Fallback', Arial, sans-serif;
+  --line-text: 'Yardage', 'Yardage Fallback', Arial, sans-serif;
+  --line-display-tracking: -0.032em;
+  --st-radius: 8px;
+}
+[data-line-skin='charity-bright'] {
+  --line-paper: #fff;
+  --line-paper-alt: #eaf5fb;
+  --line-ink: #0e2540;
+  --line-muted: #40566d;
+  --line-rule: rgb(14 37 64 / 0.18);
+  --line-rule-strong: rgb(14 37 64 / 0.34);
+  --line-accent: rgb(var(--accent-600-rgb));
+  --line-on-accent: rgb(var(--accent-foreground-rgb));
+  --line-display: 'Poster', 'Poster Fallback', Arial, sans-serif;
+  --line-text: 'Poster', 'Poster Fallback', Arial, sans-serif;
+  --line-display-tracking: -0.032em;
+  --line-marker: '';
+  --st-radius: 999px;
+}
+[data-line-skin='memorial-formal'] {
+  --line-paper: #fbf9f3;
+  --line-paper-alt: #f3efe4;
+  --line-ink: #1d2126;
+  --line-muted: #565a5e;
+  --line-rule: rgb(29 33 38 / 0.18);
+  --line-rule-strong: rgb(29 33 38 / 0.36);
+  --line-accent: rgb(var(--accent-300-rgb));
+  --line-accent-soft: rgb(var(--accent-400-rgb) / 0.6);
+  --line-on-accent: rgb(var(--brand-950-rgb));
+  --line-display: 'Program Caps', 'Program Caps Fallback', Georgia, serif;
+  --line-text: 'Program Text', 'Program Text Fallback', Georgia, serif;
+  --line-display-tracking: 0.01em;
+  --st-radius: 0;
+}
+[data-line-skin='crest-classic'] {
+  --line-paper: #f7f5f3;
+  --line-paper-alt: #eceae7;
+  --line-ink: #1c1417;
+  --line-muted: #5a5054;
+  --line-rule: rgb(28 20 23 / 0.16);
+  --line-rule-strong: rgb(28 20 23 / 0.32);
+  --line-accent: rgb(var(--accent-500-rgb));
+  --line-accent-soft: rgb(var(--accent-500-rgb) / 0.5);
+  --line-on-accent: rgb(var(--brand-950-rgb));
+  --line-display: 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  --line-text: 'Line Text', 'Line Text Fallback', Arial, sans-serif;
+  --line-display-case: uppercase;
+  --line-display-tracking: -0.005em;
+  --st-radius: 2px;
+}

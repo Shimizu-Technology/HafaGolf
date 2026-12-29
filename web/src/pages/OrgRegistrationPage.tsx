@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
-import { Button, Card } from '../components/ui';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { LiabilityWaiver } from '../components/LiabilityWaiver';
-import { PublicHero } from '../components/PublicHero';
 import {
   Trophy,
   AlertCircle,
@@ -12,13 +10,11 @@ import {
   ChevronLeft,
   ChevronDown,
   Check,
-  DollarSign,
   ChevronRight,
   BadgeCheck,
   CheckCircle2,
   UserPlus,
   Trash2,
-  Users,
   Sparkles,
   Plus,
   Minus,
@@ -28,11 +24,17 @@ import { useOrganization } from '../components/OrganizationProvider';
 import { formatEventDate } from '../utils/dates';
 import { getTournamentPublicStatus } from '../utils/tournamentStatus';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
-import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
-import { useApplyBranding, resolvePublicImageUrl } from '../utils/branding';
+import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity, publicPlacesOpen, registrationFit, waitlistPlacesOpen } from '../utils/capacity';
+import { useApplyBranding } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
+import { PublicMessage } from '../components/themes/sites/PublicMessage';
+import { SaveTheDate } from '../components/themes/sites/SaveTheDate';
+import { ContactLinks } from '../components/themes/sites/SiteParts';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
+import { siteLinks } from '../components/themes/sites/siteLinks';
+import { eventContact, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineButton, LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
-import { buildEventFacts, lineNavLinks, readableFee } from '../components/themes/line/lineContent';
+import { buildEventFacts, readableFee } from '../components/themes/line/lineContent';
 import { ScorecardFacts } from '../components/themes/line/Scorecard';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { isFeatureEnabled } from '../utils/features';
@@ -68,48 +70,22 @@ import {
 
 function StepIndicator({ stepNames, currentStep }: { stepNames: string[]; currentStep: number }) {
   return (
-    <nav aria-label="Registration steps" className="mb-6 sm:mb-8">
-      <ol className="flex items-start justify-between">
+    <nav aria-label="Registration steps" className="st-steps">
+      <ol>
         {stepNames.map((stepName, index) => {
           const stepNumber = index + 1;
           const isComplete = currentStep > stepNumber;
-          const isCurrent = currentStep === stepNumber;
           return (
-            <React.Fragment key={stepName}>
-              <li
-                className="flex flex-col items-center min-w-0 max-w-[82px] sm:max-w-none"
-                aria-current={isCurrent ? 'step' : undefined}
-              >
-                <div
-                  className={`w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 ${
-                    isComplete
-                      ? 'bg-brand-600 text-brand-foreground'
-                      : isCurrent
-                        ? 'bg-accent-600 text-accent-foreground ring-4 ring-accent-600/15'
-                        : 'bg-neutral-200 text-neutral-500'
-                  }`}
-                >
-                  {isComplete ? <Check className="w-4 h-4" /> : stepNumber}
-                </div>
-                <span
-                  className={`text-[11px] sm:text-xs mt-1.5 text-center leading-tight ${
-                    isCurrent
-                      ? 'font-semibold text-neutral-900'
-                      : isComplete
-                        ? 'font-medium text-brand-700'
-                        : 'font-medium text-neutral-500'
-                  }`}
-                >
-                  {stepName}
-                </span>
-              </li>
-              {index < stepNames.length - 1 && (
-                <li
-                  aria-hidden="true"
-                  className={`flex-1 h-0.5 mx-1.5 sm:mx-2 mt-4 ${isComplete ? 'bg-brand-600' : 'bg-neutral-200'}`}
-                />
-              )}
-            </React.Fragment>
+            <li
+              key={stepName}
+              data-done={isComplete || undefined}
+              aria-current={currentStep === stepNumber ? 'step' : undefined}
+            >
+              <span>
+                {isComplete ? <Check className="h-4 w-4" aria-label="Done" /> : <b>{stepNumber}</b>}
+                <span>{stepName}</span>
+              </span>
+            </li>
           );
         })}
       </ol>
@@ -129,7 +105,7 @@ export const OrgRegistrationPage: React.FC = () => {
   const orgSlug = organization?.slug || (!orgLoading ? getDefaultOrgSlug() : '');
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [mobileSummaryExpanded, setMobileSummaryExpanded] = useState(true);
+  const [mobileSummaryExpanded, setMobileSummaryExpanded] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -138,6 +114,15 @@ export const OrgRegistrationPage: React.FC = () => {
   const [submitState, setSubmitState] = useState<'idle' | 'submitting' | 'redirecting'>('idle');
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [savedRegistration, setSavedRegistration] = useState<import('../services/api').Registration | null>(null);
+
+  // They asked for the waitlist and the server had room after all, so they haven't agreed to pay yet.
+  const [spotOpened, setSpotOpened] = useState(false);
+  // The server turned the entry down, so what this page knew when it opened is out of date.
+  const [refused, setRefused] = useState<'full' | 'closed' | null>(null);
+  // After a refusal nothing can be sent until the open places have been read again.
+  const [placesUnread, setPlacesUnread] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [placesNote, setPlacesNote] = useState<string | null>(null);
 
   const [players, setPlayers] = useState<TeamPlayerDraft[]>(() => buildInitialPlayers(2, false));
   const [teamName, setTeamName] = useState('');
@@ -157,13 +142,18 @@ export const OrgRegistrationPage: React.FC = () => {
   const waiverEnabled = tournament?.waiver_enabled !== false;
   const isStripeMode = paymentMode === 'platform_collect' || paymentMode === 'client_processor';
 
+  // A waitlisted team pays only if it gets a spot.
+  const fit = !tournament ? 'field' : refused === 'closed' || placesUnread ? 'none' : registrationFit(tournament, players.length);
+  const waitlisted = fit === 'waitlist';
+  const nothingDueNow = isOfflineMode || fit !== 'field';
+
   const stepNames = useMemo(() => {
     const names = getStepNames(teamSize, waiverEnabled);
-    if (isOfflineMode && names.length > 0) {
+    if (nothingDueNow && names.length > 0) {
       return [...names.slice(0, -1), 'Review & Confirm'];
     }
     return names;
-  }, [teamSize, isOfflineMode, waiverEnabled]);
+  }, [teamSize, nothingDueNow, waiverEnabled]);
   const totalSteps = stepNames.length;
   const isIndividual = teamSize === 1;
 
@@ -360,6 +350,8 @@ export const OrgRegistrationPage: React.FC = () => {
     if (index === 0 || !canRemovePlayer(players.length, teamSize, allowPartialTeams)) return;
     setPlayers((prev) => prev.filter((_, idx) => idx !== index));
     setErrors({ players: {} });
+    setSubmitError(null);
+    setPlacesNote(null);
   };
 
   const validateStep = (step: number): boolean => {
@@ -401,16 +393,56 @@ export const OrgRegistrationPage: React.FC = () => {
     return !hasValidationErrors(nextErrors);
   };
 
+  // "Next" with something missing goes to the first field that needs it.
+  const [missed, setMissed] = useState(0);
+  useEffect(() => {
+    if (missed === 0) return;
+    const message = document.querySelector('#content :is(p.text-red-500, p.text-red-600)');
+    const field = message?.parentElement;
+    field?.querySelector<HTMLElement>('input, select, textarea, button')?.focus({ preventScroll: true });
+    // The label comes into view with the field, a little below the top edge.
+    if (field) window.scrollTo({ top: field.getBoundingClientRect().top + window.scrollY - 24, behavior: 'instant' });
+  }, [missed]);
+
   const handleNext = () => {
     if (validateStep(currentStep)) {
       setCurrentStep((prev) => Math.min(prev + 1, totalSteps));
       window.scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      setMissed((count) => count + 1);
     }
   };
 
   const handleBack = () => {
+    setPlacesNote(null);
     setCurrentStep((prev) => Math.max(prev - 1, 1));
     window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  /** Reads the event from the server, never a saved copy, and keeps every answer. Null when it can't be read. */
+  const readPlacesAgain = async (): Promise<Tournament | null> => {
+    const latest = await api.getOrganizationTournament(orgSlug, tournamentSlug!, { fresh: true }).catch(() => null);
+    setPlacesUnread(!latest);
+    if (!latest) return null;
+    // The server says no to this event although there is room: it has closed.
+    if (!latest.can_register && registrationFit(latest, 1) !== 'none') setRefused('closed');
+    setTournament({ ...latest, can_register: true });
+    return latest;
+  };
+
+  const handleCheckAgain = async () => {
+    setChecking(true);
+    setPlacesNote(null);
+    const latest = await readPlacesAgain();
+    setChecking(false);
+    if (!latest) {
+      setPlacesNote('We still couldn’t check. Your answers are safe here. Try again in a moment.');
+      return;
+    }
+    setSubmitError(null);
+    if (latest.can_register && registrationFit(latest, players.length) === 'field') {
+      setPlacesNote(players.length === 1 ? 'There is a place for you now.' : 'There is room for your team now.');
+    }
   };
 
   const handleSubmit = async () => {
@@ -418,6 +450,24 @@ export const OrgRegistrationPage: React.FC = () => {
 
     setSubmitState('submitting');
     setSubmitError(null);
+    setPlacesNote(null);
+
+    // Sending a waitlist entry while a place is open would book it, so look once more before sending.
+    if (waitlisted && !savedRegistration) {
+      const latest = await api.getOrganizationTournament(orgSlug, tournamentSlug!, { fresh: true }).catch(() => null);
+      if (!latest) {
+        setPlacesNote('We couldn’t check whether a spot has opened, so nothing was sent. Your answers are still here. Try again in a moment.');
+        setSubmitState('idle');
+        return;
+      }
+      if (latest.can_register && registrationFit(latest, players.length) === 'field') {
+        setTournament(latest);
+        setPlacesNote('A spot has opened, so this is no longer a waitlist entry. Nothing is saved or charged yet. Check the details, then send it if you want the spot.');
+        setSubmitState('idle');
+        return;
+      }
+    }
+    let saved = Boolean(savedRegistration);
 
     try {
       const paymentType = isOfflineMode ? 'pay_on_day' : isStripeMode ? 'stripe' : 'swipe_simple';
@@ -445,7 +495,14 @@ export const OrgRegistrationPage: React.FC = () => {
       if (!registration) {
         const result = await api.createRegistration(tournament.id, payload);
         registration = result.registration;
+        saved = true;
         setSavedRegistration(registration);
+        if (waitlisted && registration.registration_status !== 'waitlist' && !isOfflineMode) {
+          setSpotOpened(true);
+          setSubmitState('idle');
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          return;
+        }
       }
       const isWaitlisted = registration.registration_status === 'waitlist';
 
@@ -524,61 +581,85 @@ export const OrgRegistrationPage: React.FC = () => {
         });
       }
     } catch (error: unknown) {
-      setSubmitError(error instanceof Error ? error.message : 'Registration failed. Please try again.');
+      const message = error instanceof Error ? error.message : 'Registration failed. Please try again.';
+      const reason = saved ? null : /at capacity|waitlist is currently full/i.test(message) ? 'full' : /registration is currently closed/i.test(message) ? 'closed' : null;
+      if (reason) {
+        // Everything typed stays; only the numbers this page offers from are read again.
+        setRefused(reason);
+        await readPlacesAgain();
+        setSubmitError(reason === 'full'
+          ? 'There isn’t room for this entry right now. Nothing was saved or charged, and your answers are still here.'
+          : 'Registration closed before this was sent. Nothing was saved or charged.');
+      } else {
+        setSubmitError(message);
+      }
       setSubmitState('idle');
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   };
 
-  // Collapse the mobile summary automatically after step 1 so form fields stay above the fold
+  // On phones the summary is one line (event and fee) until it is opened, so the form comes first.
   useEffect(() => {
-    setMobileSummaryExpanded(currentStep === 1);
+    setMobileSummaryExpanded(false);
   }, [currentStep]);
 
   const inputClass =
-    'w-full rounded-xl border border-neutral-200 px-4 py-3 text-base text-neutral-900 focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 transition-colors min-h-[44px]';
+    'line-input';
 
-  if (orgLoading || isLoading) {
-    return (
-      <div data-static-flow className="min-h-screen flex items-center justify-center bg-white">
-        <div className="text-center">
-          <Loader2 className="h-10 w-10 animate-spin mx-auto text-brand-600" />
-          <p className="mt-4 text-sm text-neutral-500 tracking-wide uppercase">Loading registration</p>
-        </div>
-      </div>
-    );
-  }
+  if (orgLoading || isLoading) return <PublicMessage loading title="Loading registration" />;
 
   if (!tournament) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <Card className="p-8 max-w-md text-center">
-          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-          <h1 className="text-xl font-bold text-neutral-900 mb-2">Tournament Not Found</h1>
-          <p className="text-neutral-600 mb-4">{submitError || 'The tournament you are looking for does not exist.'}</p>
-          <Button onClick={() => navigate('/')}>Back to Tournaments</Button>
-        </Card>
-      </div>
+      <PublicMessage title="Tournament Not Found" action={{ label: 'Back to tournaments', to: withPreservedOrgParam('/', lineSearch) }}>
+        {submitError || 'The tournament you are looking for does not exist.'}
+      </PublicMessage>
     );
   }
 
   const totalAtCapacity = isAtCapacity(tournament);
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
-  const isLine = Boolean(branding.themePack.line);
-  const lineLinks = {
-    hub: withPreservedOrgParam('/', lineSearch),
-    event: withPreservedOrgParam(`/${tournament.slug}`, lineSearch),
-    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, lineSearch),
-    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, lineSearch),
-  };
-  const lineLogoUrl = (branding.themePack.line?.opening === 'mission' && branding.reversedLogoUrl)
-    || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl);
+  // Some spots may be open, only not enough for everyone on this team.
+  const spotsLeft = publicPlacesOpen(tournament);
+  const waitlistReason = !anyAtCapacity && spotsLeft != null && players.length > 1
+    ? `Only ${spotsLeft} ${spotsLeft === 1 ? 'spot is' : 'spots are'} open, so a team of ${players.length} joins the waitlist.` : null;
+  const ask = eventContact(tournament, organization);
+  const waitlistLeft = waitlistPlacesOpen(tournament);
+  const mostThatFit = Math.max(spotsLeft ?? 0, waitlistLeft ?? 0);
+  // Only a team that may play short, in a field counted by players, can get in by being smaller.
+  const canShrink = refused !== 'closed' && !placesUnread && allowPartialTeams && (tournament.capacity_summary?.capacity_unit ?? tournament.capacity_unit) !== 'teams' && mostThatFit > 0 && mostThatFit < players.length;
+  const smaller = [
+    spotsLeft ? `sign up ${spotsLeft} ${spotsLeft === 1 ? 'player' : 'players'}` : null,
+    waitlistLeft && waitlistLeft > (spotsLeft ?? 0) ? `put ${waitlistLeft} on the waitlist` : null,
+  ].filter(Boolean).join(', or ');
+  const noFitReason = refused === 'closed' ? 'Registration is closed.' : placesUnread ? 'We couldn’t check how many places are open.' : [
+    spotsLeft ? `Only ${spotsLeft} ${spotsLeft === 1 ? 'place is' : 'places are'} open, and your team has ${players.length} players.` : 'No places are open.',
+    tournament.waitlist_enabled ? (waitlistLeft ? `The waitlist has room for ${waitlistLeft} more.` : 'The waitlist is full.') : null,
+  ].filter(Boolean).join(' ');
+  const noFit = (
+    <div role="status" data-testid="registration-no-fit" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-base text-amber-950">
+      <p className="font-semibold">{noFitReason}</p>
+      <p className="mt-1">
+        {placesUnread && refused !== 'closed' ? 'Check again before you send this entry, or ask the organizer.' : canShrink ? `You can ${smaller} instead. Or ask the organizer.` : 'Ask the organizer what they can do.'}
+        <span className="block"><ContactLinks contact={ask} /></span>
+      </p>
+      {refused === 'full' && (
+        <button type="button" onClick={handleCheckAgain} disabled={checking} className="line-btn line-btn--brand mt-4 w-full sm:w-auto">
+          {checking ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking...</> : 'Check again'}
+        </button>
+      )}
+    </div>
+  );
+  const lineLinks = siteLinks(orgSlug, tournament.slug, lineSearch);
+  const logos = brandingLogos(branding);
+  const { url: lineLogoUrl, plate: lineLogoOnPlate } = siteLogo(branding.themePackId, logos.logoUrl, logos.reversedLogoUrl);
   const lineOrgName = organization?.name || tournament.name;
 
-  if (!tournament.can_register && isLine) {
+  if (!tournament.can_register) {
     const publicOnlyFull = publicFull && !totalAtCapacity;
     const tournamentStatus = getTournamentPublicStatus(tournament);
     const isPreOpen = tournamentStatus.isPreOpen;
+    const phase = sitePhase(tournament);
     const title =
       anyAtCapacity && !tournament.waitlist_enabled
         ? publicOnlyFull
@@ -593,10 +674,16 @@ export const OrgRegistrationPage: React.FC = () => {
           ? `Public registration for ${tournament.name} is full because sponsor-reserved slots are held separately.`
           : `${tournament.name} has reached maximum capacity.`
         : isPreOpen
-          ? `Online player registration for ${tournament.name} has not opened yet.`
-          : `Registration for ${tournament.name} is currently closed.`;
-    const missionOpening = branding.themePack.line?.opening === 'mission';
-    const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
+          ? tournament.features?.sponsor_checkout || tournament.features?.donations
+            ? 'Players have nothing to fill in or pay yet.'
+            : 'Nothing to fill in or pay today.'
+          : phase === 'finished'
+            ? `${tournament.name} has been played.`
+            : phase === 'live'
+              ? `${tournament.name} is being played today.`
+              : `Registration for ${tournament.name} is closed.`;
+    const played = phase === 'live' || phase === 'finished';
+    const sponsorOn = Boolean(tournament.features?.sponsor_checkout) && !played;
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
     if (!isOfflineMode && tournament.allow_card) methods.push('card online');
@@ -607,25 +694,30 @@ export const OrgRegistrationPage: React.FC = () => {
     const methodText =
       methods.length > 1 ? `${methods.slice(0, -1).join(', ')}, or ${methods[methods.length - 1]}` : methods[0];
     return (
-      <div data-line-skin={branding.themePack.line?.skin} className={missionOpening ? "line-root flex min-h-screen flex-col" : "line-root min-h-screen"} data-theme-pack={branding.themePackId} data-line-page="register">
+      <div data-line-skin={branding.themePack.line?.skin} className="line-root st-root" data-theme-pack={branding.themePackId} data-line-page="register">
         <SignedInAdminBar />
         <LinePageHeader
           orgName={lineOrgName}
           logoUrl={lineLogoUrl}
+          logoOnPlate={lineLogoOnPlate}
           homeTo={lineLinks.hub}
-          links={lineNavLinks(tournament, lineLinks)}
+          links={siteNav(tournament, lineLinks)}
           backTo={lineLinks.event}
           backLabel={tournament.name}
           eyebrow="Player registration"
           title={title}
           subtitle={subtitle}
         >
-          <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
+          {/* On the day and after, the board comes first; the figures are on the event page. */}
+          {!played && <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />}
         </LinePageHeader>
-        <main className={`line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16${missionOpening ? ' w-full flex-1' : ''}`}>
-          {missionOpening && !isPreOpen && !sponsorOn && !donateOn && (
-            <div className="flex flex-wrap gap-4">
-              <LineButton to={lineLinks.event} variant="brand">Back to Tournament</LineButton>
+        <main id="content" tabIndex={-1} className="line-on-paper st-in py-12 sm:py-16">
+          {played && Boolean(tournament.features?.live_scoring) && (
+            <div className="mb-10"><LineButton to={lineLinks.leaderboard} variant="brand">{phase === 'finished' ? 'See the results' : 'Live leaderboard'}</LineButton></div>
+          )}
+          {!sponsorOn && !donateOn && (
+            <div className={`flex flex-wrap gap-4 ${isPreOpen ? 'mb-12' : ''}`}>
+              <LineButton to={lineLinks.event} variant="brand">See the event details</LineButton>
               {tournament.raffle_enabled && (
                 <LineTextLink to={withPreservedOrgParam(`/${tournament.slug}/raffle`, lineSearch)}>View raffle</LineTextLink>
               )}
@@ -659,7 +751,8 @@ export const OrgRegistrationPage: React.FC = () => {
                       Become a sponsor
                     </LineButton>
                   )}
-                  {donateOn && (
+                  {donateOn && !sponsorOn && <LineButton to={lineLinks.donate} variant={played && tournament.features?.live_scoring ? 'ghost' : 'brand'}>Donate</LineButton>}
+                  {donateOn && sponsorOn && (
                     <LineTextLink to={lineLinks.donate} className="justify-center text-[color:var(--line-brand)] sm:justify-start">
                       Donate
                     </LineTextLink>
@@ -668,86 +761,53 @@ export const OrgRegistrationPage: React.FC = () => {
               </div>
             )}
           </div>
-          {tournament.contact_name && (
-            <p className="mt-12 border-t border-[color:var(--line-rule-strong)] pt-4 line-muted">
-              Questions? Contact {tournament.contact_name}
-              {tournament.contact_phone && ` at ${tournament.contact_phone}`}
-              {tournament.contact_email && ` or ${tournament.contact_email}`}
+          {/* The day is still ahead, so it can go in a calendar or to a partner. */}
+          {!played && <div className="mt-10"><SaveTheDate tournament={tournament} eventPath={lineLinks.event} quiet /></div>}
+          {(ask.name || ask.email || ask.phone) && (
+            <p className="mt-10 border-t border-[color:var(--line-rule-strong)] pt-4 text-lg">
+              Questions? Contact {ask.name}{ask.name && (ask.email || ask.phone) && ', '}<ContactLinks contact={ask} />
             </p>
           )}
         </main>
         <LineFooter
           orgName={lineOrgName}
           logoUrl={lineLogoUrl}
-          description={organization?.description}
+          logoOnPlate={lineLogoOnPlate}
           homeTo={lineLinks.hub}
-          links={lineNavLinks(tournament, lineLinks)}
+          links={siteNav(tournament, lineLinks)}
+          contact={orgContact(organization)}
         />
-      </div>
-    );
-  }
-
-  if (!tournament.can_register) {
-    const publicOnlyFull = publicFull && !totalAtCapacity;
-    const waitlistEnabled = tournament.waitlist_enabled;
-    const tournamentStatus = getTournamentPublicStatus(tournament);
-    const isPreOpen = tournamentStatus.isPreOpen;
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <Card className="p-8 max-w-md text-center">
-          <AlertCircle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
-          <h1 className="text-xl font-bold text-neutral-900 mb-2">
-            {anyAtCapacity && !waitlistEnabled
-              ? publicOnlyFull
-                ? 'Public Registration Full'
-                : 'Event Full'
-              : isPreOpen
-              ? tournamentStatus.label
-              : 'Registration Closed'}
-          </h1>
-          <p className="text-neutral-600 mb-4">
-            {anyAtCapacity && !waitlistEnabled
-              ? publicOnlyFull
-                ? `Public registration for ${tournament.name} is full because sponsor-reserved slots are held separately.`
-                : `${tournament.name} has reached maximum capacity.`
-              : isPreOpen
-              ? `Online player registration for ${tournament.name} has not opened yet.`
-              : `Registration for ${tournament.name} is currently closed.`}
-          </p>
-          {tournament.contact_name && (
-            <p className="text-sm text-neutral-500 mb-4">
-              Questions? Contact {tournament.contact_name}
-              {tournament.contact_phone && ` at ${tournament.contact_phone}`}
-              {tournament.contact_email && ` or ${tournament.contact_email}`}
-            </p>
-          )}
-          <Button onClick={() => navigate('/')}>Back to Home</Button>
-        </Card>
       </div>
     );
   }
 
   const capacitySummary = getPublicFacingCapacitySummary(tournament);
   const displayTeamName = getDisplayTeamName(teamName, players);
-  const heroBannerUrl = branding.bannerUrl;
   const captain = players[0];
+  // Once the server has the entry, what is typed here no longer changes it, so only paying is left.
+  const entry = savedRegistration;
+  const entryPaid = Boolean(entry) && /already (been )?paid/i.test(submitError || '');
+  const entryPlayers = entry?.team_members?.length ? [...entry.team_members].sort((a, b) => a.position - b.position).map((member) => member.name) : players.map((player) => player.name);
+  // Card checkout works out an entry with add-ons again at the fee of that moment, so only it knows the total.
+  const entryAmount = entry?.payment_amount_cents == null || (isStripeMode && selectedAddOnItems.length > 0) ? null : formatUsdFromCents(entry.payment_amount_cents);
+  // A full team that can't get in has no reason to fill in the form. After a refusal it stays, with what was typed.
+  const formless = fit === 'none' && !canShrink && !refused;
 
   return (
-    <div className="min-h-screen bg-neutral-100" data-theme-pack={branding.themePackId} data-static-flow>
+    <div data-line-skin={branding.themePack.line.skin} data-line-page="register" className="line-root st-root st-form" data-theme-pack={branding.themePackId} data-static-flow>
       <SignedInAdminBar />
-      {isLine && (
-        <div data-line-skin={branding.themePack.line?.skin} className="line-root">
           <LinePageHeader
             orgName={lineOrgName}
             logoUrl={lineLogoUrl}
+          logoOnPlate={lineLogoOnPlate}
             homeTo={lineLinks.hub}
-            links={lineNavLinks(tournament, lineLinks)}
+            links={siteNav(tournament, lineLinks)}
             backTo={lineLinks.event}
             backLabel={tournament.name}
             eyebrow={[tournament.event_date ? formatEventDate(tournament.event_date) : null, tournament.location_name]
               .filter(Boolean)
               .join(' · ') || undefined}
-            title={`Register for ${tournament.name}`}
+            title="Register"
             subtitle={
               isIndividual
                 ? 'Individual (1 player)'
@@ -756,60 +816,13 @@ export const OrgRegistrationPage: React.FC = () => {
                   : `${teamSize}-player teams`
             }
           />
-        </div>
-      )}
-      {!isLine && (
-      <PublicHero
-        imageUrl={heroBannerUrl}
-        imageAlt={`${tournament.name} registration header artwork`}
-        imageDisplay="showcase"
-        maxWidthClassName="max-w-6xl"
-        containerClassName="min-h-[280px] lg:min-h-[320px]"
-        contentClassName="max-w-3xl"
-        themePack={branding.themePack}
-      >
-        <button
-          onClick={() => navigate(`/${tournamentSlug}`)}
-          className="inline-flex items-center gap-1 text-sm text-white/70 transition-colors duration-200 hover:text-white"
-        >
-          <ChevronLeft className="w-4 h-4" strokeWidth={2} />
-          Back to Tournament
-        </button>
-
-        <h1 className="mt-4 font-theme-heading text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl">
-          Register for {tournament.name}
-        </h1>
-
-        <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-white/82">
-          {tournament.event_date && (
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar className="w-4 h-4" strokeWidth={1.5} />
-              {formatEventDate(tournament.event_date)}
-            </span>
-          )}
-          {tournament.location_name && (
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="w-4 h-4" strokeWidth={1.5} />
-              {tournament.location_name}
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1.5">
-            <Users className="w-4 h-4" strokeWidth={1.5} />
-            {isIndividual
-              ? 'Individual (1 player)'
-              : allowPartialTeams
-                ? `Teams up to ${teamSize} players`
-                : `${teamSize}-player teams`}
-          </span>
-        </div>
-      </PublicHero>
-      )}
-
-      {anyAtCapacity && tournament.waitlist_enabled && (
+      {waitlisted && !savedRegistration && (
         <div className="bg-amber-50 border-b border-amber-200">
-          <div className="max-w-6xl mx-auto px-6 py-3">
+          <div className="st-in py-3">
             <p className="text-sm text-amber-800 font-medium text-center">
-              This event is at capacity. You will be placed on the waitlist and notified if a spot opens up.
+              {waitlistReason
+                ? `${waitlistReason} You will be notified if enough spots open up.`
+                : 'This event is at capacity. You will be placed on the waitlist and notified if a spot opens up.'}
             </p>
           </div>
         </div>
@@ -818,25 +831,82 @@ export const OrgRegistrationPage: React.FC = () => {
       {/* ================================================================= */}
       {/* TWO-COLUMN LAYOUT                                                 */}
       {/* ================================================================= */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div id="content" tabIndex={-1} className="st-in py-8 sm:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* LEFT — Form */}
           <div className="lg:col-span-2 order-last lg:order-first">
-            <StepIndicator stepNames={stepNames} currentStep={currentStep} />
+            {!entry && !formless && <StepIndicator stepNames={stepNames} currentStep={currentStep} />}
 
-            {submitError && (
-              <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-sm mb-6">
+            {submitError && !entryPaid && (
+              <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-sm mb-6">
                 {submitError}
               </div>
             )}
 
+            {entry && (
+              <div className="st-panel" data-testid="registration-saved">
+                <div className="st-panel-head mb-6">
+                  <h2>{entryPaid ? 'This entry is already paid' : spotOpened ? `A spot opened, so ${entryPlayers.length === 1 ? 'you’re' : 'your team is'} in` : 'Your entry is saved'}</h2>
+                  <p className="text-sm text-neutral-500">
+                    {entryPaid
+                      ? 'There is nothing more to pay.'
+                      : paymentUrl
+                      ? 'If you’ve already paid, don’t pay again.'
+                      : spotOpened
+                      ? 'You asked for the waitlist, and a spot opened before this was sent. Nothing has been charged.'
+                      : 'All that’s left is to pay for it.'}
+                  </p>
+                </div>
+                <div className="space-y-4">
+                  <div className="p-4 bg-neutral-100 rounded-2xl">
+                    <p className="text-sm text-neutral-600">{entryPlayers.length === 1 ? 'Player' : 'Players'}</p>
+                    <ul className="mt-1 font-medium text-neutral-900">
+                      {entryPlayers.map((name, index) => <li key={index}>{name}</li>)}
+                    </ul>
+                  </div>
+                  {!entryPaid && (entryAmount ? (
+                    <div className="p-4 bg-neutral-100 rounded-2xl flex justify-between items-baseline">
+                      <span className="text-sm font-medium text-neutral-700">Amount to pay</span>
+                      <span className="text-xl font-bold text-neutral-900">{entryAmount}</span>
+                    </div>
+                  ) : (
+                    <p className="p-4 bg-neutral-100 rounded-2xl text-base text-neutral-900">You’ll see the exact total before you pay.</p>
+                  ))}
+                  <p className="text-base text-neutral-700">
+                    {entryPaid ? 'To change the players, ask the organizer.' : spotOpened ? 'To change the players or give up the spot, ask the organizer before you pay.' : 'The players can’t be changed here now. To change them, ask the organizer before you pay.'}
+                    <span className="block"><ContactLinks contact={ask} /></span>
+                  </p>
+                  {entry.payment_token && !entryPaid && (
+                    <p className="text-base text-neutral-700">Keep this page open until you pay. If you close or reload it, you’ll have to ask the organizer how to pay.</p>
+                  )}
+                </div>
+                {entry.payment_token && !entryPaid && (
+                  <button type="button" onClick={handleSubmit} disabled={submitState !== 'idle'} className="line-btn line-btn--brand mt-6 w-full sm:w-auto">
+                    {submitState === 'idle' ? <>{entryAmount ? `Pay ${entryAmount}` : 'Pay for this entry'}<ChevronRight className="w-4 h-4" /></> : <><Loader2 className="h-4 w-4 animate-spin" /> Opening the payment page...</>}
+                  </button>
+                )}
+                {submitState === 'redirecting' && paymentUrl && (
+                  <p className="mt-4 text-base text-neutral-700">
+                    If it doesn’t open by itself: <a href={paymentUrl} className="line-inline-link">go to the payment page</a>
+                  </p>
+                )}
+              </div>
+            )}
+            {!entry && formless && (
+              <>
+                {noFit}
+                <div className="mt-6"><LineButton to={lineLinks.event} variant="brand">See the event details</LineButton></div>
+              </>
+            )}
+
+            {!entry && !formless && <>
             <div>
               {/* ---- STEP 1: Player 1 / Team Captain ---- */}
               {currentStep === captainStep && captain && (
                 <div key="step-captain">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
-                    <div className="border-l-4 border-brand-600 pl-3 mb-6">
-                      <h2 className="text-lg font-semibold text-neutral-900">
+                  <div className="st-panel">
+                    <div className="st-panel-head mb-6">
+                      <h2>
                         {isIndividual ? 'Player Information' : 'Team Captain (Player 1)'}
                       </h2>
                       <p className="text-sm text-neutral-500">
@@ -1067,10 +1137,10 @@ export const OrgRegistrationPage: React.FC = () => {
               {/* ---- STEP 2: Teammates (for 2-player pairs or 4-player foursomes) ---- */}
               {currentStep === teammatesStep && !isIndividual && (
                 <div key="step-teammates" className="space-y-4">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
+                  <div className="st-panel">
                     <div className="flex items-start justify-between gap-4 mb-6">
-                      <div className="border-l-4 border-brand-600 pl-3">
-                        <h2 className="text-lg font-semibold text-neutral-900">
+                      <div className="st-panel-head">
+                        <h2>
                           {teamSize === 2 ? 'Playing Partner (Player 2)' : `Teammates (Players 2–${teamSize})`}
                         </h2>
                         <p className="text-sm text-neutral-500">
@@ -1281,9 +1351,9 @@ export const OrgRegistrationPage: React.FC = () => {
               {/* ---- STEP 3 (or 2 for individual): Waiver ---- */}
               {currentStep === waiverStep && (
                 <div key="step-waiver">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
-                    <div className="border-l-4 border-brand-600 pl-3 mb-6">
-                      <h2 className="text-lg font-semibold text-neutral-900">Liability Waiver</h2>
+                  <div className="st-panel">
+                    <div className="st-panel-head mb-6">
+                      <h2>Liability Waiver</h2>
                       <p className="text-sm text-neutral-500">
                         {players.length === 1
                           ? 'Please review and agree to continue'
@@ -1323,13 +1393,13 @@ export const OrgRegistrationPage: React.FC = () => {
               {/* ---- FINAL STEP: Review & Pay ---- */}
               {currentStep === reviewStep && (
                 <div key="step-review">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
-                    <div className="border-l-4 border-brand-600 pl-3 mb-6">
-                      <h2 className="text-lg font-semibold text-neutral-900">
-                        {isOfflineMode ? 'Review & Confirm' : 'Review & Pay'}
+                  <div className="st-panel">
+                    <div className="st-panel-head mb-6">
+                      <h2>
+                        {nothingDueNow ? 'Review & Confirm' : 'Review & Pay'}
                       </h2>
                       <p className="text-sm text-neutral-500">
-                        {isOfflineMode
+                        {nothingDueNow
                           ? 'Confirm your registration details'
                           : 'Confirm your details before payment'}
                       </p>
@@ -1458,7 +1528,7 @@ export const OrgRegistrationPage: React.FC = () => {
                                       onClick={() => updateAddOnQuantity(addOn, -1)}
                                       disabled={qty <= 0}
                                       aria-label={`Remove ${addOn.name}`}
-                                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
+                                      className="inline-flex items-center justify-center w-11 h-11 rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
                                     >
                                       <Minus className="w-4 h-4" />
                                     </button>
@@ -1470,7 +1540,7 @@ export const OrgRegistrationPage: React.FC = () => {
                                       onClick={() => updateAddOnQuantity(addOn, 1)}
                                       disabled={qty >= cap}
                                       aria-label={`Add ${addOn.name}`}
-                                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-brand-600 bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40"
+                                      className="inline-flex items-center justify-center w-11 h-11 rounded-lg border border-brand-600 bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40"
                                     >
                                       <Plus className="w-4 h-4" />
                                     </button>
@@ -1499,7 +1569,7 @@ export const OrgRegistrationPage: React.FC = () => {
                           </>
                         )}
                         <div className="flex justify-between items-baseline">
-                          <span className="text-sm font-medium text-neutral-700">Total</span>
+                          <span className="text-sm font-medium text-neutral-700">{waitlisted ? 'Total if a spot opens' : 'Total'}</span>
                           <span className="text-xl font-bold text-neutral-900" data-testid="registration-grand-total">
                             {formatUsdFromCents(grandTotalCents)}
                           </span>
@@ -1508,7 +1578,13 @@ export const OrgRegistrationPage: React.FC = () => {
 
                       <div className="bg-brand-600/5 rounded-2xl p-4">
                         <p className="text-sm text-neutral-600">
-                          {isOfflineMode
+                          {placesUnread
+                            ? 'Nothing to pay yet.'
+                            : fit === 'none'
+                            ? 'Nothing to pay. This entry can’t be sent as it is.'
+                            : waitlisted
+                            ? 'Nothing to pay now. You pay only if a spot opens for you.'
+                            : isOfflineMode
                             ? tournament.payment_instructions ||
                               'No online payment is required right now. Payment will be collected offline or on tournament day.'
                             : 'You will be redirected to complete payment securely online.'}
@@ -1520,13 +1596,16 @@ export const OrgRegistrationPage: React.FC = () => {
               )}
             </div>
 
+            {fit === 'none' && <div className="mt-8">{noFit}</div>}
+            {placesNote && <p role="status" className="mt-6 text-base font-semibold text-neutral-900">{placesNote}</p>}
+
             {/* Navigation Buttons */}
-            <div className="flex items-center justify-between mt-6">
+            <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               {currentStep > 1 ? (
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="inline-flex items-center gap-1 border border-neutral-300 text-neutral-700 font-medium text-sm rounded-full px-6 py-3 hover:bg-neutral-50 transition-colors min-h-[44px] w-full sm:w-auto justify-center"
+                  className="line-btn line-btn--ghost w-full sm:w-auto"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   Back
@@ -1539,27 +1618,21 @@ export const OrgRegistrationPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="inline-flex items-center gap-1 bg-brand-600 hover:bg-brand-700 text-brand-foreground font-semibold text-sm rounded-full px-6 py-3 transition-colors min-h-[44px] w-full sm:w-auto justify-center"
+                  className="line-btn line-btn--brand w-full sm:w-auto"
                 >
                   Next
                   <ChevronRight className="w-4 h-4" />
                 </button>
-              ) : (
+              ) : fit !== 'none' && (
                 <button
                   type="button"
                   onClick={handleSubmit}
                   disabled={submitState !== 'idle'}
-                  className={`inline-flex items-center gap-2 ${
-                    anyAtCapacity && tournament.waitlist_enabled
-                      ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                      : 'bg-brand-600 hover:bg-brand-700 text-brand-foreground'
-                  } font-semibold text-sm rounded-full px-8 py-3 transition-colors min-h-[44px] w-full sm:w-auto justify-center ${
-                    submitState !== 'idle' ? 'opacity-75 cursor-not-allowed' : ''
-                  }`}
+                  className="line-btn line-btn--brand w-full sm:w-auto"
                 >
                   {submitState === 'idle' && (
                     <>
-                      {anyAtCapacity && tournament.waitlist_enabled
+                      {waitlisted
                         ? 'Join Waitlist'
                         : isOfflineMode
                           ? 'Complete Registration'
@@ -1581,28 +1654,14 @@ export const OrgRegistrationPage: React.FC = () => {
                   )}
                 </button>
               )}
-
-              {submitState === 'redirecting' && paymentUrl && (
-                <div className="mt-4 p-4 bg-brand-600/5 rounded-2xl text-center">
-                  <p className="text-sm text-neutral-600 mb-2">
-                    Registration complete! If you are not automatically redirected:
-                  </p>
-                  <a
-                    href={paymentUrl}
-                    className="inline-flex items-center gap-2 text-brand-600 font-semibold text-sm hover:underline"
-                  >
-                    <DollarSign className="w-4 h-4" />
-                    Tap here to proceed to payment
-                  </a>
-                </div>
-              )}
             </div>
+            </>}
           </div>
 
-          {/* RIGHT — Sticky Summary Card (folds automatically on phones after step 1) */}
+          {/* RIGHT: what you are signing up for (one line on phones until opened) */}
           <div className="order-first lg:order-last">
-            <div className="sticky top-8">
-              <div className="bg-white rounded-2xl shadow-lg border border-neutral-200 p-4 sm:p-6">
+            <div>
+              <div className="st-summary">
                 <button
                   type="button"
                   onClick={() => setMobileSummaryExpanded((open) => !open)}
@@ -1613,7 +1672,9 @@ export const OrgRegistrationPage: React.FC = () => {
                   <div className="min-w-0">
                     <span className="block font-bold text-base text-neutral-900">Registration Summary</span>
                     <span className="block text-xs text-neutral-500 truncate">
-                      {selectedAddOnItems.length > 0
+                      {entry
+                        ? tournament.name
+                        : selectedAddOnItems.length > 0
                         ? `Total: ${formatUsdFromCents(grandTotalCents)}`
                         : isEmployeeValidated
                           ? formatUsdFromCents(effectiveFeeCents)
@@ -1626,7 +1687,7 @@ export const OrgRegistrationPage: React.FC = () => {
                     }`}
                   />
                 </button>
-                <h3 className="hidden lg:block font-bold text-lg text-neutral-900 mb-4">Registration Summary</h3>
+                <h3 className="st-summary-title hidden lg:block">Registration Summary</h3>
 
                 <div
                   id="registration-summary-body"
@@ -1656,6 +1717,8 @@ export const OrgRegistrationPage: React.FC = () => {
                 </div>
 
                 <div className="border-t border-neutral-100 pt-4 mb-6">
+                  {/* A saved entry has its own price, so this fee and count no longer speak for it. */}
+                  {!entry && <>
                   <div className="flex justify-between items-baseline mb-2">
                     <span className="text-neutral-500 text-sm">Entry Fee</span>
                     {isEmployeeValidated ? (
@@ -1682,9 +1745,12 @@ export const OrgRegistrationPage: React.FC = () => {
                     </p>
                   ) : (
                     <p className="text-xs text-neutral-400">
-                      {formatEntryUnitSubtitle(teamSize, allowPartialTeams, tournament.capacity_unit)}
+                      {tournament.capacity_unit === 'players' && teamSize > 1 && !allowPartialTeams && effectiveFeeCents > 0
+                        ? `${formatUsdFromCents(effectiveFeeCents * teamSize)} for ${teamSize === 2 ? 'both' : `all ${teamSize}`} players`
+                        : formatEntryUnitSubtitle(teamSize, allowPartialTeams, tournament.capacity_unit)}
                     </p>
                   )}
+                  </>}
 
                   {selectedAddOnItems.length > 0 && (
                     <div className="mt-4 pt-3 border-t border-neutral-100 space-y-1.5">
@@ -1692,17 +1758,17 @@ export const OrgRegistrationPage: React.FC = () => {
                       {selectedAddOnItems.map(({ item, quantity }) => (
                         <div key={item.id} className="flex justify-between text-xs text-neutral-700">
                           <span>{quantity}× {item.name}</span>
-                          <span className="font-semibold">{formatUsdFromCents(item.price_cents * quantity)}</span>
+                          {!entry && <span className="font-semibold">{formatUsdFromCents(item.price_cents * quantity)}</span>}
                         </div>
                       ))}
-                      <div className="flex justify-between items-baseline pt-2 border-t border-neutral-100">
+                      {!entry && <div className="flex justify-between items-baseline pt-2 border-t border-neutral-100">
                         <span className="text-xs font-semibold text-neutral-700">Order Total</span>
                         <span className="text-lg font-bold text-brand-700">{formatUsdFromCents(grandTotalCents)}</span>
-                      </div>
+                      </div>}
                     </div>
                   )}
 
-                  {capacitySummary.label && (
+                  {!entry && !placesUnread && capacitySummary.label && (
                     <div className="mt-4 space-y-1.5">
                       <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider">Capacity</p>
                       <p className="text-sm text-neutral-600 leading-relaxed">{capacitySummary.label}</p>
@@ -1729,11 +1795,13 @@ export const OrgRegistrationPage: React.FC = () => {
                   )}
                 </div>
 
-                {anyAtCapacity && tournament.waitlist_enabled ? (
+                {entry || fit === 'none' ? null : waitlisted ? (
                   <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3">
                     <p className="text-xs text-amber-800 font-medium mb-1">Waitlist Registration</p>
                     <p className="text-xs text-amber-700">
-                      {publicFull && !totalAtCapacity
+                      {waitlistReason
+                        ? `${waitlistReason} You will be notified if enough spots open up. No payment is required until confirmed.`
+                        : publicFull && !totalAtCapacity
                         ? 'Public registration is currently full. Your registration will be added to the waitlist and notified if sponsor-reserved or public spots open up. No payment is required until confirmed.'
                         : 'This event is at capacity. Your registration will be added to the waitlist and you will be notified if a spot opens up. No payment is required until confirmed.'}
                     </p>
@@ -1755,17 +1823,14 @@ export const OrgRegistrationPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Footer */}
-      <footer className="border-t border-neutral-200 mt-12">
-        <div className="max-w-6xl mx-auto px-6 py-8 flex items-center justify-between text-sm text-neutral-400">
-          <p>
-            Powered by <span className="font-medium text-neutral-600">Shimizu Technology</span>
-          </p>
-          <Link to="/admin" className="text-xs text-neutral-400 hover:text-neutral-600 transition-colors">
-            Admin
-          </Link>
-        </div>
-      </footer>
+      <LineFooter
+        orgName={lineOrgName}
+        logoUrl={lineLogoUrl}
+        logoOnPlate={lineLogoOnPlate}
+        homeTo={lineLinks.hub}
+        links={siteNav(tournament, lineLinks)}
+        contact={orgContact(organization)}
+      />
     </div>
   );
 };
