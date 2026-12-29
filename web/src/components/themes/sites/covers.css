@@ -571,8 +571,8 @@
 @container cover (max-width: 759px) {
   [data-line-page='event'] .sc-routing-art { margin-block: -38cqw -46cqw; }
   [data-line-page='event'] .sc-routing-image { -webkit-mask-image: linear-gradient(transparent 24%, #000 38%); mask-image: linear-gradient(transparent 24%, #000 38%); }
-  /* Hole 1 sits on the band's top edge, where its flag would be cut in half. */
-  [data-line-page='event'] .sc-routing-flags > :first-child { display: none; }
+  /* Holes 1 and 11 sit on the band's edges, where their flags would be cut in half. */
+  [data-line-page='event'] .sc-routing-flags > :is(:nth-child(1), :nth-child(11)) { display: none; }
 }
 /* The aerial keeps its light and shade and takes the brand's own colour. */
 .sc-routing-image::before,

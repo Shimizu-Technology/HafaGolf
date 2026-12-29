@@ -51,7 +51,7 @@ export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoO
             </p>
           )}
           <LineButton to={backTo} variant="brand">See the event details</LineButton>
-          {!played && <SaveTheDate tournament={tournament} eventPath={backTo} />}
+          {!played && <SaveTheDate tournament={tournament} eventPath={backTo} quiet />}
         </div>
       </main>
       <LineFooter orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} links={links} contact={contact} />

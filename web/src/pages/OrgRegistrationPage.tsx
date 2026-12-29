@@ -637,7 +637,7 @@ export const OrgRegistrationPage: React.FC = () => {
             )}
           </div>
           {/* The day is still ahead, so it can go in a calendar or to a partner. */}
-          {!played && <div className="mt-10"><SaveTheDate tournament={tournament} eventPath={lineLinks.event} /></div>}
+          {!played && <div className="mt-10"><SaveTheDate tournament={tournament} eventPath={lineLinks.event} quiet /></div>}
           {tournament.contact_name && (
             <p className="mt-12 border-t border-[color:var(--line-rule-strong)] pt-4 line-muted">
               Questions? Contact {tournament.contact_name}
