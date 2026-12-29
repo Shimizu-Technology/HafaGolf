@@ -24,12 +24,12 @@ afterEach(async () => {
 const prizes = (count: number): RafflePrize[] => Array.from({ length: count }, (_, index) => ({
   id: index + 1, name: `Sample prize ${index + 1}`, description: null, value_dollars: 0, tier_display: 'Prize', image_url: null, sponsor_name: null, won: false, claimed: false,
 }));
-const show = (count: number) => act(async () => {
+const show = (count: number, won = 0) => act(async () => {
   root.render(
     <MemoryRouter>
       <SiteRaffle
         orgName="Sample Club" eventName="Sample Open" logo={{ url: null, plate: false }} homeTo="/" backTo="/open" links={[]}
-        prizes={prizes(count)} stats={{ total_prizes: count, prizes_won: 0, prizes_remaining: count, total_tickets_sold: 0 }}
+        prizes={prizes(count).map((prize, index) => ({ ...prize, won: index < won }))} stats={{ total_prizes: count, prizes_won: won, prizes_remaining: count - won, total_tickets_sold: 0 }}
         onRefresh={() => undefined} ticketCheck={null}
       />
     </MemoryRouter>,
@@ -49,6 +49,13 @@ it('keeps the search field while a filter is on, even when a refresh leaves a sh
   expect(search()?.value).toBe('prize 3');
   await type('');
   expect(mount.querySelectorAll('.st-prizes > li')).toHaveLength(9);
+});
+
+it('calls the list "Winners" once every prize is drawn', async () => {
+  await show(2, 1);
+  expect([...mount.querySelectorAll('.st-prize-group > h2')].map((item) => item.textContent)).toEqual(['Still to be won', 'Won so far']);
+  await show(2, 2);
+  expect([...mount.querySelectorAll('.st-prize-group > h2')].map((item) => item.textContent)).toEqual(['Winners']);
 });
 
 it('keeps both sponsors of the same hole number on the wall, each with its course', async () => {

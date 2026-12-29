@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PricedSponsorTier, Tournament } from '../../../services/api';
 import { benefitsCountPlayers, lineDateParts } from '../line/lineContent';
-import { calendarLink, dayTimes, holeBoardNames, notOpenYet, orgContact, siteActions, siteNav, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
+import { calendarFile, calendarLink, dayTimes, holeBoardNames, longestWord, notOpenYet, orgContact, siteActions, siteNav, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
 
 const event = (over: Partial<Tournament>) => ({ name: 'Spring Open', status: 'closed', registration_open: false, can_register: false, event_date: '2099-05-15', ...over }) as Tournament;
 
@@ -106,4 +106,19 @@ it('drops the player count only when a benefit gives the same one', () => {
   expect(says('2 Two-Person Teams (4 players)')).toBe(true);
   expect(says('Logo in every player gift bag')).toBe(false);
   expect(says('14 player prizes')).toBe(false);
+});
+
+it('writes the same entry as a calendar file, with the times and the link in the notes', () => {
+  const day = event({ id: 7, name: 'Sample Open; Day 1, North', event_date: '2027-05-15', location_name: 'Sample Links', check_in_time: '7:00 AM' });
+  const file = calendarFile(day, 'https://example.com/open', new Date('2027-01-02T03:04:05.678Z'))!;
+  expect(file).toContain('DTSTAMP:20270102T030405Z\r\nDTSTART;VALUE=DATE:20270515\r\nDTEND;VALUE=DATE:20270516\r\n');
+  expect(file).toContain('SUMMARY:Sample Open\\; Day 1\\, North\r\n');
+  expect(file).toContain('DESCRIPTION:Check-in 7:00 AM\\nhttps://example.com/open\r\n');
+  expect(new URL(calendarLink(day, 'https://example.com/open')!).searchParams.get('details')).toBe('Check-in 7:00 AM\nhttps://example.com/open');
+  expect(calendarFile(event({ event_date: undefined }), 'https://example.com/open')).toBeNull();
+});
+
+it('measures a title by its longest word', () => {
+  expect(longestWord('A Samplewood Day')).toBeGreaterThan(longestWord('Sample wood day'));
+  expect(longestWord('MMMM', true)).toBeCloseTo(5.4);
 });

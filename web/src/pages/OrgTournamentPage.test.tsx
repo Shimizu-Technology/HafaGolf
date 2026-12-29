@@ -72,9 +72,9 @@ describe('public theme pack layouts', () => {
     vi.unstubAllGlobals();
   });
 
-  async function renderTournament(theme: Tournament['theme_preset'], overrides?: Partial<Tournament>) {
+  async function renderTournament(theme: Tournament['theme_preset'], overrides?: Partial<Tournament>, sponsorTiers: unknown[] = []) {
     vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({ ...tournament, theme_preset: theme, ...overrides });
-    vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({ sponsor_tiers: [] } as unknown as Awaited<ReturnType<typeof api.getSponsorTiers>>);
+    vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({ sponsor_tiers: sponsorTiers } as unknown as Awaited<ReturnType<typeof api.getSponsorTiers>>);
     await act(async () => {
       root.render(
         <MemoryRouter initialEntries={['/spring-open']}>
@@ -127,6 +127,24 @@ describe('public theme pack layouts', () => {
     await renderTournament('crest-classic', { status: 'closed', can_register: false, registration_open: false });
     expect(mount.querySelector('#not-yet')?.textContent).toContain('Registration closed.');
     expect(mount.querySelector('#not-yet a[href^="https://calendar.google.com"]')).toBeTruthy();
+  });
+
+  it('leads with the day, not the raffle, when nothing else can be done yet', async () => {
+    await renderTournament('default-clean', { status: 'closed', can_register: false, registration_open: false, raffle_enabled: true, features: { ...tournament.features!, sponsor_checkout: false, donations: false } });
+    expect([...mount.querySelectorAll('header .sc-actions a')].map((link) => link.textContent)).toEqual(['Save the date', 'Raffle board']);
+  });
+
+  it('does not say how to pay once nobody can enter', async () => {
+    await renderTournament('default-clean', { status: 'in_progress', can_register: false, registration_open: false });
+    expect(mount.textContent).not.toContain('How do I pay?');
+  });
+
+  it('marks the sponsored holes on the opening while holes are for sale', async () => {
+    await renderTournament('crest-classic', { total_holes: 18, sponsors: [{ id: 1, name: 'Sample Bakery', tier: 'hole', tier_display: 'Hole', major: false, hole_number: 4 }] },
+      [{ id: 1, key: 'hole', label: 'Hole Sponsor', price_cents: 50000, benefits: [], included_player_slots: 0, max_quantity: 18, remaining_quantity: 17, sold_out: false }]);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+    expect([...mount.querySelectorAll('.sc-routing-flags i:not([data-open])')].map((flag) => flag.textContent)).toEqual(['4']);
+    expect(mount.querySelector('.sc-flag-key')?.textContent).toBe('SponsoredOpen to sponsor');
   });
 
   it('has no date to save after the event', async () => {

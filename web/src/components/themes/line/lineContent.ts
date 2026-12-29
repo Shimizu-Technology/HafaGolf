@@ -139,11 +139,13 @@ export function buildFaq(
   tournament: Tournament,
   tiers: PricedSponsorTier[],
   registrationOpensLabel?: string | null,
-  { organizationPaymentMode, showContact = true, beforeOpening = false }: {
+  { organizationPaymentMode, showContact = true, beforeOpening = false, signUpsOver = false }: {
     organizationPaymentMode?: Tournament['payment_mode'] | null;
     showContact?: boolean;
     /** Registration has not opened, so paying is something for later. */
     beforeOpening?: boolean;
+    /** Nobody can enter any more, so how to pay for it is no longer a question. */
+    signUpsOver?: boolean;
   } = {},
 ): LineFaqItem[] {
   const faq: LineFaqItem[] = [];
@@ -177,7 +179,9 @@ export function buildFaq(
     methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');
   }
   const paymentMode = tournament.payment_mode || organizationPaymentMode || 'offline';
-  if (tournament.payment_instructions?.trim()) {
+  if (signUpsOver) {
+    // Left out.
+  } else if (tournament.payment_instructions?.trim()) {
     faq.push({ question: 'How do I pay?', answer: tournament.payment_instructions.trim() });
   } else if (paymentMode === 'offline') {
     faq.push({ question: 'How do I pay?', answer: 'No online payment is required. Pay on tournament day.' });

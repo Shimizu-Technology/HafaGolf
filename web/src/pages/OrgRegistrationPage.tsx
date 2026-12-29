@@ -380,10 +380,20 @@ export const OrgRegistrationPage: React.FC = () => {
     return !hasValidationErrors(nextErrors);
   };
 
+  // "Next" with something missing goes to the first field that needs it.
+  const [missed, setMissed] = useState(0);
+  useEffect(() => {
+    if (missed === 0) return;
+    const message = document.querySelector('#content :is(p.text-red-500, p.text-red-600)');
+    message?.parentElement?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
+  }, [missed]);
+
   const handleNext = () => {
     if (validateStep(currentStep)) {
       setCurrentStep((prev) => Math.min(prev + 1, totalSteps));
       window.scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      setMissed((count) => count + 1);
     }
   };
 
@@ -590,6 +600,9 @@ export const OrgRegistrationPage: React.FC = () => {
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
         </LinePageHeader>
         <main id="content" tabIndex={-1} className="line-on-paper st-in py-12 sm:py-16">
+          {played && Boolean(tournament.features?.live_scoring) && (
+            <div className="mb-10"><LineButton to={lineLinks.leaderboard} variant="brand">{phase === 'finished' ? 'See the results' : 'Live leaderboard'}</LineButton></div>
+          )}
           {!sponsorOn && !donateOn && (
             <div className={`flex flex-wrap gap-4 ${isPreOpen ? 'mb-12' : ''}`}>
               <LineButton to={lineLinks.event} variant="brand">See the event details</LineButton>
@@ -626,7 +639,7 @@ export const OrgRegistrationPage: React.FC = () => {
                       Become a sponsor
                     </LineButton>
                   )}
-                  {donateOn && !sponsorOn && <LineButton to={lineLinks.donate} variant="brand">Donate</LineButton>}
+                  {donateOn && !sponsorOn && <LineButton to={lineLinks.donate} variant={played && tournament.features?.live_scoring ? 'ghost' : 'brand'}>Donate</LineButton>}
                   {donateOn && sponsorOn && (
                     <LineTextLink to={lineLinks.donate} className="justify-center text-[color:var(--line-brand)] sm:justify-start">
                       Donate

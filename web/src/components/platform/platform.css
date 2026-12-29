@@ -23,7 +23,7 @@
   outline-offset: 3px;
 }
 .ph-root main:focus { outline: none; }
-.ph-display { font-weight: 760; line-height: 1.04; letter-spacing: -0.026em; word-spacing: 0.04em; text-wrap: balance; }
+.ph-display { font-weight: 760; line-height: 1.04; letter-spacing: -0.022em; word-spacing: 0.09em; text-wrap: balance; }
 .ph-label { font-size: 1rem; font-weight: 650; line-height: 1.4; }
 .ph-wrap {
   --ph-gutter: max(clamp(1.25rem, 5vw, 4rem), env(safe-area-inset-left), env(safe-area-inset-right));
@@ -85,14 +85,14 @@
   .ph-hero-phone .sc--flag .sc-text { padding-top: calc(49cqw - 4.25rem); }
   .ph-hero-phone .sc--flag :is(.sc-status, .sc-lead, .sc-when, .sc-progress, .sc-note), .ph-hero-phone .sc--board .sc-edition, .ph-hero-phone .sc-actions { display: none; }
   .ph-hero-phone .sc--flag .sc-in { min-height: 30rem; }
-  .ph-hero-phone .sc--program .sc-title[data-step='xl'] { font-size: 1.7rem; }
-  .ph-hero-phone .sc--board .sc-title[data-step='m'] { font-size: 3.9rem; }
+  .ph-hero-phone .sc--program .sc-title[data-step='xl'] { --size: 1.7rem; }
+  .ph-hero-phone .sc--board .sc-title[data-step='m'] { --size: 3.9rem; }
 }
 @media (max-width: 59.99rem) {
   /* The phone runs on past the fold, so it fades instead of cutting a line of type in half. */
   .ph-hero-phone { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); }
 }
-@media (max-width: 37.99rem) { .ph-hero-phone .sc--flag .sc-title[data-step='s'] { font-size: 3.55rem; } }
+@media (max-width: 37.99rem) { .ph-hero-phone .sc--flag .sc-title[data-step='s'] { --size: 3.55rem; } }
 
 /* A tablet has the room to show more of it. */
 @media (min-width: 38rem) and (max-width: 59.99rem) {
@@ -297,6 +297,8 @@
   .ph-step--night .ph-when, .ph-step--night h3 { grid-column: 1; }
   .ph-step--night h3 { grid-row: 2 / span 2; margin-top: 0.75rem; }
   .ph-step--night h3 ~ p { grid-column: 2; margin-top: 0.75rem; }
+  .ph-step--night h3 + p { grid-row: 2; }
+  .ph-step--night h3 + p + p { grid-row: 3; }
   .ph-event-row { grid-template-columns: 10rem minmax(0, 1fr) 13rem; }
   .ph-event-status-group { grid-column: auto; }
   .ph-closing { background-image: url('../../assets/course/cove-wide.webp'); }

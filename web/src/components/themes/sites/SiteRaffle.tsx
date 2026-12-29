@@ -81,7 +81,7 @@ export function SiteRaffle({
     : prizes;
   const groups = [
     { title: 'Still to be won', items: shown.filter((prize) => !prize.won) },
-    { title: 'Won so far', items: shown.filter((prize) => prize.won) },
+    { title: stats.total_prizes > 0 && stats.prizes_remaining === 0 ? 'Winners' : 'Won so far', items: shown.filter((prize) => prize.won) },
   ].filter((group) => group.items.length > 0);
 
   return (

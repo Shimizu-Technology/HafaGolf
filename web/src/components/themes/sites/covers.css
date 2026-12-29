@@ -18,9 +18,13 @@
   margin: 0;
 }
 .sc-title {
+  --room: calc(100cqw - 2.5rem);
+  font-size: min(var(--size), calc(var(--room) / (var(--word, 1) * var(--letter, 0.6))));
   overflow-wrap: break-word;
   text-wrap: balance;
 }
+.sc--program .sc-title { font-size: inherit; }
+.sc-honoree { font-size: min(var(--size), calc(var(--room) / (var(--word, 1) * var(--letter, 0.6)))); }
 .sc .sc-title[data-marks] {
   line-height: 1.08;
 }
@@ -109,11 +113,11 @@
   letter-spacing: -0.035em;
   word-spacing: 0.03em;
   line-height: 0.96;
-  font-size: 2.6rem;
+  --size: 2.6rem;
 }
-.sc--yardage .sc-title[data-step='s'] { font-size: 3.5rem; }
-.sc--yardage .sc-title[data-step='m'] { font-size: 3.1rem; }
-.sc--yardage .sc-title[data-step='xl'] { font-size: 2.05rem; line-height: 1; }
+.sc--yardage .sc-title[data-step='s'] { --size: 3.5rem; }
+.sc--yardage .sc-title[data-step='m'] { --size: 3.1rem; }
+.sc--yardage .sc-title[data-step='xl'] { --size: 2.05rem; line-height: 1; }
 .sc--yardage :is(.sc-edition, .sc-when, .sc-lead) {
   font-size: 1.0625rem;
   line-height: 1.45;
@@ -220,7 +224,7 @@
 }
 .sc--yardage figcaption {
   position: absolute;
-  left: 0;
+  right: 0;
   bottom: 0;
 }
 @container cover (min-width: 760px) {
@@ -235,10 +239,10 @@
     gap: 1.15rem;
     padding: 2rem 0 3.5rem;
   }
-  .sc--yardage .sc-title { font-size: clamp(3.2rem, 6cqw, 5.4rem) !important; }
-  .sc--yardage .sc-title[data-step='s'] { font-size: clamp(4rem, 8.2cqw, 7.4rem) !important; }
-  .sc--yardage .sc-title[data-step='l'] { font-size: clamp(2.7rem, 5.1cqw, 4.6rem) !important; }
-  .sc--yardage .sc-title[data-step='xl'] { font-size: clamp(2.2rem, 3.8cqw, 3.4rem) !important; }
+  .sc--yardage .sc-title { --size: clamp(3.2rem, 6cqw, 5.4rem) !important; }
+  .sc--yardage .sc-title[data-step='s'] { --size: clamp(4rem, 8.2cqw, 7.4rem) !important; }
+  .sc--yardage .sc-title[data-step='l'] { --size: clamp(2.7rem, 5.1cqw, 4.6rem) !important; }
+  .sc--yardage .sc-title[data-step='xl'] { --size: clamp(2.2rem, 3.8cqw, 3.4rem) !important; }
   .sc--yardage :is(.sc-edition, .sc-when, .sc-lead) { font-size: 1.2rem; }
   .sc-plan {
     grid-column: 2;
@@ -284,11 +288,11 @@
   letter-spacing: -0.027em;
   word-spacing: 0.03em;
   line-height: 0.94;
-  font-size: 3.15rem;
+  --size: 3.15rem;
 }
-.sc--flag .sc-title[data-step='s'] { font-size: 4.1rem; }
-.sc--flag .sc-title[data-step='m'] { font-size: 3.7rem; }
-.sc--flag .sc-title[data-step='xl'] { font-size: 2.3rem; line-height: 0.96; }
+.sc--flag .sc-title[data-step='s'] { --size: 4.1rem; }
+.sc--flag .sc-title[data-step='m'] { --size: 3.7rem; }
+.sc--flag .sc-title[data-step='xl'] { --size: 2.3rem; line-height: 0.96; }
 .sc--flag :is(.sc-lead, .sc-when) {
   font-size: 1.0625rem;
   line-height: 1.4;
@@ -385,9 +389,9 @@
   .sc--flag .sc-text { gap: 1.1rem; width: 50%; padding: clamp(2.5rem, 7cqw, 6rem) 0 3rem; }
   .sc-flag-pole { height: calc(60 * var(--u)); }
   .sc-flag-cloth { bottom: calc(29 * var(--u)); }
-  .sc--flag .sc-title { font-size: clamp(4rem, 8.6cqw, 7.2rem) !important; }
-  .sc--flag .sc-title[data-step='l'] { font-size: clamp(3.4rem, 6.2cqw, 6rem) !important; }
-  .sc--flag .sc-title[data-step='xl'] { font-size: clamp(2.6rem, 4.4cqw, 4.2rem) !important; }
+  .sc--flag .sc-title { --size: clamp(4rem, 8.6cqw, 7.2rem) !important; }
+  .sc--flag .sc-title[data-step='l'] { --size: clamp(3.4rem, 6.2cqw, 6rem) !important; }
+  .sc--flag .sc-title[data-step='xl'] { --size: clamp(2.6rem, 4.4cqw, 4.2rem) !important; }
   .sc--flag :is(.sc-lead, .sc-when) { font-size: 1.25rem; }
   .sc-sea-art {
     aspect-ratio: 2000 / 1250;
@@ -453,10 +457,10 @@
   font-weight: 500;
   letter-spacing: 0.02em;
   line-height: 1.08;
-  font-size: 2.6rem;
+  --size: 2.6rem;
 }
-[data-step='l'] > .sc-honoree { font-size: 2.1rem; }
-[data-step='xl'] > .sc-honoree { font-size: 1.75rem; line-height: 1.15; }
+[data-step='l'] > .sc-honoree { --size: 2.1rem; }
+[data-step='xl'] > .sc-honoree { --size: 1.75rem; line-height: 1.15; }
 .sc-rest {
   display: block;
   margin-top: 0.7rem;
@@ -493,9 +497,9 @@
   .sc-dawn { background-image: url('../../../assets/course/horizon-wide.webp'); }
   .sc--program .sc-in { min-height: clamp(43rem, 56cqw, 54rem); }
   .sc--program .sc-text { padding: clamp(2rem, 3.4cqw, 3.5rem) 0 3.5rem; }
-  .sc-honoree { font-size: clamp(3.6rem, 6.4cqw, 6rem); }
-  [data-step='l'] > .sc-honoree { font-size: clamp(3rem, 5.2cqw, 4.9rem); }
-  [data-step='xl'] > .sc-honoree { font-size: clamp(2.4rem, 3.8cqw, 3.6rem); }
+  .sc-honoree { --size: clamp(3.6rem, 6.4cqw, 6rem); }
+  [data-step='l'] > .sc-honoree { --size: clamp(3rem, 5.2cqw, 4.9rem); }
+  [data-step='xl'] > .sc-honoree { --size: clamp(2.4rem, 3.8cqw, 3.6rem); }
   .sc-rest { font-size: 2.1rem; }
   .sc--program .sc-edition { font-size: 1.5rem; }
   .sc--program .sc-when:not(.sc-terms) { font-size: 1.75rem; }
@@ -525,7 +529,7 @@
 .sc--board:has(.sc-crest) .st-bar-name { display: block; }
 /* On the front page the crest and the title already say whose site this is. */
 [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar { display: none; }
-.sc--board:has(.sc-crest) .sc-title[data-step='m'] { font-size: 3.4rem; }
+.sc--board:has(.sc-crest) .sc-title[data-step='m'] { --size: 3.4rem; }
 .sc--board .sc-edition {
   margin-bottom: 0.35rem;
   font-size: 1rem;
@@ -538,11 +542,11 @@
   letter-spacing: -0.005em;
   line-height: 0.88;
   text-transform: uppercase;
-  font-size: 3.7rem;
+  --size: 3.7rem;
 }
-.sc--board .sc-title[data-step='s'] { font-size: 5rem; }
-.sc--board .sc-title[data-step='m'] { font-size: 4.3rem; }
-.sc--board .sc-title[data-step='xl'] { font-size: 2.6rem; line-height: 0.94; }
+.sc--board .sc-title[data-step='s'] { --size: 5rem; }
+.sc--board .sc-title[data-step='m'] { --size: 4.3rem; }
+.sc--board .sc-title[data-step='xl'] { --size: 2.6rem; line-height: 0.94; }
 .sc--board :is(.sc-when, .sc-lead) { font-size: 1.0625rem; line-height: 1.45; max-width: 36ch; }
 .sc--board .sc-status > span { background: rgb(var(--accent-400-rgb)); }
 .sc--board .sc-actions { margin-top: 0.3rem; }
@@ -584,12 +588,12 @@
 .sc-routing-image::before {
   background: url('../../../assets/course/routing-tall.webp') center / 100% 100%;
   mix-blend-mode: luminosity;
-  opacity: 0.88;
+  filter: brightness(1.18) contrast(1.22);
 }
 .sc-routing-image::after {
   background: rgb(var(--brand-800-rgb));
   mix-blend-mode: multiply;
-  opacity: 0.42;
+  opacity: 0.24;
 }
 .sc-routing-flags > span {
   position: absolute;
@@ -657,10 +661,10 @@
   .sc-crest { max-width: 19rem; max-height: 9.5rem; }
   [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar { display: flex; }
   [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar-home { visibility: hidden; }
-  .sc--board .sc-title { font-size: clamp(4.4rem, 7.8cqw, 7rem) !important; }
-  .sc--board .sc-title[data-step='m'] { font-size: clamp(4rem, 6.3cqw, 6.2rem) !important; }
-  .sc--board .sc-title[data-step='l'] { font-size: clamp(3.8rem, 6.4cqw, 5.8rem) !important; }
-  .sc--board .sc-title[data-step='xl'] { font-size: clamp(3rem, 4.6cqw, 4.4rem) !important; }
+  .sc--board .sc-title { --size: clamp(4.4rem, 7.8cqw, 7rem) !important; }
+  .sc--board .sc-title[data-step='m'] { --size: clamp(4rem, 6.3cqw, 6.2rem) !important; }
+  .sc--board .sc-title[data-step='l'] { --size: clamp(3.8rem, 6.4cqw, 5.8rem) !important; }
+  .sc--board .sc-title[data-step='xl'] { --size: clamp(3rem, 4.6cqw, 4.4rem) !important; }
   .sc--board :is(.sc-when, .sc-lead) { font-size: 1.2rem; }
   .sc-routing { position: absolute; top: 0; right: 0; width: 71%; margin-top: 0 !important; }
   .sc-routing-art { aspect-ratio: 2000 / 1200; margin-block: 0; }
@@ -672,6 +676,12 @@
     mask-composite: intersect;
   }
   .sc-routing-image::before { background-image: url('../../../assets/course/routing-wide.webp'); }
+  /* The page menu runs over the top of the drawing, so the drawing is darker there. */
+  .sc-routing-image::after {
+    background: linear-gradient(rgb(var(--brand-950-rgb) / 0.86) 64px, rgb(var(--brand-800-rgb) / 0.24) 128px);
+    opacity: 1;
+    mix-blend-mode: normal;
+  }
   .sc-routing-flags > span { left: var(--wx); top: var(--wy); height: 40px; margin-top: -40px; }
   .sc-routing-flags i { min-width: 28px; height: 21px; font-size: 1rem; }
   .sc-slats { display: flex; }
@@ -680,8 +690,8 @@
   .sc-slats dd { font-size: 2.5rem; }
 }
 @container cover (min-width: 760px) and (max-width: 1039px) {
-  .sc--board .sc-title[data-step='m'] { font-size: 3.6rem !important; }
-  .sc--board .sc-title[data-step='l'] { font-size: 3.3rem !important; }
+  .sc--board .sc-title[data-step='m'] { --size: 3.6rem !important; }
+  .sc--board .sc-title[data-step='l'] { --size: 3.3rem !important; }
   .sc-routing { top: 2.75rem; }
   .sc-slats { display: grid; grid-template-columns: repeat(6, 1fr); }
   .sc-slats > div { grid-column: span 2 !important; }
@@ -734,3 +744,24 @@
 @keyframes sc-unfurl { from { opacity: 0.4; transform: scaleX(0.08) skewY(7deg); } 60% { transform: scaleX(1.04) skewY(-1.5deg); } }
 @keyframes sc-dawn { from { opacity: 0.15; } }
 @keyframes sc-flags-up { from { opacity: 0; transform: scaleY(0); } }
+
+/* The words get part of a wide opening, and the title's longest word still fits it. */
+@container cover (min-width: 760px) {
+  .sc--yardage .sc-title { --room: calc(min(100cqw - 2.5rem, 76rem) * 0.5); }
+  .sc--flag .sc-title { --room: calc(min(100cqw - 2.5rem, 76rem) * 0.5); }
+  .sc--board .sc-title { --room: calc(min(100cqw - 2.5rem, 76rem) * 0.44); }
+}
+
+/* Gold for a sponsored hole, white for one still open. */
+.sc-routing-flags i { transition: background-color 400ms; }
+.sc-routing-flags i[data-open] { background: #fff; }
+.sc-flag-key { display: flex; gap: 1rem; margin-bottom: 0.15rem; font-weight: 600; }
+.sc-flag-key > span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.sc-flag-key > span::before { content: ''; width: 0.9rem; height: 0.65rem; background: #fff; }
+.sc-flag-key > [data-sold]::before { background: rgb(var(--accent-500-rgb)); }
+
+/* Average letter width of each title face, measured, with a little to spare. */
+.sc--yardage { --letter: 0.555; }
+.sc--flag { --letter: 0.585; }
+.sc--program { --letter: 0.73; }
+.sc--board { --letter: 0.472; }

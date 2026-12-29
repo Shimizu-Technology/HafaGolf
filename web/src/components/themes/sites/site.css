@@ -28,7 +28,7 @@
 }
 .st-head { margin-bottom: clamp(1.75rem, 4vw, 3rem); }
 .st-head p { margin-top: 0.6rem; font-size: 1.2rem; color: var(--line-muted); }
-.st-lead { max-width: 40rem; font-size: 1.2rem; line-height: 1.55; white-space: pre-line; }
+.st-lead { text-wrap: pretty; max-width: 40rem; font-size: 1.2rem; line-height: 1.55; white-space: pre-line; }
 .st-lead + :is(.st-schedule, .st-split) { margin-top: 2.25rem; }
 .st-cta { margin-top: 2.25rem; display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
@@ -414,8 +414,9 @@ main[tabindex='-1']:focus { outline: none; }
 .st-form :is(.rounded-2xl, .rounded-xl) { border-radius: min(var(--st-radius), 12px); }
 .st-form .bg-neutral-100 { background: var(--line-paper-alt); }
 .st-form :is(.uppercase.tracking-wider) { text-transform: none; letter-spacing: 0; }
-.st-form .line-input { appearance: auto; }
-.st-form select { min-height: 52px; }
+.st-form .line-input:not(select) { appearance: auto; }
+/* Safari ignores a height on its own select, so the arrow is ours. */
+.st-form select { height: 52px; appearance: none; padding-right: 2.5rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%2345535f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 0.75rem center; }
 .st-steps { margin-bottom: 2rem; }
 .st-steps ol { display: flex; gap: 6px; }
 .st-steps li { flex: 1; min-width: 0; padding-top: 0.6rem; border-top: 5px solid var(--line-rule); font-size: 1rem; font-weight: 600; line-height: 1.25; color: var(--line-muted); }
@@ -471,7 +472,9 @@ main[tabindex='-1']:focus { outline: none; }
 /* ---- a page the organizer has switched off ---- */
 .st-closed { display: grid; justify-items: start; gap: 1.75rem; }
 .st-save { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-.st-not-yet .st-lead { margin-block: 1rem 1.75rem; }
+.st-not-yet .st-lead { margin-block: 0 1.75rem; }
+.st-not-yet .st-save + .st-lead { margin-block: 1.75rem 0; }
+.st-beside { margin-bottom: 1.25rem; font-family: var(--line-display); font-size: clamp(1.9rem, 3.4vw, 2.6rem); font-weight: 700; line-height: 1; letter-spacing: var(--line-display-tracking); text-transform: var(--line-display-case); color: rgb(var(--brand-700-rgb)); }
 [data-line-skin='memorial-formal'] .st-not-yet .st-save { justify-content: center; }
 [data-line-skin='memorial-formal'] .st-not-yet .st-lead { margin-inline: auto; }
 .st-closed-date { font-size: 1.125rem; }

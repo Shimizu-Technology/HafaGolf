@@ -285,18 +285,52 @@ export function dayTimes(tournament: Tournament): string | null {
   return words ? (words.charAt(0).toUpperCase() + words.slice(1)).replace(/(\d) ([ap]\.?m)/gi, '$1\u00a0$2') : null;
 }
 
-/** An all-day entry in Google Calendar, built only from the day, the name and the place on file. */
-export function calendarLink(tournament: Tournament): string | null {
+/** An all-day entry, built only from what is on file. The times go in the notes, since no end time is known. */
+function calendarEntry(tournament: Tournament, eventUrl?: string) {
   const date = lineDateParts(tournament.event_date);
   if (!date) return null;
   const day = new Date(`${date.month} ${date.day}, ${date.year} 12:00`);
   const stamp = (value: Date) => `${value.getFullYear()}${String(value.getMonth() + 1).padStart(2, '0')}${String(value.getDate()).padStart(2, '0')}`;
   const next = new Date(day);
   next.setDate(day.getDate() + 1);
-  const query = new URLSearchParams({ action: 'TEMPLATE', text: tournament.name, dates: `${stamp(day)}/${stamp(next)}` });
-  const place = [tournament.location_name, tournament.location_address].filter(Boolean).join(', ');
-  if (place) query.set('location', place);
+  return {
+    start: stamp(day),
+    end: stamp(next),
+    place: [tournament.location_name, tournament.location_address].filter(Boolean).join(', '),
+    notes: [dayTimes(tournament)?.replace(/\u00a0/g, ' '), eventUrl].filter(Boolean).join('\n'),
+  };
+}
+
+export function calendarLink(tournament: Tournament, eventUrl?: string): string | null {
+  const entry = calendarEntry(tournament, eventUrl);
+  if (!entry) return null;
+  const query = new URLSearchParams({ action: 'TEMPLATE', text: tournament.name, dates: `${entry.start}/${entry.end}` });
+  if (entry.place) query.set('location', entry.place);
+  if (entry.notes) query.set('details', entry.notes);
   return `https://calendar.google.com/calendar/render?${query}`;
+}
+
+/** The same entry as a calendar file, for Apple Calendar and Outlook. */
+export function calendarFile(tournament: Tournament, eventUrl: string, now = new Date()): string | null {
+  const entry = calendarEntry(tournament, eventUrl);
+  if (!entry) return null;
+  const text = (value: string) => value.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HafaGolf//Event//EN', 'BEGIN:VEVENT',
+    `UID:event-${tournament.id}@hafagolf`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, '')}`,
+    `DTSTART;VALUE=DATE:${entry.start}`, `DTEND;VALUE=DATE:${entry.end}`, `SUMMARY:${text(tournament.name)}`,
+    entry.place && `LOCATION:${text(entry.place)}`, entry.notes && `DESCRIPTION:${text(entry.notes)}`, `URL:${eventUrl}`,
+    'END:VEVENT', 'END:VCALENDAR',
+  ].filter(Boolean).join('\r\n') + '\r\n';
+}
+
+/** How wide a title's longest word runs, counted in average letters, so it can be set small enough not to break. */
+export function longestWord(title: string, capitals = false): number {
+  const size = (letter: string) => capitals
+    ? /[MW]/.test(letter) ? 1.35 : /[IJ1.,'’]/.test(letter) ? 0.5 : 1
+    : /[mw]/i.test(letter) ? 1.45 : /[iljtfrI1.,'’]/.test(letter) ? 0.62 : 1;
+  const width = (word: string) => [...(capitals ? word.toUpperCase() : word)].reduce((sum, letter) => sum + size(letter), 0);
+  return Math.max(1, ...title.split(/\s+/).map(width));
 }
 
 export interface SiteContact {

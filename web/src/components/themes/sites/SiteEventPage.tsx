@@ -29,6 +29,7 @@ import {
   editionLabel,
   feeItems,
   holeBoardNames,
+  holesTaken,
   lineDateParts,
   notOpenYet,
   dayTimes,
@@ -154,10 +155,15 @@ export function SiteEventPage(props: SiteEventPageProps) {
     organizationPaymentMode: organization?.payment_mode,
     showContact: on('contact_bar'),
     beforeOpening: phase === 'pre-open',
+    signUpsOver: phase === 'live' || phase === 'closed',
   });
   const sponsorTitle = tournament.sponsor_wall_title?.trim() || 'Our sponsors';
   const holeSponsors = on('sponsor_wall') ? holeBoardNames(tournament, holeTier) : new Map<number, string>();
   const holeOffer = showActions && phase !== 'live' ? holeTier : null;
+  // On the opening the flags of sponsored holes stand out from the ones still for sale, when every name is known.
+  const soldHoles = holesTaken(holeTier, tournament.total_holes || 18);
+  const flagKey = holeOffer && sponsorOn && phase !== 'finished' && (tournament.total_holes || 18) === 18 && (tournament.course_configs?.length ?? 0) < 2 && holeSponsors.size >= soldHoles
+    ? new Set(holeSponsors.keys()) : null;
   const showTiers = sponsorOn && phase !== 'finished' && phase !== 'live' && tiers.length > 0 && showActions;
   // The board already offers the holes on that page, so the list carries the rest.
   const otherTiers = holeOffer ? tiers.filter((tier) => tier !== holeOffer) : tiers;
@@ -176,13 +182,15 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const date = lineDateParts(tournament.event_date);
   // Once sign-ups end, the day itself is what's left to keep.
   const keepDate = waiting || (date && (phase === 'closed' || phase === 'full') ? `${statusText}.` : null);
-  const readOn: SiteAction | null = actions.length > 0 || phase === 'finished' ? null
-    : waiting && date ? { label: 'Save the date', to: '#not-yet' }
+  // A raffle board alone is no reason to skip past the day.
+  const saveFirst = Boolean(keepDate && date) && !actions.some((action) => [links.register, links.sponsor, links.donate].includes(action.to));
+  const readOn: SiteAction | null = saveFirst ? { label: 'Save the date', to: '#not-yet' }
+    : actions.length > 0 || phase === 'finished' ? null
     : schedule.length > 0 ? { label: 'See the day', to: '#the-day' }
       : pack.id === 'memorial-formal' ? (formatName ? { label: 'See the format', to: '#play' } : null)
         : explainer.length > 0 ? { label: 'See the format', to: '#the-day' }
           : null;
-  const coverActions = readOn ? [readOn] : actions;
+  const coverActions = readOn ? [readOn, ...actions].slice(0, 2) : actions;
   // The flag's cards carry what the opening doesn't already offer.
   const moreWays = visibleWays.filter((way) => way.action && !coverActions.some((action) => action.to === way.action!.to));
   // The crest opens with who is behind the day, when the organizer has put it in a line.
@@ -190,19 +198,33 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const eyebrow = homepageConfig.eyebrow_label || editionLabel(tournament.edition);
   // "2027 Alumni Classic" over "Alumni Golf Tournament 2027" gives the year twice.
   const repeatsYear = Boolean(saidInOpening && !homepageConfig.eyebrow_label && eyebrow?.match(/\b20\d\d\b/)?.some((year) => tournament.name.includes(year)));
-  const notYet = (ground: 'light' | 'tint') => keepDate && (
-    <SiteSection id="not-yet" title={date ? 'Save the date' : 'Not open yet'} ground={ground} className="st-not-yet">
-      {date && <p className="st-closed-date"><strong>{date.long}</strong></p>}
-      <p className="st-lead">{[termsLine(tournament), (tournament.team_size ?? 1) > 1 ? `teams of ${tournament.team_size}` : null].filter(Boolean).join(', ')}. {keepDate}</p>
-      <SaveTheDate tournament={tournament} eventPath={links.event} />
-      {on('contact_bar') && (contact.email || contact.phone) && (
-        <p className="st-lead">Questions? Contact{' '}
-          {contact.email
-            ? <a className="line-inline-link" href={`mailto:${contact.email}`}>{contact.email}</a>
-            : <a className="line-inline-link" href={`tel:${contact.phone!.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>}
-        </p>
-      )}
-    </SiteSection>
+  const notes = (explainer.length > 0 || included.length > 0) && (
+    <div className="st-notes">
+      {explainer.length > 0 && tournament.format_name && <h3>{tournament.format_name}</h3>}
+      {explainer.map((line) => <p key={line}>{line}</p>)}
+      {included.length > 0 && <><h3>Your entry covers</h3><ul className="st-included">{included.map((item) => <li key={item}>{item}</li>)}</ul></>}
+    </div>
+  );
+  // With no schedule yet there is little to say about the day, so it sits beside the date.
+  const pairUp = Boolean(waiting && notes) && schedule.length === 0 && !info;
+  const notYet = (ground: 'light' | 'tint', beside?: ReactNode) => keepDate && (
+    <section id="not-yet" className={`st st--${ground} line-on-paper st-not-yet`} aria-labelledby="not-yet-title">
+      <div className={`st-in ${beside ? 'st-split' : ''}`}>
+        <div>
+          <div className="st-head"><h2 id="not-yet-title">{date ? 'Save the date' : 'Not open yet'}</h2></div>
+          <p className="st-lead">{keepDate}</p>
+          <SaveTheDate tournament={tournament} eventPath={links.event} />
+          {on('contact_bar') && (contact.email || contact.phone) && (
+            <p className="st-lead">Questions? Contact{' '}
+              {contact.email && <a className="line-inline-link" href={`mailto:${contact.email}`}>{contact.email}</a>}
+              {contact.email && contact.phone && ' or '}
+              {contact.phone && <a className="line-inline-link" href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>}
+            </p>
+          )}
+        </div>
+        {beside}
+      </div>
+    </section>
   );
   const album = (ground: 'light' | 'tint', title?: string) => (photos.length > 0 || albumPhotoUrl) && (
     <SiteSection id="photos" title={title} ground={ground} className="st-album"><StoryPhotos photos={photos} wideUrl={albumPhotoUrl} wideAlt={tournament.name} /></SiteSection>
@@ -234,7 +256,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
           </SiteSection>
         )}
         {wall('light')}
-        {support.length > 0 && <SiteSection id="support" title="More ways in" ground="dark"><Ways ways={support} /></SiteSection>}
+        {support.length > 0 && <SiteSection id="support" title={phase === 'finished' ? supportTitle : 'More ways in'} ground="dark"><Ways ways={support} /></SiteSection>}
         {questions('light')}
       </>
     ),
@@ -310,7 +332,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
     // The shotgun start: eighteen holes, eighteen names.
     'crest-classic': () => (
       <>
-        {notYet('light')}
+        {notYet('light', pairUp ? <div><h2 className="st-beside">How it plays</h2>{notes}</div> : undefined)}
         {(holeOffer || holeSponsors.size > 0) && phase !== 'finished' && (
           <SiteSection
             id="holes"
@@ -322,7 +344,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
             {sponsorOn && holeOffer && !holeOffer.sold_out && <div className="st-cta"><SiteButton action={{ label: 'Sponsor a hole', to: `${links.sponsor}#level-${holeOffer.key}` }} variant="brand" /></div>}
           </SiteSection>
         )}
-        {(schedule.length > 0 || explainer.length > 0 || included.length > 0 || info) && (
+        {!pairUp && (schedule.length > 0 || explainer.length > 0 || included.length > 0 || info) && (
           <SiteSection id="the-day" title={schedule.length > 0 ? 'The day' : 'How it plays'} ground="dark">
             {(info || (mission && !saidInOpening)) && <p className="st-lead">{info || mission}</p>}
             <div className="st-split">
@@ -344,7 +366,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         )}
         {wall('tint', holeSponsors.size > 0 && phase !== 'finished')}
         {support.length > 0 && <SiteSection id="support" title={supportTitle} ground="dark"><Ways ways={support} /></SiteSection>}
-        {questions('light')}
+        {questions(pairUp && !sponsored ? 'tint' : 'light')}
       </>
     ),
   };
@@ -368,6 +390,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         progress={siteProgress(tournament)}
         lockupUrl={lockupUrl}
         coursePhotoUrl={coursePhotoUrl}
+        sponsoredHoles={flagKey}
         plain={homepageConfig.artwork_display === 'none'}
         bar={<SiteBar orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={links.hub} links={nav.slice(1)} />}
         actions={coverActions.length > 0 ? <SiteActions actions={coverActions} onDark={DARK_COVER[pack.id]} /> : undefined}
@@ -459,12 +482,25 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
       />
       <main id="content" tabIndex={-1}>
         {error && only && <SiteSection id="error" ground="light"><p role="alert" className="st-lead">{error}</p></SiteSection>}
-        {only && links && saveDate && date && (
-          <SiteSection id="save-the-date" title="Save the date" ground="light" className="st-not-yet">
-            <p className="st-closed-date"><strong>{date.long}</strong></p>
-            <p className="st-lead">{waiting}</p>
-            <SaveTheDate tournament={only} eventPath={links.event} />
-          </SiteSection>
+        {only && links && saveDate && (
+          <section id="save-the-date" className="st st--light line-on-paper st-not-yet" aria-labelledby="save-the-date-title">
+            <div className={`st-in ${howItPlays.length > 0 ? 'st-split' : ''}`}>
+              <div>
+                <div className="st-head"><h2 id="save-the-date-title">Save the date</h2></div>
+                <p className="st-lead">{waiting}</p>
+                <SaveTheDate tournament={only} eventPath={links.event} />
+              </div>
+              {howItPlays.length > 0 && (
+                <div>
+                  <h2 className="st-beside">How it plays</h2>
+                  <div className="st-notes">
+                    {only.format_name && <h3>{only.format_name}</h3>}
+                    {howItPlays.map((line) => <p key={line}>{line}</p>)}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
         )}
         {only && about && takePart && (
           <SiteSection id="ways" title="Take part" ground={pack.id === 'default-clean' ? 'dark' : 'light'}>
@@ -472,8 +508,8 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
             <div className="st-cta"><SiteButton action={about} variant={pack.id === 'default-clean' ? 'ghost-light' : 'ghost'} /></div>
           </SiteSection>
         )}
-        {only && about && howItPlays.length > 0 && (
-          <SiteSection id="how-it-plays" title="How it plays" ground={saveDate ? 'dark' : 'light'}>
+        {only && about && howItPlays.length > 0 && !saveDate && (
+          <SiteSection id="how-it-plays" title="How it plays" ground="light">
             <div className="st-notes">
               {only.format_name && <h3>{only.format_name}</h3>}
               {howItPlays.map((line) => <p key={line}>{line}</p>)}

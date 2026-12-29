@@ -2,7 +2,7 @@ import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import type { ThemePackId } from '../../../utils/themePacks';
 import type { ScorecardFact } from '../line/Scorecard';
 import { BOARD_GREENS, FLAG_CUP, YARDAGE_HOLE } from './courseMap';
-import { splitHonoree, titleStep, type LineDateParts, type SiteProgress } from './siteModel';
+import { longestWord, splitHonoree, titleStep, type LineDateParts, type SiteProgress } from './siteModel';
 import './siteFonts.css';
 import './covers.css';
 
@@ -39,6 +39,8 @@ export interface SiteCoverProps {
   lockupUrl?: string | null;
   /** The client's own course photo. It replaces the drawing and everything pinned to it. */
   coursePhotoUrl?: string | null;
+  /** Holes with a sponsor, while the rest are for sale. Null when that isn't known or isn't on offer. */
+  sponsoredHoles?: Set<number> | null;
   /** Words only: no drawing and no photo. */
   plain?: boolean;
   bar: ReactNode;
@@ -54,6 +56,9 @@ const Words = ({ text }: { text: string }) => (
 
 /** Names such as Håfa need room above the letters. */
 const hasMarks = (title: string) => (/[\u00c0-\u024f]/.test(title) ? true : undefined);
+
+/** Sets the title small enough for its longest word. */
+const wordVar = (title: string, capitals = false) => ({ '--word': longestWord(title, capitals) }) as CSSProperties;
 
 const Status = ({ text }: { text?: string | null }) =>
   text ? (
@@ -114,7 +119,7 @@ function YardageCover({ title, edition, statusText, today, date, venue, address,
         {bar}
         <div className="sc-text">
           <Status text={statusText} />
-          <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)}><Words text={title} /></Heading>
+          <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)} style={wordVar(title)}><Words text={title} /></Heading>
           {edition && <p className="sc-edition">{edition}</p>}
           <EventName text={eventName} />
           <WhenWhere date={date} venue={venue} address={address} />
@@ -182,7 +187,7 @@ function FlagCover({ title, orgName, edition, statusText, today, date, venue, ad
         {bar}
         <div className="sc-text">
           <Status text={statusText} />
-          <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)}><Words text={title} /></Heading>
+          <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)} style={wordVar(title)}><Words text={title} /></Heading>
           {(edition || (lead && lead !== orgName)) && <p className="sc-lead">{lead || edition}</p>}
           <EventName text={eventName} />
           <WhenWhere date={date} venue={venue} address={address} />
@@ -208,7 +213,7 @@ function ProgramCover({ title, edition, statusText, date, venue, address, lead, 
           {lockupUrl ? (
             <Heading className="sc-lockup"><img src={lockupUrl} alt={title} /></Heading>
           ) : (
-            <Heading className="sc-title" data-step={titleStep(split?.honoree ?? title)} data-marks={hasMarks(title)}>
+            <Heading className="sc-title" data-step={titleStep(split?.honoree ?? title)} data-marks={hasMarks(title)} style={wordVar(title, true)}>
               {split ? <><span className="sc-honoree">{split.honoree}</span> <span className="sc-rest">{split.rest}</span></> : <span className="sc-honoree">{title}</span>}
             </Heading>
           )}
@@ -227,7 +232,7 @@ function ProgramCover({ title, edition, statusText, date, venue, address, lead, 
   );
 }
 
-function BoardCover({ title, orgName, logoUrl, edition, statusText, today, date, venue, address, lead, eventName, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function BoardCover({ title, orgName, logoUrl, edition, statusText, today, date, venue, address, lead, eventName, terms, facts, progress, coursePhotoUrl, sponsoredHoles, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   return (
     <header className="sc sc--board" data-hero-variant="board" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
       <div className="sc-in">
@@ -236,7 +241,7 @@ function BoardCover({ title, orgName, logoUrl, edition, statusText, today, date,
           {logoUrl && <img className="sc-crest" src={logoUrl} alt={`${orgName} crest`} decoding="async" />}
           <div>
             {edition && <p className="sc-edition">{edition}</p>}
-            <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)}><Words text={title} /></Heading>
+            <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)} style={wordVar(title, true)}><Words text={title} /></Heading>
           </div>
           {lead && <p className="sc-lead">{lead}</p>}
           <EventName text={eventName} />
@@ -253,12 +258,22 @@ function BoardCover({ title, orgName, logoUrl, edition, statusText, today, date,
           {!coursePhotoUrl && <div className="sc-routing-flags" aria-hidden="true">
             {BOARD_GREENS.map(({ hole, tall, wide }) => (
               <span key={hole} style={{ '--tx': `${tall[0]}%`, '--ty': `${tall[1]}%`, '--wx': `${wide[0]}%`, '--wy': `${wide[1]}%` } as CSSProperties}>
-                <i>{hole}</i>
+                <i data-open={(sponsoredHoles && !sponsoredHoles.has(hole)) || undefined}>{hole}</i>
               </span>
             ))}
           </div>}
         </div>
-        {!coursePhotoUrl && <figcaption>{COURSE_NOTE}</figcaption>}
+        {!coursePhotoUrl && (
+          <figcaption>
+            {sponsoredHoles && (
+              <span className="sc-flag-key">
+                {sponsoredHoles.size > 0 && <span data-sold>Sponsored</span>}
+                {sponsoredHoles.size < 18 && <span>Open to sponsor</span>}
+              </span>
+            )}
+            {COURSE_NOTE}
+          </figcaption>
+        )}
       </figure>}
       {facts.length > 0 && (
         <dl className="sc-slats" data-scorecard="facts" data-count={facts.length}>

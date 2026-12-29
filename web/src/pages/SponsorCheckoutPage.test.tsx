@@ -368,6 +368,12 @@ it('gives the skip link a target on the open registration form', async () => {
   });
   expect(mount.querySelector('a[href="#content"]')).toBeTruthy();
   expect(mount.querySelector('#content')?.textContent).toContain('Team Captain');
+
+  const next = [...mount.querySelectorAll<HTMLButtonElement>('#content button')].find((button) => button.textContent?.startsWith('Next'))!;
+  await act(async () => { next.click(); await new Promise((resolve) => setTimeout(resolve, 30)); });
+  // Pressing Next with something missing takes the keyboard to the first field that needs an answer.
+  expect(document.activeElement?.tagName).toBe('INPUT');
+  expect(document.activeElement?.parentElement?.textContent).toMatch(/required/i);
 });
 
 it('renders an enabled donation form on the charity line', async () => {

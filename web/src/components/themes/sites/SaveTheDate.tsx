@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { CalendarPlus, Check, Share2 } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Check, Share2 } from 'lucide-react';
 import type { Tournament } from '../../../services/api';
-import { calendarLink } from './siteModel';
+import { calendarFile, calendarLink } from './siteModel';
 
 /** Two things worth doing before an event opens: keep the day, and tell a partner. */
 export function SaveTheDate({ tournament, eventPath, quiet = false }: {
@@ -11,13 +11,25 @@ export function SaveTheDate({ tournament, eventPath, quiet = false }: {
   quiet?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
-  const calendar = calendarLink(tournament);
+  const eventUrl = new URL(eventPath, window.location.href).href;
+  const calendar = calendarLink(tournament, eventUrl);
+  const download = () => {
+    const file = calendarFile(tournament, eventUrl);
+    if (!file) return;
+    const url = URL.createObjectURL(new Blob([file], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${tournament.slug || 'event'}.ics`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
   const share = async () => {
-    const url = new URL(eventPath, window.location.href).href;
     try {
-      if (navigator.share) await navigator.share({ title: tournament.name, url });
+      if (navigator.share) await navigator.share({ title: tournament.name, url: eventUrl });
       else {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(eventUrl);
         setCopied(true);
       }
     } catch {
@@ -30,6 +42,11 @@ export function SaveTheDate({ tournament, eventPath, quiet = false }: {
         <a className={`line-btn line-btn--${quiet ? 'ghost' : 'brand'}`} href={calendar} target="_blank" rel="noopener noreferrer">
           <CalendarPlus className="h-5 w-5 shrink-0" aria-hidden="true" /><span>Add to Google Calendar</span>
         </a>
+      )}
+      {calendar && (
+        <button type="button" className="line-btn line-btn--ghost" onClick={download}>
+          <CalendarDays className="h-5 w-5 shrink-0" aria-hidden="true" /><span>Apple or Outlook calendar</span>
+        </button>
       )}
       <button type="button" className="line-btn line-btn--ghost" onClick={share}>
         {copied ? <Check className="h-5 w-5 shrink-0" aria-hidden="true" /> : <Share2 className="h-5 w-5 shrink-0" aria-hidden="true" />}
