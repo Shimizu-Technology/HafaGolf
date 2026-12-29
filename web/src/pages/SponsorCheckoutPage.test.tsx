@@ -152,7 +152,7 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
     });
     await flush();
 
-    expect(Boolean(mount.querySelector('[data-line-page="sponsor"]'))).toBe(Boolean(theme));
+    expect(mount.querySelector('[data-line-page="sponsor"]')?.getAttribute('data-line-skin')).toBe(theme ?? 'default-clean');
     const sponsorBtn = Array.from(mount.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Sponsor This Tier')
     );

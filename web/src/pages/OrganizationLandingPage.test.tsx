@@ -54,8 +54,8 @@ it.each([
     });
     expect(mount.querySelector(`[data-line-page="home"][data-line-skin="${theme}"]`)).toBeTruthy();
     if (theme === 'charity-bright') {
-      expect(mount.querySelector('header figure img')?.getAttribute('src')).toBe('/fixture-banner.jpg');
-      expect(mount.querySelector('header')?.textContent).toContain('Supporting local families.');
+      expect(mount.querySelector('#photos img')?.getAttribute('src')).toBe('/fixture-banner.jpg');
+      expect(mount.querySelector('#mission')?.textContent).toContain('Supporting local families.');
     }
     expect(loadSponsors).toHaveBeenCalledTimes(enabled ? 1 : 0);
     expect(mount.textContent?.includes('Community Partners')).toBe(enabled);

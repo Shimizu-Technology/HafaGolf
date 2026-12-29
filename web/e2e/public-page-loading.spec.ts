@@ -10,7 +10,7 @@ const deferredRoutes = [
     name: 'raffle',
     url: `${E2E_ORIGIN}/spring-classic/raffle?org=island-golf`,
     chunk: '**/assets/RaffleBoardPage-*.js',
-    ready: 'text=Spring Classic 2027 Raffle',
+    ready: 'h1:text-is("Raffle")',
   },
 ];
 

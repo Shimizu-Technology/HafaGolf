@@ -82,7 +82,7 @@ export function OrgTournamentPage() {
         pack={pack}
         status={status}
         logoUrl={branding.eventEmblemUrl || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl)}
-        reversedLogoUrl={branding.eventEmblemUrl ? null : branding.reversedLogoUrl}
+        reversedLogoUrl={branding.eventEmblemUrl && homepageConfig.logo_display !== 'reversed_logo' ? null : branding.reversedLogoUrl}
         photoUrl={homepageConfig.artwork_display === 'none' ? null : branding.eventPhotoUrl}
         lockupUrl={resolvePublicImageUrl(tournament.commemorative_banner_url)}
         links={goesStraightToEvent ? { ...links, hub: withPreservedOrgParam('/?view=hub', location.search) } : links}
