@@ -98,6 +98,7 @@ main[tabindex='-1']:focus { outline: none; }
 .st-split { display: grid; gap: 2.75rem; }
 
 /* ---- sponsor levels ---- */
+.st-tiers-note { max-width: 46rem; margin: 0 0 1.5rem; padding-left: 0.9rem; border-left: 3px solid var(--line-accent, currentColor); font-size: 1.0625rem; line-height: 1.45; font-weight: 600; }
 .st-tiers li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 1.25rem; padding-block: 1.35rem; border-top: 1px solid var(--line-rule-strong); }
 .st-tiers h3 { font-family: var(--line-display); font-size: 1.6rem; font-weight: 700; line-height: 1.05; letter-spacing: var(--line-display-tracking); }
 .st-price { font-family: var(--line-display); font-size: 1.6rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; text-align: right; }

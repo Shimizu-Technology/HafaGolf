@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHref } from 'react-router-dom';
 import { CalendarDays, CalendarPlus, Check, Share2 } from 'lucide-react';
 import type { Tournament } from '../../../services/api';
 import { calendarFile, calendarLink } from './siteModel';
@@ -11,7 +12,7 @@ export function SaveTheDate({ tournament, eventPath, quiet = false }: {
   quiet?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
-  const eventUrl = new URL(eventPath, window.location.href).href;
+  const eventUrl = new URL(useHref(eventPath), window.location.href).href;
   const calendar = calendarLink(tournament, eventUrl);
   const download = () => {
     const file = calendarFile(tournament, eventUrl);

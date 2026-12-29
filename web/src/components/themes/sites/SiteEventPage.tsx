@@ -3,7 +3,7 @@ import { isSectionEnabled, withPreservedOrgParam, type ResolvedHomepageConfig } 
 import type { Tournament } from '../../../services/api';
 import type { ThemePackDefinition, ThemePackId } from '../../../utils/themePacks';
 import { getTournamentPublicStatus, type TournamentPublicStatus } from '../../../utils/tournamentStatus';
-import { buildEventFacts, buildFaq, findHoleTier, formatCurrencyCents, formatExplainer, readableFee } from '../line/lineContent';
+import { buildEventFacts, buildFaq, findHoleTier, formatCurrencyCents, formatExplainer, fullFieldNote, readableFee } from '../line/lineContent';
 import { SiteCover } from './SiteCovers';
 import { SaveTheDate } from './SaveTheDate';
 import { siteLogo } from './siteLogo';
@@ -167,6 +167,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const showTiers = sponsorOn && phase !== 'finished' && phase !== 'live' && tiers.length > 0 && showActions;
   // The board already offers the holes on that page, so the list carries the rest.
   const otherTiers = holeOffer ? tiers.filter((tier) => tier !== holeOffer) : tiers;
+  const fullField = fullFieldNote(tournament, otherTiers);
   const sponsorAction: SiteAction = { label: 'Choose a sponsorship', to: links.sponsor };
   const support = visibleWays.filter((way) => way.key === 'give' || way.key === 'raffle');
   const supportTitle = support[0]?.key !== 'give' ? (phase === 'finished' ? 'Prizes and winners' : 'Prizes to win') : phase === 'finished' ? 'Still want to give?' : "Can't play? Give.";
@@ -251,7 +252,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {album('light')}
         {showTiers && (
           <SiteSection id="sponsor" title="Sponsor the day" ground="tint">
-            <Tiers tiers={tiers} />
+            <Tiers tiers={tiers} note={fullField} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
@@ -284,7 +285,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         )}
         {showTiers && (
           <SiteSection id="sponsor" title="Sponsor levels" ground="tint">
-            <Tiers tiers={tiers} />
+            <Tiers tiers={tiers} note={fullField} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
@@ -321,7 +322,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {sponsored && <SiteSection id="partners" title={tournament.sponsor_wall_title?.trim() || 'With thanks to'} ground="light" className="st-partners"><SponsorWall tournament={tournament} /></SiteSection>}
         {showTiers && (
           <SiteSection id="sponsor" title="Sponsorship" ground="tint">
-            <Tiers tiers={tiers} />
+            <Tiers tiers={tiers} note={fullField} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
@@ -360,7 +361,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {album('light')}
         {showTiers && otherTiers.length > 0 && (
           <SiteSection id="sponsor" title="Sponsor levels" ground="light">
-            <Tiers tiers={otherTiers} />
+            <Tiers tiers={otherTiers} note={fullField} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
@@ -445,10 +446,15 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
   const waiting = only && status ? notOpenYet(only, status) : null;
   const date = lineDateParts(next?.event_date);
   const saveDate: SiteAction | null = waiting && date ? { label: 'Save the date', to: '#save-the-date' } : null;
-  const actions: SiteAction[] = about ? [...eventActions, ...(saveDate ? [saveDate] : []), about].slice(0, 2) : [];
+  // The first thing to do, then where to read more. The rest is listed under the opening.
+  const actions: SiteAction[] = about ? [...[...eventActions, ...(saveDate ? [saveDate] : [])].slice(0, 1), about] : [];
   const ways = only && links && status ? buildWays(only, status, links, siteStatusText(only, getTournamentPublicStatus(only), status), null) : [];
-  const takePart = ways.some((way) => way.action);
+  const moreWays = ways.filter((way) => way.action && !actions.some((action) => action.to === way.action!.to));
+  const takePart = moreWays.length > 0;
   const howItPlays = only && !takePart ? formatExplainer(only) : [];
+  // While there is nothing to do but wait, the usual questions are answered here too.
+  const faq = only && waiting && !takePart
+    ? buildFaq(only, [], null, { organizationPaymentMode: organization.payment_mode, showContact: false, beforeOpening: true }) : [];
   const tagline = organization.settings?.homepage_tagline || null;
   const mission = organization.settings?.homepage_mission || organization.description || null;
   // These two openings carry the organizer's own highlights, as they always have.
@@ -504,8 +510,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         )}
         {only && about && takePart && (
           <SiteSection id="ways" title="Take part" ground={pack.id === 'default-clean' ? 'dark' : 'light'}>
-            <Ways ways={ways} />
-            <div className="st-cta"><SiteButton action={about} variant={pack.id === 'default-clean' ? 'ghost-light' : 'ghost'} /></div>
+            <Ways ways={moreWays} />
           </SiteSection>
         )}
         {only && about && howItPlays.length > 0 && !saveDate && (
@@ -516,6 +521,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
             </div>
           </SiteSection>
         )}
+        {faq.length > 0 && <SiteSection id="questions" title="Good to know" ground="tint" className="st-questions"><Questions items={faq} /></SiteSection>}
         {!(takePart || howItPlays.length > 0) && <SiteSection id="events" title={current.length === 0 && past.length > 0 ? 'Past tournaments' : current.length === 1 ? 'The next tournament' : 'Tournaments'} ground="light">
           {error && <p role="alert" className="st-lead">{error}</p>}
           {tournaments.length === 0 && !error && <p className="st-lead">No tournaments are listed right now. Check back soon.</p>}

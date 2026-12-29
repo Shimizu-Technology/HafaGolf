@@ -420,4 +420,6 @@ it('offers the raffle from closed charity registration and preserves the local t
   const main = mount.querySelector('[data-line-page="register"][data-line-skin="charity-bright"] main');
   expect(main?.querySelector('a[href="/classic-2027/raffle?org=island-club"]')?.textContent).toBe('View raffle');
   expect(main?.querySelector('form')).toBeNull();
+  // The board leads on a finished event, so the figures stay on the event page.
+  expect(mount.querySelector('header dl')).toBeNull();
 });

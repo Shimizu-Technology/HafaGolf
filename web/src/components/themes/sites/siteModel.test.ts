@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PricedSponsorTier, Tournament } from '../../../services/api';
-import { benefitsCountPlayers, lineDateParts } from '../line/lineContent';
+import { benefitsCountPlayers, fullFieldNote, lineDateParts } from '../line/lineContent';
 import { calendarFile, calendarLink, dayTimes, holeBoardNames, longestWord, notOpenYet, orgContact, siteActions, siteNav, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
 
 const event = (over: Partial<Tournament>) => ({ name: 'Spring Open', status: 'closed', registration_open: false, can_register: false, event_date: '2099-05-15', ...over }) as Tournament;
@@ -121,4 +121,11 @@ it('writes the same entry as a calendar file, with the times and the link in the
 it('measures a title by its longest word', () => {
   expect(longestWord('A Samplewood Day')).toBeGreaterThan(longestWord('Sample wood day'));
   expect(longestWord('MMMM', true)).toBeCloseTo(5.4);
+});
+
+it('sends sponsors to the organizer first when the field is full and a level comes with players', () => {
+  const level = (over: object) => ({ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, max_quantity: 4, remaining_quantity: 2, sold_out: false, ...over }) as never;
+  expect(fullFieldNote({ at_capacity: true }, [level({})])).toContain('Ask the organizer');
+  expect(fullFieldNote({ at_capacity: false }, [level({})])).toBeNull();
+  expect(fullFieldNote({ at_capacity: true }, [level({ included_player_slots: 0 }), level({ sold_out: true })])).toBeNull();
 });

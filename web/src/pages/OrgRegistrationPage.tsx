@@ -597,7 +597,8 @@ export const OrgRegistrationPage: React.FC = () => {
           title={title}
           subtitle={subtitle}
         >
-          <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
+          {/* On the day and after, the board comes first; the figures are on the event page. */}
+          {!played && <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />}
         </LinePageHeader>
         <main id="content" tabIndex={-1} className="line-on-paper st-in py-12 sm:py-16">
           {played && Boolean(tournament.features?.live_scoring) && (
@@ -1569,7 +1570,9 @@ export const OrgRegistrationPage: React.FC = () => {
                     </p>
                   ) : (
                     <p className="text-xs text-neutral-400">
-                      {formatEntryUnitSubtitle(teamSize, allowPartialTeams, tournament.capacity_unit)}
+                      {tournament.capacity_unit === 'players' && teamSize > 1 && !allowPartialTeams && effectiveFeeCents > 0
+                        ? `${formatUsdFromCents(effectiveFeeCents * teamSize)} for ${teamSize === 2 ? 'both' : `all ${teamSize}`} players`
+                        : formatEntryUnitSubtitle(teamSize, allowPartialTeams, tournament.capacity_unit)}
                     </p>
                   )}
 

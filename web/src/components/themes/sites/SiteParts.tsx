@@ -116,8 +116,10 @@ function tierAvailability(tier: PricedSponsorTier): string {
   return tier.max_quantity != null ? `${tier.remaining_quantity} of ${tier.max_quantity} left` : `${tier.remaining_quantity} left`;
 }
 
-export function Tiers({ tiers }: { tiers: PricedSponsorTier[] }) {
+export function Tiers({ tiers, note }: { tiers: PricedSponsorTier[]; note?: string | null }) {
   return (
+    <>
+    {note && <p className="st-tiers-note">{note}</p>}
     <ul className="st-tiers">
       {tiers.map((tier) => (
         <li key={tier.id} data-tier-key={tier.key} data-sold-out={tier.sold_out || undefined}>
@@ -134,6 +136,7 @@ export function Tiers({ tiers }: { tiers: PricedSponsorTier[] }) {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
