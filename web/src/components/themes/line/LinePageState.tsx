@@ -48,7 +48,7 @@ export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoO
               {phone && <a className="line-inline-link" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>}
             </p>
           )}
-          <LineButton to={backTo} variant="brand">See the event</LineButton>
+          <LineButton to={backTo} variant="brand">See the event details</LineButton>
         </div>
       </main>
       <LineFooter orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} links={links} />

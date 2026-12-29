@@ -9,7 +9,7 @@ import samplePhoto from '../src/assets/course/horizon-wide.webp';
 import type { PricedSponsorTier, Sponsor, Tournament } from '../src/services/api';
 import type { Organization } from '../src/stores/organizationStore';
 
-export const STATES = ['pre-open', 'open', 'nearly-full', 'waitlist', 'full', 'closed', 'event-day', 'finished', 'support-closed', 'course-photo', 'long-names', 'bare', 'error'] as const;
+export const STATES = ['pre-open', 'open', 'nearly-full', 'waitlist', 'full', 'closed', 'event-day', 'finished', 'support-closed', 'paused', 'course-photo', 'long-names', 'bare', 'error'] as const;
 export type State = (typeof STATES)[number];
 
 export interface Tenant {
@@ -213,6 +213,10 @@ export function buildScene(tenant: Tenant, state: State): Scene {
     case 'waitlist': event = withField(next, max, { can_register: true }); break;
     case 'full': event = withField(next, max, { waitlist_enabled: false }); break;
     case 'closed': event = withField(next, max - 9, { ...closed, status: 'closed', registration_deadline: '2026-12-01' }); break;
+    // The published event with online sponsorships and donations switched off. No date is added.
+    case 'paused':
+      event = withField(tenant.real ? tenant.tournament : next, 0, { ...closed, status: 'closed', registration_opens_at: null, sponsors: [], features: { ...next.features, sponsor_checkout: false, donations: false } });
+      break;
     // Registration, sponsorships and donations all still shut, with a sample opening date.
     case 'support-closed':
       event = withField(next, 0, { ...closed, status: 'closed', registration_opens_at: '2027-03-15', sponsors: [], ...(tenant.key === 'fd' ? { event_schedule: null, start_time: null, check_in_time: null } : {}), features: { ...next.features, sponsor_checkout: false, donations: false } });
@@ -232,7 +236,7 @@ export function buildScene(tenant: Tenant, state: State): Scene {
       break;
     case 'error': break;
   }
-  return { tenant, state, sample: !tenant.real || tenant.real !== state, organization, tournaments: [event], tiers };
+  return { tenant, state, sample: !tenant.real || (tenant.real !== state && state !== 'paused'), organization, tournaments: [event], tiers };
 }
 
 const FIRST = ['Ana', 'Ben', 'Carla', 'Dee', 'Eli', 'Faye', 'Gus', 'Hana', 'Ike', 'June', 'Kai', 'Lena', 'Max', 'Nora', 'Otis', 'Pia'];

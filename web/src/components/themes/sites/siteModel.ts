@@ -55,7 +55,7 @@ export function siteActions(tournament: Tournament, links: SiteLinks, phase = si
       actions = [hasLeaderboard(tournament) ? { label: 'Live leaderboard', to: links.leaderboard } : null, raffle, donate];
       break;
     case 'finished':
-      actions = [hasLeaderboard(tournament) ? { label: 'See the results', to: links.leaderboard } : null, raffle ? { ...raffle, label: 'Raffle results' } : null];
+      actions = [hasLeaderboard(tournament) ? { label: 'See the results', to: links.leaderboard } : null, raffle];
       break;
     default:
       actions = [sponsor, donate, raffle];
@@ -94,7 +94,7 @@ export function siteStatusText(tournament: Tournament, status: TournamentPublicS
   if (phase === 'finished') return 'Finished';
   if (phase === 'full') return 'The field is full';
   if (phase === 'waitlist') return 'Field full, waitlist open';
-  if (phase === 'pre-open') return tournament.registration_opens_at ? status.label : 'Registration is not open yet';
+  if (phase === 'pre-open') return status.label;
   return status.label.charAt(0) + status.label.slice(1).toLowerCase();
 }
 
@@ -107,27 +107,34 @@ export interface SupportClosedCopy {
 }
 
 /**
- * Words for a sponsor or donate page the organizer has switched off. The only opening
- * date an event carries is the one for registration, so that is what the date is called.
+ * Words for a sponsor or donate page with nothing to buy on it. The only opening date
+ * an event carries is the one for registration, so that is what the date is called.
  */
 export function supportClosedCopy(tournament: Tournament, kind: 'sponsor' | 'donate'): SupportClosedCopy {
-  const things = kind === 'sponsor' ? 'Sponsorships' : 'Donations';
-  const lower = things.toLowerCase();
+  const lower = kind === 'sponsor' ? 'sponsorships' : 'donations';
   const phase = sitePhase(tournament);
-  if (phase === 'finished') {
-    return { title: `${things} are closed`, message: `${tournament.name} has been played.`, ask: 'Questions? Contact', opens: null };
+  if (phase === 'finished' || phase === 'live') {
+    return {
+      title: `Online ${lower} are closed`,
+      message: phase === 'finished' ? `${tournament.name} has been played.` : `${tournament.name} is being played today.`,
+      ask: 'Questions? Contact',
+      opens: null,
+    };
   }
-  const ask = kind === 'sponsor' ? 'Want to sponsor? Contact' : 'Want to give? Contact';
-  if (phase !== 'pre-open') {
-    return { title: `${things} are not open online`, message: `The organizer is not taking ${lower} online for this event.`, ask, opens: null };
-  }
-  const opens = lineDateParts(tournament.registration_opens_at);
+  const opens = phase === 'pre-open' ? lineDateParts(tournament.registration_opens_at) : null;
   return {
-    title: `${things} are not open yet`,
-    message: opens ? 'Nothing to pay or fill in today. Here is the date to remember.' : 'Nothing to pay or fill in today. The organizer has not posted an opening date.',
-    ask,
+    title: `Online ${lower} aren’t open yet`,
+    message: 'There is nothing to pay or fill in today.',
+    ask: kind === 'sponsor' ? 'Want to sponsor? Contact' : 'Want to give? Contact',
     opens: opens ? { label: 'Registration opens', date: opens.long } : null,
   };
+}
+
+/** What is still shut before an event opens, in one sentence. Null once anything is open. */
+export function notOpenYet(tournament: Tournament, phase: SitePhase): string | null {
+  const features = tournament.features;
+  if (phase !== 'pre-open' || features?.sponsor_checkout !== false || features?.donations !== false) return null;
+  return 'Registration, online sponsorships and online donations aren’t open yet.';
 }
 
 export interface ScheduleItem {
@@ -170,6 +177,13 @@ export function siteSchedule(tournament: Tournament): ScheduleItem[] {
 export function splitHonoree(name: string): { honoree: string; rest: string } | null {
   const match = /^(.+?)\s+((?:annual\s+)?(?:memorial|tribute|remembrance)\b.*)$/i.exec(name.trim());
   return match ? { honoree: match[1], rest: match[2] } : null;
+}
+
+/** "5th" reads as "5th annual". Anything longer is shown as saved. */
+export function editionLabel(edition?: string | null): string | null {
+  const text = edition?.trim();
+  if (!text) return null;
+  return /^\d+(st|nd|rd|th)$/i.test(text) ? `${text} annual` : text;
 }
 
 /** Picks a type size step so a long name never has to be cut. */

@@ -14,7 +14,11 @@ export function SiteBar({ orgName, logoUrl, logoOnPlate = false, homeTo, links =
     <div className="st-bar">
       <Link to={homeTo} className="st-bar-home" aria-label={`${orgName} home`}>
         {logoUrl ? (
-          <img src={logoUrl} alt={orgName} data-plate={logoOnPlate || undefined} decoding="async" />
+          <>
+            <img src={logoUrl} alt={orgName} data-plate={logoOnPlate || undefined} decoding="async" />
+            {/* A crest needs its name beside it. A wordmark already says it. */}
+            <span className="st-bar-name" aria-hidden="true">{orgName}</span>
+          </>
         ) : (
           <span>{orgName}</span>
         )}
@@ -36,7 +40,9 @@ export function SiteFooter({ orgName, logoUrl, logoOnPlate = false, homeTo, link
   links: SiteAction[];
   contact?: { name?: string | null; phone?: string | null; email?: string | null; website?: string | null } | null;
 }) {
-  const website = safeExternalUrl(contact?.website);
+  const link = safeExternalUrl(contact?.website);
+  // No point sending someone to the page they are on.
+  const website = link && new URL(link).host !== window.location.host ? link : null;
   const hasContact = Boolean(contact?.name || contact?.phone || contact?.email || website);
   return (
     <footer className="st-footer">

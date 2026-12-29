@@ -65,7 +65,7 @@ describe('tournamentStatus pre-open state', () => {
 
     expect(isTournamentPreOpen(preOpen)).toBe(true);
     expect(getTournamentPublicStatus(preOpen)).toEqual({
-      label: 'Registration Opening Soon',
+      label: 'Registration isn’t open yet',
       tone: 'coming_soon',
       isPreOpen: true,
     });

@@ -475,6 +475,8 @@
   height: 5.5rem;
   object-fit: contain;
   object-position: left center;
+  /* On a phone the bar already carries the crest, and the flags belong on the first screen. */
+  display: none;
 }
 .sc--board .sc-edition {
   margin-bottom: 0.35rem;
@@ -588,8 +590,11 @@
 @container cover (min-width: 760px) {
   .sc--board .sc-in { min-height: clamp(36rem, 49cqw, 47rem); }
   .sc--board .sc-text { width: 44%; gap: 1.15rem; padding: clamp(2rem, 4cqw, 3.5rem) 0 3rem; }
-  .sc-crest { width: 8rem; height: 8rem; }
+  .sc-crest { display: block; width: 6.5rem; height: 6.5rem; }
+  .sc--board:has(.sc-crest) .st-bar-home img { display: none; }
+  .sc--board:has(.sc-crest) .st-bar-name { display: block; }
   .sc--board .sc-title { font-size: clamp(4.4rem, 7.8cqw, 7rem) !important; }
+  .sc--board .sc-title[data-step='m'] { font-size: clamp(4rem, 6.3cqw, 6.2rem) !important; }
   .sc--board .sc-title[data-step='l'] { font-size: clamp(3.8rem, 6.4cqw, 5.8rem) !important; }
   .sc--board .sc-title[data-step='xl'] { font-size: clamp(3rem, 4.6cqw, 4.4rem) !important; }
   .sc--board :is(.sc-when, .sc-lead) { font-size: 1.2rem; }

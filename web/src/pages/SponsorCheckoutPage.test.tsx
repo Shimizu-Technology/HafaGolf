@@ -202,8 +202,8 @@ describe('SponsorCheckoutPage — Reserve & Pay by Check', () => {
 });
 
 it.each([
-  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', 'Sponsorships are not open online', SponsorCheckoutPage],
-  ['/island-club/tournaments/classic-2027/donate', 'donate', 'Donations are not open online', DonationsPage],
+  ['/island-club/tournaments/classic-2027/sponsor', 'sponsor', "Online sponsorships aren’t open yet", SponsorCheckoutPage],
+  ['/island-club/tournaments/classic-2027/donate', 'donate', "Online donations aren’t open yet", DonationsPage],
 ] as const)('styles the charity closed state for %s without loading a disabled flow', async (url, page, heading, Page) => {
   vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
     id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'open', registration_open: true, can_register: true,
@@ -227,6 +227,28 @@ it.each([
   expect(screen?.querySelector('form')).toBeNull();
   expect(sponsorTiers).not.toHaveBeenCalled();
   expect(donations).not.toHaveBeenCalled();
+});
+
+it('reads as not open yet when checkout is on but no level can be chosen', async () => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'open', registration_open: true, can_register: true,
+    contact_email: 'golf@example.com', features: { sponsor_checkout: true },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({ sponsor_tiers: [] } as never);
+
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/island-club/tournaments/classic-2027/sponsor']}>
+        <Routes>
+          <Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  });
+
+  expect(mount.querySelector('h1')?.textContent).toBe('Online sponsorships aren’t open yet');
+  expect(mount.querySelector('main a[href="mailto:golf@example.com"]')).toBeTruthy();
+  expect(mount.querySelector('main button')).toBeNull();
 });
 
 it('renders an enabled donation form on the charity line', async () => {

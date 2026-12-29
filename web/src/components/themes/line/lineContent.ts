@@ -168,7 +168,8 @@ export function buildFaq(
   }
 
   const methods: string[] = [];
-  if (tournament.allow_card) methods.push('card online');
+  // With registration shut and no opening date, nobody can pay online.
+  if (tournament.allow_card && (tournament.can_register || tournament.registration_opens_at)) methods.push('card online');
   if (tournament.allow_cash) methods.push('cash on tournament day');
   if (tournament.allow_check) {
     methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');

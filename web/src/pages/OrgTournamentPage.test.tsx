@@ -91,7 +91,7 @@ describe('public theme pack layouts', () => {
     expect(header.querySelector('h1 img')?.getAttribute('src')).toBe('/images/anniversary.png');
     expect(header.querySelector('h1 img')?.getAttribute('alt')).toBe('Spring Open');
     expect(header.querySelector('[data-status-pill]')?.textContent).toContain('Registration open');
-    expect(header.textContent).toContain('5th');
+    expect(header.textContent).toContain('5th annual');
     const day = mount.querySelector('#the-day')!;
     expect(day.textContent).toContain(tournament.tribute_title);
     expect(day.textContent).toContain(tournament.tribute_subtitle);
@@ -137,7 +137,7 @@ describe('public theme pack layouts', () => {
 
     const header = mount.querySelector('[data-hero-variant="flag"]')!;
     expect(header.querySelector('a[href="/spring-open/raffle"]')).toBeTruthy();
-    expect(header.textContent).toContain('Raffle results');
+    expect(header.textContent).toContain('Raffle board');
     expect(header.querySelector('a[href$="/sponsor"]')).toBeNull();
     expect(header.querySelector('a[href$="/donate"]')).toBeNull();
   });
@@ -299,12 +299,13 @@ describe('public theme pack layouts', () => {
 
   it('leaves no way to pay when registration, sponsorships and donations are all still shut', async () => {
     await renderTournament('crest-classic', {
-      status: 'closed', registration_open: false, registration_opens_at: '2027-03-15', can_register: false, confirmed_count: 0,
+      status: 'closed', registration_open: false, registration_opens_at: '2099-03-15', event_date: '2099-05-15', can_register: false, confirmed_count: 0,
       raffle_enabled: false, sponsors: [], features: { ...tournament.features!, sponsor_checkout: false, donations: false },
     });
 
-    expect(mount.querySelector('header [data-status-pill]')?.textContent).toContain('Registration opens March 15');
+    expect(mount.querySelector('header [data-status-pill]')?.textContent).toContain('Registration opens March 15, 2099');
     expect(mount.querySelector('a[href$="/register"], a[href$="/sponsor"], a[href$="/donate"]')).toBeNull();
     expect(mount.querySelector('#sponsor, #support, #holes')).toBeNull();
+    expect(mount.querySelector('#not-yet')?.textContent).toContain('online sponsorships and online donations aren’t open yet');
   });
 });

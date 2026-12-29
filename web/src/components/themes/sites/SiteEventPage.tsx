@@ -25,9 +25,11 @@ import {
   type Way,
 } from './SiteParts';
 import {
+  editionLabel,
   feeItems,
   holeSponsorNames,
   lineDateParts,
+  notOpenYet,
   siteActions,
   sitePhase,
   siteProgress,
@@ -147,7 +149,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
     email: tournament.contact_email || organization?.contact_email,
     website: organization?.website_url,
   };
-  const faq = phase === 'finished' ? [] : buildFaq(tournament, sponsorOn ? tiers : [], status.isPreOpen ? status.label : null, {
+  const faq = phase === 'finished' ? [] : buildFaq(tournament, sponsorOn ? tiers : [], status.isPreOpen && tournament.registration_opens_at ? status.label : null, {
     organizationPaymentMode: organization?.payment_mode,
     showContact: on('contact_bar'),
   });
@@ -162,6 +164,19 @@ export function SiteEventPage(props: SiteEventPageProps) {
   );
   const questions = (ground: 'light' | 'tint') => faq.length > 0 && (
     <SiteSection id="questions" title="Good to know" ground={ground} className="st-questions"><Questions items={faq} /></SiteSection>
+  );
+  const waiting = notOpenYet(tournament, phase);
+  const notYet = (ground: 'light' | 'tint') => waiting && (
+    <SiteSection id="not-yet" title="Not open yet" ground={ground} className="st-not-yet">
+      <p className="st-lead">{waiting} There is nothing to pay or fill in today.</p>
+      {on('contact_bar') && (contact.email || contact.phone) && (
+        <p className="st-lead">Questions? Contact{' '}
+          {contact.email
+            ? <a className="line-inline-link" href={`mailto:${contact.email}`}>{contact.email}</a>
+            : <a className="line-inline-link" href={`tel:${contact.phone!.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>}
+        </p>
+      )}
+    </SiteSection>
   );
   const album = (ground: 'light' | 'tint', title?: string) => (photos.length > 0 || albumPhotoUrl) && (
     <SiteSection id="photos" title={title} ground={ground} className="st-album"><StoryPhotos photos={photos} wideUrl={albumPhotoUrl} wideAlt={tournament.name} /></SiteSection>
@@ -193,6 +208,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         )}
         {wall('light')}
         {support.length > 0 && <SiteSection id="support" title="More ways in" ground="dark"><Ways ways={support} /></SiteSection>}
+        {notYet('tint')}
         {questions('light')}
       </>
     ),
@@ -210,6 +226,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
           </SiteSection>
         )}
         {wall('light')}
+        {notYet('light')}
         {questions('tint')}
       </>
     ),
@@ -246,6 +263,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
           </SiteSection>
         )}
         {support.length > 0 && <SiteSection id="support" title="In support" ground="light"><Ways ways={support} /></SiteSection>}
+        {notYet('light')}
         {questions('tint')}
       </>
     ),
@@ -255,7 +273,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {(holeTier || holeSponsors.size > 0) && phase !== 'finished' && (
           <SiteSection
             id="holes"
-            title={holeTier?.sold_out ? 'Every hole has a sponsor' : holeTier?.remaining_quantity != null ? `${holeTier.remaining_quantity} ${holeTier.remaining_quantity === 1 ? 'hole' : 'holes'} open` : 'Put your name on a hole'}
+            title={holeTier?.sold_out ? 'Every hole has a sponsor' : holeTier?.remaining_quantity != null ? `${holeTier.remaining_quantity} ${holeTier.remaining_quantity === 1 ? 'hole' : 'holes'} to sponsor` : 'Put your name on a hole'}
             intro={holeTier && !holeTier.sold_out ? `${holeTier.label}: ${formatCurrencyCents(holeTier.price_cents)}` : undefined}
             ground="light"
           >
@@ -285,6 +303,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         )}
         {wall('tint', holeSponsors.size > 0 && phase !== 'finished')}
         {support.length > 0 && <SiteSection id="support" title={support[0].key === 'give' ? "Can't play? Give." : 'Raffle'} ground="dark"><Ways ways={support} /></SiteSection>}
+        {notYet('tint')}
         {questions('light')}
       </>
     ),
@@ -297,7 +316,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         title={tournament.name}
         orgName={orgName}
         logoUrl={homepageConfig.logo_display === 'none' ? null : logoUrl}
-        edition={tournament.edition?.trim() || null}
+        edition={editionLabel(tournament.edition)}
         statusText={statusText}
         today={phase === 'live'}
         date={lineDateParts(tournament.event_date)}
@@ -408,7 +427,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
 
 function homeStatus(tournament: Tournament, phase: SitePhase, orgName: string): string {
   const words: Record<SitePhase, string> = {
-    'pre-open': tournament.registration_opens_at ? getTournamentPublicStatus(tournament).label : 'Registration is not open yet',
+    'pre-open': getTournamentPublicStatus(tournament).label,
     open: 'Registration is open',
     waitlist: 'Field full, waitlist open',
     full: 'The field is full',

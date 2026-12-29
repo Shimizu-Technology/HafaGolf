@@ -299,7 +299,7 @@ export function DonationsPage() {
                       setCustomDollars(e.target.value);
                       setSelectedPresetCents(null);
                     }}
-                    placeholder="Or enter a custom amount (e.g. 75.00)"
+                    placeholder="Or enter another amount"
                     className="line-input !pl-8"
                   />
                 </span>

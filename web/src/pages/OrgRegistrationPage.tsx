@@ -584,9 +584,9 @@ export const OrgRegistrationPage: React.FC = () => {
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
         </LinePageHeader>
         <main className="line-on-paper st-in py-12 sm:py-16">
-          {!isPreOpen && !sponsorOn && !donateOn && (
-            <div className="flex flex-wrap gap-4">
-              <LineButton to={lineLinks.event} variant="brand">Back to Tournament</LineButton>
+          {!sponsorOn && !donateOn && (
+            <div className={`flex flex-wrap gap-4 ${isPreOpen ? 'mb-12' : ''}`}>
+              <LineButton to={lineLinks.event} variant="brand">See the event details</LineButton>
               {tournament.raffle_enabled && (
                 <LineTextLink to={withPreservedOrgParam(`/${tournament.slug}/raffle`, lineSearch)}>View raffle</LineTextLink>
               )}

@@ -56,7 +56,7 @@ function statusLabel(item: DirectoryTournament): string {
     case 'coming_soon':
       return item.registration_opens_at
         ? formatRegistrationOpensLabel(item.registration_opens_at)
-        : 'Opening Soon';
+        : 'Not open yet';
     case 'full': return 'Field Full';
     case 'completed': return 'Completed';
     default: return 'Registration Closed';

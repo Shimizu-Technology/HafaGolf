@@ -215,7 +215,9 @@ export function SponsorCheckoutPage() {
   const backHref = tournament ? `/${tournament.slug}` : '/';
   const logo = siteLogo(pack.id, branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl), branding.reversedLogoUrl);
 
-  if (featureDisabled && tournament) {
+  // Checkout switched off, or on with no level to choose: either way nothing can be sponsored here today.
+  const nothingToSponsor = tiersData?.sponsor_tiers.length === 0 && !checkoutState && !generatedInvoice;
+  if ((featureDisabled || nothingToSponsor) && tournament) {
     return (
       <LineClosedPage
         skin={pack.line.skin}
