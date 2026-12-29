@@ -34,7 +34,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <Suspense fallback={platformHome ? (
-        <div className="min-h-screen bg-[#faf8f3] p-6 text-[#142d25]">
+        <div className="min-h-screen bg-[#085d8d] p-6 text-white">
           <p role="status">Loading HafaGolf…</p>
         </div>
       ) : null}>

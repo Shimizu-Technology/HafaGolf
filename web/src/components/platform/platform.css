@@ -82,6 +82,7 @@
   .ph-hero-phone .sc-flag { --u: 0.8cqw; }
   .ph-hero-phone .sc--flag .sc-text { padding-top: calc(65cqw - 4.25rem); }
   .ph-hero-phone .sc--flag .sc-status { display: none; }
+  .ph-hero-phone .sc--flag .sc-title[data-step='s'] { font-size: 3.55rem; }
 }
 
 /* The course each style is drawn on, behind the phone. */

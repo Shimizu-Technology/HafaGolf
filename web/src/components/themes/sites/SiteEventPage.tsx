@@ -90,7 +90,7 @@ function buildWays(tournament: Tournament, phase: SitePhase, links: SiteLinks, s
     });
   }
   if (tournament.features?.donations) {
-    ways.push({ key: 'give', title: 'Give', text: phase === 'finished' ? 'Any amount, online' : "Can't play? Give any amount", action: { label: 'Donate', to: links.donate } });
+    ways.push({ key: 'give', title: 'Give', text: 'Any amount, online', action: { label: 'Donate', to: links.donate } });
   }
   if (tournament.raffle_enabled) {
     ways.push({ key: 'raffle', title: 'Raffle', text: tournament.raffle_description || 'See the prizes and check your ticket', action: { label: 'Raffle board', to: links.raffle } });
