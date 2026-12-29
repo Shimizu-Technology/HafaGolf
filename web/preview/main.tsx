@@ -11,6 +11,7 @@ import { appRoutes } from '../src/appRoutes';
 import { buildScene, STATES, TENANTS, type State } from './fixtures';
 import { installShim } from './shim';
 import { PreviewIndex } from './PreviewIndex';
+import { DirectionDay, DirectionRouting } from './Directions';
 import './preview.css';
 
 const root = createRoot(document.getElementById('root')!);
@@ -33,6 +34,9 @@ if (area === 's') {
   } else window.location.replace('/');
 } else if (area === '' || area === 'index.html') {
   root.render(<PreviewIndex />);
+} else if (area === 'direction-b' || area === 'direction-c') {
+  installShim(null);
+  root.render(area === 'direction-b' ? <DirectionDay /> : <DirectionRouting />);
 } else {
   installShim(null);
   root.render(<StrictMode><RouterProvider router={createBrowserRouter(appRoutes)} /></StrictMode>);
