@@ -1,8 +1,19 @@
+import type { LogoDisplay } from '../../../utils/homepageConfig';
 import type { ThemePackId } from '../../../utils/themePacks';
 import { resolvePublicImageUrl, type ResolvedTournamentBranding } from '../../../utils/branding';
 
-/** An event's own logo wins over the organization's, and the organization's reversed copy never stands in for it. */
-export function brandingLogos(branding: Pick<ResolvedTournamentBranding, 'logoUrl' | 'organizationLogoUrl' | 'reversedLogoUrl'>) {
+/**
+ * An event's own logo wins over the organization's, and the organization's reversed copy never stands in for it.
+ * An organizer who picked the organization or reversed logo by name gets that one.
+ */
+export function brandingLogos(
+  branding: Pick<ResolvedTournamentBranding, 'logoUrl' | 'organizationLogoUrl' | 'reversedLogoUrl' | 'eventEmblemUrl'>,
+  choice: LogoDisplay = 'auto',
+) {
+  if ((choice === 'org_logo' && branding.organizationLogoUrl) || (choice === 'reversed_logo' && branding.reversedLogoUrl)) {
+    return { logoUrl: branding.organizationLogoUrl, reversedLogoUrl: branding.reversedLogoUrl };
+  }
+  if (branding.eventEmblemUrl) return { logoUrl: branding.eventEmblemUrl, reversedLogoUrl: null };
   const resolved = resolvePublicImageUrl(branding.logoUrl);
   const eventOwn = Boolean(resolved && resolved !== branding.organizationLogoUrl);
   return { logoUrl: resolved || branding.organizationLogoUrl, reversedLogoUrl: eventOwn ? null : branding.reversedLogoUrl };

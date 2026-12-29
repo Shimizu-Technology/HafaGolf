@@ -226,6 +226,12 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelector('img[src="/images/organizer.png"]')).toBeNull();
   });
 
+  it('shows the organization logo when the organizer picked it by name', async () => {
+    await renderTournament('default-clean', { use_org_branding: false, logo_url_override: '/images/event-logo.png', homepage_config: { logo_display: 'org_logo' } });
+    expect(mount.querySelector('img[src="/images/event-logo.png"]')).toBeNull();
+    expect(mount.querySelector('.st-bar-home img')?.getAttribute('src')).toBe('/images/organizer.png');
+  });
+
   it('fills the opening with the organization banner when the organizer chose that', async () => {
     mocks.homepageConfig.artwork_display = 'full_bleed_bg';
     try {
@@ -237,13 +243,18 @@ describe('public theme pack layouts', () => {
     }
   });
 
-  it('gives the address with the venue, and keeps the terms when no figures repeat them', async () => {
+  it('gives the address with the venue, and marks terms the figures repeat', async () => {
     const terms = { location_name: 'Example Links', location_address: '1 Fairway Road', format_name: '4-Person Scramble' };
     await renderTournament('default-clean', terms);
     expect(mount.querySelector('header .sc-when')?.textContent).toContain('1 Fairway Road');
     expect(mount.querySelector('header .sc-terms')?.hasAttribute('data-below')).toBe(true);
-    await renderTournament('default-clean', { ...terms, slug: 'spring-open', homepage_config: { sections: [{ key: 'key_stats_bar', enabled: false }] } });
+  });
+
+  it('keeps the terms on every width when the figures are switched off', async () => {
+    await renderTournament('default-clean', { format_name: '4-Person Scramble', homepage_config: { sections: [{ key: 'key_stats_bar', enabled: false }] } });
+    expect(mount.querySelector('header .sc-callouts > div')).toBeNull();
     expect(mount.querySelector('header .sc-terms')?.textContent).toContain('4-Person Scramble');
+    expect(mount.querySelector('header .sc-terms')?.hasAttribute('data-below')).toBe(false);
   });
 
   it('sets a photo credit apart from its caption', async () => {
