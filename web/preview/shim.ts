@@ -35,5 +35,32 @@ export function installShim(scene: Scene | null) {
     send() {}
     close() {}
   }
-  window.WebSocket = QuietSocket as unknown as typeof WebSocket;
+  /** `?draw=1` on the TV board plays one sample draw, the way the raffle desk would send it. */
+  class DrawSocket extends QuietSocket {
+    protocol = 'actioncable-v1-json';
+    onopen: (() => void) | null = null;
+    onmessage: ((event: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() {
+      super();
+      setTimeout(() => {
+        this.readyState = 1;
+        this.onopen?.();
+        this.push({ type: 'welcome' });
+      }, 50);
+    }
+    push(message: unknown) { this.onmessage?.({ data: JSON.stringify(message) }); }
+    send(raw?: string) {
+      const { command, identifier } = JSON.parse(raw || '{}');
+      if (command !== 'subscribe') return;
+      this.push({ type: 'confirm_subscription', identifier });
+      const prize = { id: 3, name: 'Dinner for four', winner_name: 'Rey Example', winning_ticket: { ticket_number: 'S-0231' } };
+      const draw = { draw_id: 'sample', prize, eligible_ticket_count: 410, preview_ticket_numbers: Array.from({ length: 16 }, (_, i) => `S-0${200 + i * 7}`), hold_on_screen: true };
+      setTimeout(() => this.push({ identifier, message: { action: 'draw_started', ...draw } }), 600);
+      setTimeout(() => this.push({ identifier, message: { action: 'winner_revealed', ...draw } }), 5000);
+    }
+  }
+  const draws = new URLSearchParams(window.location.search).get('draw') === '1';
+  window.WebSocket = (draws ? DrawSocket : QuietSocket) as unknown as typeof WebSocket;
 }

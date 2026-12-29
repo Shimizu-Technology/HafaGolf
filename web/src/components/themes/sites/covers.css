@@ -265,8 +265,8 @@
 .sc-sea-art::before {
   content: '';
   position: absolute;
-  inset: -1px 0 0;
-  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 70%, var(--sea) 100%);
+  inset: -1px 0 -2px;
+  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 70%, var(--sea) 99%);
 }
 .sc-flag {
   --u: 0.98cqw;

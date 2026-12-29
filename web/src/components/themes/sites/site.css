@@ -337,6 +337,8 @@
 
 /* ---- leaderboard ---- */
 .st-board { min-height: 24rem; }
+.st.st-board { padding-top: clamp(1.25rem, 3vw, 2.5rem); }
+@media (max-width: 480px) { .st-board-bar > div { width: 100%; justify-content: space-between; } .st-board-bar { margin-bottom: 0.5rem; } }
 .st-board-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; margin-bottom: 1.25rem; color: var(--line-muted); }
 .st-board-bar > div { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .st-board-bar button { display: inline-flex; min-height: 44px; align-items: center; gap: 0.45rem; color: var(--line-brand); font-weight: 650; }

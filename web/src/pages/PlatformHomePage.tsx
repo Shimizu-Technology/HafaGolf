@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { getOrganizerConsoleHref } from '../utils/adminHost';
 import { PlatformFooter, PlatformHeader } from '../components/platform/PlatformChrome';
-import { PlatformHero } from '../components/platform/PlatformHero';
+import { BuiltSites } from '../components/platform/BuiltSites';
+import { NameIt } from '../components/platform/NameIt';
 import { TournamentsDirectory } from '../components/platform/TournamentsDirectory';
 import { TournamentDayFlow } from '../components/platform/TournamentDayFlow';
 
@@ -18,22 +19,17 @@ export function PlatformHomePage() {
     <div className="ph-root min-h-screen">
       <PlatformHeader consoleHref={consoleHref} home directory={hasDirectoryEvents} />
       <main id="platform-content" tabIndex={-1}>
-        <PlatformHero />
-        <TournamentsDirectory onHasTournamentsChange={setHasDirectoryEvents} />
+        <NameIt />
         <TournamentDayFlow />
+        <BuiltSites />
+        <TournamentsDirectory onHasTournamentsChange={setHasDirectoryEvents} />
         <section className="ph-closing" aria-labelledby="ph-closing-heading">
-          <div className="ph-wrap ph-closing-inner">
-            <div>
-              <h2 id="ph-closing-heading" className="ph-display">Planning your next tournament?</h2>
-              <p>Set up your event or ask for a walkthrough for your committee.</p>
-            </div>
+          <div className="ph-wrap">
+            <h2 id="ph-closing-heading" className="ph-display">Got a date in mind?</h2>
+            <p>Tell us the date, the course and about how many players. We’ll walk your committee through it.</p>
             <div className="ph-actions">
-              <a href="/contact" className="ph-action ph-action-green">
-                Talk with us <ArrowRight aria-hidden="true" size={16} />
-              </a>
-              <a href={consoleHref} className="ph-action ph-action-text">
-                Open Organizer Console <ArrowUpRight aria-hidden="true" size={16} />
-              </a>
+              <a href="/contact" className="ph-action ph-action-main">Plan a tournament <ArrowRight aria-hidden="true" size={18} /></a>
+              <a href={consoleHref} className="ph-action ph-action-text">Organizer sign in <ArrowUpRight aria-hidden="true" size={16} /></a>
             </div>
           </div>
         </section>

@@ -1,5 +1,6 @@
 import { ArrowUpRight, Flag } from 'lucide-react';
 import { PLATFORM_CONTACT_EMAIL } from './platformContact';
+import '../themes/sites/siteFonts.css';
 import './platform.css';
 
 function PlatformMark({ href }: { href: string }) {
@@ -21,7 +22,7 @@ export function PlatformHeader({
   directory?: boolean;
 }) {
   return (
-    <header className="ph-header ph-dark">
+    <header className="ph-header">
       <a className="ph-skip" href="#platform-content">Skip to content</a>
       <div className="ph-wrap ph-header-inner">
         <PlatformMark href={home ? '#top' : '/'} />
@@ -30,7 +31,7 @@ export function PlatformHeader({
           {home && <a className="ph-header-link" href="#tournament-day">How it works</a>}
           <a className="ph-header-link ph-header-contact" href="/contact">Contact</a>
           <a className="ph-action ph-action-outline" href={consoleHref}>
-            Organizer Sign In <ArrowUpRight aria-hidden="true" size={16} />
+            Organizer sign in <ArrowUpRight aria-hidden="true" size={16} />
           </a>
         </nav>
       </div>
@@ -51,9 +52,9 @@ export function PlatformFooter({ consoleHref, home = false }: { consoleHref: str
         </div>
         <nav aria-label="Footer">
           <a href="/contact">Contact</a>
-          <a href="/privacy">Privacy Policy</a>
-          <a href="/terms">Terms of Service</a>
-          <a href={consoleHref}>Organizer Sign In</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href={consoleHref}>Organizer sign in</a>
         </nav>
       </div>
     </footer>
