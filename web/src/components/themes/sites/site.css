@@ -179,6 +179,7 @@ main[tabindex='-1']:focus { outline: none; }
   .st-photos[data-count='2'], .st-photos[data-count='4'] { grid-template-columns: 1fr 1fr; }
   .st-photos[data-count='3'] { grid-template-columns: repeat(3, 1fr); }
   .st-photos[data-count='4'] .st-photo-wide { grid-column: 1 / -1; }
+  .st-holes[data-blank] { grid-template-columns: repeat(9, minmax(0, 1fr)); }
 }
 @media (min-width: 900px) {
   .st-bar { min-height: 5rem; }

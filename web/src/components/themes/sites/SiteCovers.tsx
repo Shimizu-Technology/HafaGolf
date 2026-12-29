@@ -41,6 +41,8 @@ export interface SiteCoverProps {
   coursePhotoUrl?: string | null;
   /** Holes with a sponsor, while the rest are for sale. Null when that isn't known or isn't on offer. */
   sponsoredHoles?: Set<number> | null;
+  /** Sponsorships are being sold, so the whole course shows from the first paint. */
+  holesOnOffer?: boolean;
   /** Words only: no drawing and no photo. */
   plain?: boolean;
   bar: ReactNode;
@@ -232,9 +234,9 @@ function ProgramCover({ title, edition, statusText, date, venue, address, lead, 
   );
 }
 
-function BoardCover({ title, orgName, logoUrl, edition, statusText, today, date, venue, address, lead, eventName, terms, facts, progress, coursePhotoUrl, sponsoredHoles, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function BoardCover({ title, orgName, logoUrl, edition, statusText, today, date, venue, address, lead, eventName, terms, facts, progress, coursePhotoUrl, sponsoredHoles, holesOnOffer, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   return (
-    <header className="sc sc--board" data-hero-variant="board" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
+    <header className="sc sc--board" data-hero-variant="board" data-holes={holesOnOffer || undefined} {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
       <div className="sc-in">
         {bar}
         <div className="sc-text">

@@ -79,14 +79,20 @@
 .ph-hero-phone { height: 13rem; overflow: hidden; }
 .ph-hero-phone .ph-phone { --s: 0.66; margin-inline: auto; }
 .ph-hero-phone [data-line-skin='charity-bright'] > .sc { margin-top: -84px; }
+/* Only whole flags and cards: the ones the edge of the screen would cut stay out. */
+.ph-hero-phone .sc--board .sc-title[data-step='m'] { --size: 3.6rem; }
+.ph-hero-phone .sc-routing-flags > :is(:nth-child(11), :nth-child(n + 13):nth-child(-n + 17)) { display: none; }
+.ph-hero-phone .sc--yardage .sc-edition,
+.ph-hero-phone .sc--yardage:has(:is([data-step='l'], [data-step='xl'])) .sc-callouts > :not([data-spot='green']) { display: none; }
 @media (max-width: 37.99rem) {
   .ph-hero-phone .sc-flag { --u: 0.7cqw; top: 57%; }
   .ph-hero-phone .sc-sea-art::before { background: linear-gradient(rgb(var(--brand-600-rgb) / 0) 36%, rgb(var(--brand-600-rgb) / 0.8) 53%, var(--sea) 76%); }
   .ph-hero-phone .sc--flag .sc-text { padding-top: calc(49cqw - 4.25rem); }
   .ph-hero-phone .sc--flag :is(.sc-status, .sc-lead, .sc-when, .sc-progress, .sc-note), .ph-hero-phone .sc--board .sc-edition, .ph-hero-phone .sc-actions { display: none; }
+  /* The small window shows the name over its course. The details would only fade out at its edge. */
+  .ph-hero-phone :is(.sc--yardage, .sc--board, .sc--program) :is(.sc-status, .sc-lead, .sc-when, .sc-venue, .sc-progress), .ph-hero-phone .sc-callouts, .ph-hero-phone .sc-routing-flags > :nth-child(1) { display: none; }
   .ph-hero-phone .sc--flag .sc-in { min-height: 30rem; }
-  .ph-hero-phone .sc--program .sc-title[data-step='xl'] { --size: 1.7rem; }
-  .ph-hero-phone .sc--board .sc-title[data-step='m'] { --size: 3.9rem; }
+  .ph-hero-phone .sc--program :is([data-step='l'], [data-step='xl']) > .sc-honoree { --size: 1.55rem; }
 }
 @media (max-width: 59.99rem) {
   /* The phone runs on past the fold, so it fades instead of cutting a line of type in half. */
@@ -96,7 +102,7 @@
 
 /* A tablet has the room to show more of it. */
 @media (min-width: 38rem) and (max-width: 59.99rem) {
-  .ph-hero-phone .sc-note { display: none; }
+  .ph-hero-phone .sc-note, .ph-hero-phone :is(.sc--flag, .sc--program) .sc-actions { display: none; }
   .ph-hero-phone { height: 31.25rem; }
   .ph-hero-phone .ph-phone { --s: 0.78; }
   .ph-hero-phone [data-line-skin='charity-bright'] > .sc { margin-top: 0; }
@@ -121,7 +127,8 @@
 .ph-field textarea, .ph-field-copy { width: 100%; border: 0; padding: 0 0.75rem; font-family: var(--try-font); font-size: 1.75rem; font-weight: 700; line-height: 1.14; letter-spacing: 0; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ph-field textarea { display: block; height: 3.75rem; margin-top: 0.4rem; overflow: hidden; border: 2px solid var(--rule); border-radius: 10px; background: color-mix(in srgb, var(--on) 10%, transparent); color: var(--on); resize: none; }
 .ph-field-room { position: absolute; right: 0; bottom: calc(100% + 0.35rem); font-size: 1rem; font-weight: 600; }
-.ph-field-copy { position: absolute; inset: 0 0 auto; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+/* The field's own border, so both wrap at the same letter. */
+.ph-field-copy { border-inline: 2px solid transparent; position: absolute; inset: 0 0 auto; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .ph-field textarea::placeholder { color: var(--on); opacity: 0.85; }
 .ph-field textarea:focus { outline: none; border-color: var(--cta); box-shadow: 0 0 0 2px var(--cta); }
 .ph-try fieldset { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 0.7rem; border: 1.5px solid var(--rule); border-radius: 10px; overflow: hidden; }
@@ -162,7 +169,7 @@
 
 /* ---- the day ---- */
 .ph-day-head { padding-block: clamp(3.5rem, 8vw, 7rem) 0; }
-.ph-day-head h2, .ph-sites h2, .ph-closing h2, .ph-section-title { font-size: clamp(2.2rem, 5.4vw, 4.6rem); }
+.ph-day-head h2, .ph-sites h2, .ph-closing h2, .ph-section-title { font-size: clamp(min(2.2rem, 10vw), 5.4vw, 4.6rem); }
 .ph-day-head h2 { max-width: 15ch; }
 .ph-step { padding-block: clamp(3rem, 5vw, 5rem); }
 .ph-step--green { background: var(--ph-evergreen); color: #fff; }

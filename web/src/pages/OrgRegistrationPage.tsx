@@ -385,7 +385,10 @@ export const OrgRegistrationPage: React.FC = () => {
   useEffect(() => {
     if (missed === 0) return;
     const message = document.querySelector('#content :is(p.text-red-500, p.text-red-600)');
-    message?.parentElement?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
+    const field = message?.parentElement;
+    field?.querySelector<HTMLElement>('input, select, textarea, button')?.focus({ preventScroll: true });
+    // The label comes into view with the field, a little below the top edge.
+    if (field) window.scrollTo({ top: field.getBoundingClientRect().top + window.scrollY - 24, behavior: 'instant' });
   }, [missed]);
 
   const handleNext = () => {

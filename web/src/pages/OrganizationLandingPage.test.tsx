@@ -96,6 +96,8 @@ it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] 
 it.each([
   ['open', { status: 'open', can_register: true, registration_open: true, raffle_enabled: true, features: { sponsor_checkout: true, donations: true } }, ['Register your team', 'About the event'], ['Sponsor', 'Give', 'Raffle']],
   ['paused', { status: 'closed', can_register: false, registration_open: false, event_date: '2099-05-15', max_capacity: 144, features: { sponsor_checkout: false, donations: false } }, ['Save the date', 'About the event'], []],
+  ['pre-open', { status: 'closed', can_register: false, registration_open: false, registration_opens_at: '2099-03-15', event_date: '2099-05-15', raffle_enabled: true, features: { sponsor_checkout: true, donations: true } }, ['Become a sponsor', 'Save the date'], ['Give', 'Raffle']],
+  ['raffle-only', { status: 'closed', can_register: false, registration_open: false, registration_opens_at: '2099-03-15', event_date: '2099-05-15', raffle_enabled: true, features: { sponsor_checkout: false, donations: false } }, ['Save the date', 'About the event'], ['Raffle']],
 ])('opens an %s event with one thing to do and one place to read more', async (state, fields, opening, more) => {
   vi.spyOn(api, 'getOrganizationTournaments').mockResolvedValue([{ ...event, team_size: 2, ...fields } as Tournament]);
   const mount = document.createElement('div');
@@ -106,6 +108,8 @@ it.each([
     expect([...mount.querySelectorAll('#ways h3')].map((title) => title.textContent)).toEqual(more);
     // While there is nothing to do but wait, the usual questions are answered on the front page.
     expect(Boolean(mount.querySelector('#questions'))).toBe(state === 'paused');
+    expect(Boolean(mount.querySelector('#save-the-date'))).toBe(state !== 'open');
+    expect(mount.querySelector('a[href="/spring-open"]')?.textContent).toBeTruthy();
   } finally {
     act(() => root.unmount());
   }

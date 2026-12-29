@@ -280,7 +280,7 @@
 .sc--flag .sc-text {
   display: grid;
   gap: 0.7rem;
-  padding: calc(64cqw - 4.25rem) 0 2rem;
+  padding: calc(67cqw - 4.25rem) 0 2rem;
 }
 .sc--flag .sc-title {
   font-family: inherit;
@@ -508,6 +508,8 @@
 
 /* ------------------------------------------------ the shotgun start */
 .sc--board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   background: rgb(var(--brand-900-rgb));
   color: #fff;
   font-family: 'Line Text', 'Line Text Fallback', Arial, sans-serif;
@@ -571,12 +573,16 @@
   mask-image: linear-gradient(transparent 13%, #000 30%);
   isolation: isolate;
 }
-/* The event page has the day's figures to get to, so there the drawing is a band. */
+/* The event page has the day's figures to get to, so there the drawing is a band, unless its holes are for sale. */
 @container cover (max-width: 759px) {
-  [data-line-page='event'] .sc-routing-art { margin-block: -38cqw -46cqw; }
-  [data-line-page='event'] .sc-routing-image { -webkit-mask-image: linear-gradient(transparent 24%, #000 38%); mask-image: linear-gradient(transparent 24%, #000 38%); }
+  [data-line-page='event'] .sc--board:not([data-holes]) .sc-routing-art { margin-block: -38cqw -46cqw; }
+  [data-line-page='event'] .sc--board:not([data-holes]) .sc-routing-image { -webkit-mask-image: linear-gradient(transparent 24%, #000 38%); mask-image: linear-gradient(transparent 24%, #000 38%); }
   /* Holes 1 and 11 sit on the band's edges, where their flags would be cut in half. */
-  [data-line-page='event'] .sc-routing-flags > :is(:nth-child(1), :nth-child(11)) { display: none; }
+  [data-line-page='event'] .sc--board:not([data-holes]) .sc-routing-flags > :is(:nth-child(1), :nth-child(11)) { display: none; }
+}
+/* The key takes a second line, so hole 14 needs the room above it. */
+@container cover (max-width: 759px) {
+  [data-holes] .sc-routing-art { margin-bottom: -13cqw; }
 }
 /* The aerial keeps its light and shade and takes the brand's own colour. */
 .sc-routing-image::before,
@@ -661,9 +667,9 @@
   .sc-crest { max-width: 19rem; max-height: 9.5rem; }
   [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar { display: flex; }
   [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar-home { visibility: hidden; }
-  .sc--board .sc-title { --size: clamp(4.4rem, 7.8cqw, 7rem) !important; }
-  .sc--board .sc-title[data-step='m'] { --size: clamp(4rem, 6.3cqw, 6.2rem) !important; }
-  .sc--board .sc-title[data-step='l'] { --size: clamp(3.8rem, 6.4cqw, 5.8rem) !important; }
+  .sc--board .sc-title { --size: clamp(4.4rem, 7.8cqw, 6.24rem) !important; }
+  .sc--board .sc-title[data-step='m'] { --size: clamp(4rem, 6.3cqw, 5.04rem) !important; }
+  .sc--board .sc-title[data-step='l'] { --size: clamp(3.8rem, 6.4cqw, 5.12rem) !important; }
   .sc--board .sc-title[data-step='xl'] { --size: clamp(3rem, 4.6cqw, 4.4rem) !important; }
   .sc--board :is(.sc-when, .sc-lead) { font-size: 1.2rem; }
   .sc-routing { position: absolute; top: 0; right: 0; width: 71%; margin-top: 0 !important; }
@@ -698,6 +704,20 @@
   .sc-slats[data-count='5'] > div:nth-child(n + 4),
   .sc-slats[data-count='4'] > div,
   .sc-slats[data-count='2'] > div { grid-column: span 3 !important; }
+}
+
+/* A small tablet holds the course upright beside the words, down to the buttons. */
+@container cover (min-width: 760px) and (max-width: 899px) {
+  .sc--board:not([data-plain]) > :is(.sc-in, .sc-routing) { grid-area: 1 / 1; }
+  .sc-routing { position: relative; top: 0; justify-self: end; width: min(52%, 24rem); height: 100%; }
+  .sc-routing-art { position: absolute; inset: 1.5rem 0 auto; aspect-ratio: 900 / 1400; }
+  .sc-routing-image {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%), linear-gradient(transparent 4%, #000 16%, #000 84%, transparent 96%);
+    mask-image: linear-gradient(90deg, transparent, #000 40%), linear-gradient(transparent 4%, #000 16%, #000 84%, transparent 96%);
+  }
+  .sc-routing-image::before { background-image: url('../../../assets/course/routing-tall.webp'); }
+  .sc-routing-flags > span { left: var(--tx); top: var(--ty); }
+  .sc-routing-flags > :nth-child(11) i { right: 2px; left: auto; }
 }
 
 /* ------------------------------------------------ a real course photo */

@@ -129,6 +129,12 @@ describe('public theme pack layouts', () => {
     expect(mount.querySelector('#not-yet a[href^="https://calendar.google.com"]')).toBeTruthy();
   });
 
+  it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('lets a golfer keep the date on %s before sign-ups open', async (theme) => {
+    await renderTournament(theme, { status: 'closed', can_register: false, registration_open: false, registration_opens_at: '2099-02-01', event_date: '2099-05-15', confirmed_count: 0 });
+    expect([...mount.querySelectorAll('header .sc-actions a')].map((link) => link.textContent)).toEqual(['Become a sponsor', 'Save the date']);
+    expect(mount.querySelector('#not-yet')?.textContent).toContain('Add to Google Calendar');
+  });
+
   it('leads with the day, not the raffle, when nothing else can be done yet', async () => {
     await renderTournament('default-clean', { status: 'closed', can_register: false, registration_open: false, raffle_enabled: true, features: { ...tournament.features!, sponsor_checkout: false, donations: false } });
     expect([...mount.querySelectorAll('header .sc-actions a')].map((link) => link.textContent)).toEqual(['Save the date', 'Raffle board']);
