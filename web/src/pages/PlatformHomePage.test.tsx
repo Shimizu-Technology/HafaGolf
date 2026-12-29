@@ -44,7 +44,7 @@ describe('PlatformHomePage', () => {
     act(() => root.render(<PlatformHomePage />));
 
     expect(container.querySelector('h1')?.textContent).toBe(HERO_HEADLINE);
-    const signIn = Array.from(container.querySelectorAll('header a')).find((a) => a.textContent?.includes('Organizer sign in'));
+    const signIn = Array.from(container.querySelectorAll('header a')).find((a) => a.getAttribute('aria-label') === 'Organizer sign in');
     expect(signIn?.getAttribute('href')).toBe('/admin');
     const inquiry = container.querySelector<HTMLAnchorElement>('.ph-hero .ph-action-main');
     expect(inquiry?.textContent?.trim()).toBe('Plan a tournament');

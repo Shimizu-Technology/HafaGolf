@@ -290,7 +290,7 @@
 [data-line-skin='crest-classic'] .st-bar-home img { height: 3.25rem; }
 [data-line-skin='crest-classic']:not([data-line-page='home']) .st-bar-name { display: block; }
 [data-line-skin='crest-classic'] .st-bar-home { text-transform: uppercase; letter-spacing: 0.02em; font-size: 1.3rem; }
-[data-line-skin='crest-classic'] :is(.st-events a, .st-tiers li) { background: rgb(var(--brand-800-rgb)); color: #fff; border: 0; }
+[data-line-skin='crest-classic'] :is(.st-events a, .st-tiers li, .st--light .st-ways li > *) { background: rgb(var(--brand-800-rgb)); color: #fff; border: 0; }
 [data-line-skin='crest-classic'] .st-tiers { display: grid; gap: 3px; }
 [data-line-skin='crest-classic'] .st-tiers li { padding: 1.15rem 1.25rem; --line-muted: rgb(255 255 255 / 0.86); }
 [data-line-skin='crest-classic'] :is(.st-tiers h3, .st-price) { font-size: 2.1rem; text-transform: uppercase; letter-spacing: 0; }

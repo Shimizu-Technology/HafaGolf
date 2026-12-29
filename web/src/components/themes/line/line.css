@@ -74,6 +74,9 @@ div:has(> [data-line-page]) > [data-public-shell-footer] a:hover { color: #fff; 
 .line-btn { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: 0.6rem; border-radius: var(--st-radius); padding: 0.75rem 1.4rem; font-family: var(--line-text); font-size: 1.0625rem; font-weight: 650; line-height: 1.15; text-align: center; text-decoration: none; transition: transform 160ms var(--line-ease-out), background-color 180ms var(--line-ease-out), color 180ms var(--line-ease-out), border-color 180ms var(--line-ease-out); -webkit-user-select: none; user-select: none; }
 .line-btn:active { transform: scale(0.97); }
 .line-root :is(a, button, summary, input, select, textarea):focus-visible { outline: 3px solid var(--line-accent); outline-offset: 3px; --tw-ring-shadow: 0 0 #0000; --tw-ring-offset-shadow: 0 0 #0000; }
+[data-line-skin='default-clean'] :is(.sc, .st--light, .st--tint, .line-page-header) :is(a, button, summary, input):focus-visible,
+[data-line-skin='memorial-formal'] :is(.sc, .st--light, .st--tint, .line-page-header) :is(a, button, summary, input):focus-visible,
+:is([data-line-skin='charity-bright'], [data-line-skin='crest-classic']) :is(.st--light, .st--tint) :is(a, button, summary, input):focus-visible,
 .line-on-paper :is(a, button, summary, input, select, textarea):focus-visible { outline-color: var(--line-brand); }
 .line-btn[aria-disabled='true'], .line-btn:disabled { cursor: not-allowed; opacity: 0.6; transform: none; }
 .line-btn--accent { background: var(--line-accent); color: var(--line-on-accent); }

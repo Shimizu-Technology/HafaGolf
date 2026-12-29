@@ -70,6 +70,7 @@ export function FitField({ id, value, placeholder, maxLength, fontKey, onChange 
         onBlur={(event) => { event.currentTarget.scrollTop = 0; }}
       />
       <div ref={mirror} className="ph-field-copy" aria-hidden="true">{value || placeholder}</div>
+      {value.length >= maxLength - 10 && <p className="ph-field-room" role="status">{value.length} of {maxLength} letters</p>}
     </div>
   );
 }

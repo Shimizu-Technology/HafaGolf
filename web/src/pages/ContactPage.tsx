@@ -10,7 +10,7 @@ type InquiryType = 'host_tournament' | 'join_tournament' | 'sponsorship' | 'gene
 const INQUIRY_OPTIONS: Array<{ value: InquiryType; label: string }> = [
   { value: 'host_tournament', label: 'Run a tournament' },
   { value: 'join_tournament', label: 'Join an event' },
-  { value: 'sponsorship', label: 'Sponsorship / demo' },
+  { value: 'sponsorship', label: 'Sponsor an event' },
   { value: 'general', label: 'General question' },
 ];
 

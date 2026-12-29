@@ -234,6 +234,20 @@
     margin-left: auto;
   }
   .sc-callouts dd { font-size: 1.6rem; }
+  /* The figures below the opening already carry these. */
+  :is(.sc--yardage, .sc--board) .sc-terms { display: none; }
+}
+/* On a tablet the hole is too narrow to pin labels to, so they sit under it. */
+@container cover (min-width: 760px) and (max-width: 1039px) {
+  .sc-plan { padding-bottom: 9.25rem; }
+  .sc-plan-art { height: auto; }
+  .sc--yardage .sc-callouts { position: absolute; inset: 100% 0 auto; display: grid; padding-top: 0.5rem; }
+  .sc--yardage .sc-callouts > div { position: static; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; max-width: none; transform: none !important; box-shadow: none; }
+  .sc--yardage .sc-callouts > div::before { content: none; }
+  .sc--yardage .sc-callouts dt { min-width: 3.5rem; }
+  .sc--yardage .sc-callouts dd { font-size: 1.3rem; }
+  .sc--yardage .sc-callouts .sc-callout-detail { margin: 0; font-size: 0.95rem; }
+  .sc--yardage figcaption { top: 0; bottom: auto; }
 }
 
 /* ------------------------------------------------ the flag */
@@ -285,7 +299,7 @@
   content: '';
   position: absolute;
   inset: -1px 0 -2px;
-  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 70%, var(--sea) 99%);
+  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 60%, rgb(var(--brand-600-rgb) / 0.88) 80%, var(--sea) 99%);
 }
 .sc-flag {
   --u: 0.98cqw;
@@ -510,7 +524,7 @@
 }
 .sc-routing-art {
   position: relative;
-  aspect-ratio: 900 / 1600;
+  aspect-ratio: 900 / 1400;
 }
 .sc-routing-image {
   position: absolute;
@@ -618,6 +632,15 @@
   .sc-slats > div { grid-column: auto !important; padding: 1.1rem 1.5rem 1.25rem; }
   .sc-slats > div:first-child { padding-left: max(1.5rem, calc((100cqw - 76rem) / 2)); }
   .sc-slats dd { font-size: 2.5rem; }
+}
+@container cover (min-width: 760px) and (max-width: 1039px) {
+  .sc--board .sc-title[data-step='m'] { font-size: 3.6rem !important; }
+  .sc--board .sc-title[data-step='l'] { font-size: 3.3rem !important; }
+  .sc-slats { grid-template-columns: repeat(6, 1fr); }
+  .sc-slats > div { grid-column: span 2 !important; }
+  .sc-slats[data-count='5'] > div:nth-child(n + 4),
+  .sc-slats[data-count='4'] > div,
+  .sc-slats[data-count='2'] > div { grid-column: span 3 !important; }
 }
 
 /* ------------------------------------------------ a real course photo */

@@ -554,7 +554,9 @@ export const OrgRegistrationPage: React.FC = () => {
           ? `Public registration for ${tournament.name} is full because sponsor-reserved slots are held separately.`
           : `${tournament.name} has reached maximum capacity.`
         : isPreOpen
-          ? 'Nothing to fill in or pay today.'
+          ? tournament.features?.sponsor_checkout || tournament.features?.donations
+            ? 'Players have nothing to fill in or pay yet.'
+            : 'Nothing to fill in or pay today.'
           : `Registration for ${tournament.name} is currently closed.`;
     const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
     const donateOn = Boolean(tournament.features?.donations);

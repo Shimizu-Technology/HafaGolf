@@ -153,6 +153,13 @@ export function SponsorCheckoutPage() {
     };
   }, [orgLoading, paramOrgSlug, orgSlug, tournamentSlug]);
 
+  // "Sponsor a hole" opens at that level, not at the top of the list.
+  useEffect(() => {
+    if (tiersData && window.location.hash.startsWith('#level-')) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [tiersData]);
+
   const isOfflineMode = tiersData?.payment_mode === 'offline';
   const allowCheckInvoice = tiersData?.allow_sponsor_check_invoice !== false;
 
@@ -519,6 +526,7 @@ export function SponsorCheckoutPage() {
                 renderAction={(tier) => (
                   <button
                     type="button"
+                    aria-label={`${tierActionLabel(tier)}: ${tier.label}, ${formatCurrency(tier.price_cents)}`}
                     disabled={tier.sold_out || !canSelfReserve}
                     onClick={() => openTierModal(tier)}
                     className={`line-btn w-full ${tier.sold_out || !canSelfReserve ? 'line-btn--ghost' : 'line-btn--outline'}`}

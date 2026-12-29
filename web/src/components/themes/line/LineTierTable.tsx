@@ -41,6 +41,7 @@ export function LineTierTable({ tiers, renderAction, showBenefits = true }: Line
           return (
             <li
               key={tier.id}
+              id={`level-${tier.key}`}
               data-tier-key={tier.key}
               className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 border-b border-[color:var(--line-rule-strong)] py-6 lg:items-center lg:gap-6 ${cols}`}
             >

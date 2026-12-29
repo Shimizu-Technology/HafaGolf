@@ -138,9 +138,11 @@ export function buildFaq(
   tournament: Tournament,
   tiers: PricedSponsorTier[],
   registrationOpensLabel?: string | null,
-  { organizationPaymentMode, showContact = true }: {
+  { organizationPaymentMode, showContact = true, beforeOpening = false }: {
     organizationPaymentMode?: Tournament['payment_mode'] | null;
     showContact?: boolean;
+    /** Registration has not opened, so paying is something for later. */
+    beforeOpening?: boolean;
   } = {},
 ): LineFaqItem[] {
   const faq: LineFaqItem[] = [];
@@ -168,8 +170,7 @@ export function buildFaq(
   }
 
   const methods: string[] = [];
-  // With registration shut and no opening date, nobody can pay online.
-  if (tournament.allow_card && (tournament.can_register || tournament.registration_opens_at)) methods.push('card online');
+  if (tournament.allow_card) methods.push('card online');
   if (tournament.allow_cash) methods.push('cash on tournament day');
   if (tournament.allow_check) {
     methods.push(tournament.checks_payable_to ? `check payable to ${tournament.checks_payable_to}` : 'check');
@@ -180,7 +181,7 @@ export function buildFaq(
   } else if (tournament.payment_instructions) {
     faq.push({ question: 'How do I pay?', answer: tournament.payment_instructions });
   } else if (methods.length > 0) {
-    faq.push({ question: 'How do I pay?', answer: `${readableFee(tournament)}, by ${joinList(methods)}.` });
+    faq.push({ question: 'How do I pay?', answer: `${beforeOpening ? 'When registration opens: ' : ''}${readableFee(tournament)}, by ${joinList(methods)}.` });
   }
 
   if (tournament.fee_includes) {

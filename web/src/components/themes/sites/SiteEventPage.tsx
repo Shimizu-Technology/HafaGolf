@@ -59,6 +59,9 @@ const DARK_COVER: Record<ThemePackId, boolean> = {
   'crest-classic': true,
 };
 
+/** "2-Person Scramble, $150 per player" */
+const termsLine = (tournament: Tournament) => [tournament.format_name, readableFee(tournament)].filter(Boolean).join(', ') || null;
+
 export function siteNav(tournament: Tournament, links: SiteLinks): SiteAction[] {
   const nav: SiteAction[] = [{ label: 'The event', to: links.event }];
   if (tournament.features?.sponsor_checkout) nav.push({ label: 'Sponsor', to: links.sponsor });
@@ -152,6 +155,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const faq = phase === 'finished' ? [] : buildFaq(tournament, sponsorOn ? tiers : [], status.isPreOpen && tournament.registration_opens_at ? status.label : null, {
     organizationPaymentMode: organization?.payment_mode,
     showContact: on('contact_bar'),
+    beforeOpening: phase === 'pre-open',
   });
   const sponsorTitle = tournament.sponsor_wall_title?.trim() || 'Our sponsors';
   const holeSponsors = holeSponsorNames(tournament);
@@ -205,7 +209,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
             </div>
           </SiteSection>
         )}
-        {info && <SiteSection id="about" ground="light" className="st-about"><p className="st-big">{info}</p></SiteSection>}
+        {(info || mission) && <SiteSection id="about" ground="light" className="st-about"><p className="st-big">{info || mission}</p></SiteSection>}
         {album('light')}
         {showTiers && (
           <SiteSection id="sponsor" title="Sponsor the day" ground="tint">
@@ -285,12 +289,12 @@ export function SiteEventPage(props: SiteEventPageProps) {
             ground="light"
           >
             <HoleBoard tier={holeTier} totalHoles={tournament.total_holes} sponsors={holeSponsors} />
-            {sponsorOn && holeTier && !holeTier.sold_out && <div className="st-cta"><SiteButton action={{ label: 'Sponsor a hole', to: links.sponsor }} variant="brand" /></div>}
+            {sponsorOn && holeTier && !holeTier.sold_out && <div className="st-cta"><SiteButton action={{ label: 'Sponsor a hole', to: `${links.sponsor}#level-${holeTier.key}` }} variant="brand" /></div>}
           </SiteSection>
         )}
         {(schedule.length > 0 || explainer.length > 0 || included.length > 0 || info) && (
           <SiteSection id="the-day" title={schedule.length > 0 ? 'The day' : 'How it plays'} ground="dark">
-            {info && <p className="st-lead">{info}</p>}
+            {(info || mission) && <p className="st-lead">{info || mission}</p>}
             <div className="st-split">
               {schedule.length > 0 && <Schedule items={schedule} />}
               <div className="st-notes">
@@ -328,6 +332,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         today={phase === 'live'}
         date={lineDateParts(tournament.event_date)}
         venue={tournament.location_name}
+        terms={phase === 'finished' ? null : termsLine(tournament)}
         facts={facts}
         progress={siteProgress(tournament)}
         lockupUrl={lockupUrl}
@@ -375,9 +380,13 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
   const logo = siteLogo(pack.id, logoUrl, reversedLogoUrl);
   const nav = next && links ? siteNav(next, links) : [];
   const eventActions = next && links ? siteActions(next, links) : [];
-  const actions: SiteAction[] = next && links
-    ? [...eventActions.slice(0, 1), { label: 'About the event', to: links.event }]
-    : [];
+  const about: SiteAction | null = links ? { label: 'About the event', to: links.event } : null;
+  const actions: SiteAction[] = about ? [...eventActions, about].slice(0, 2) : [];
+  // One event on its own is already named in the opening, so this page goes straight to what someone can do.
+  const only = current.length === 1 ? next : null;
+  const ways = only && links && status ? buildWays(only, status, links, siteStatusText(only, getTournamentPublicStatus(only), status), null) : [];
+  const takePart = ways.some((way) => way.action);
+  const howItPlays = only && !takePart ? formatExplainer(only) : [];
   const tagline = organization.settings?.homepage_tagline || null;
   const mission = organization.settings?.homepage_mission || organization.description || null;
   const sponsored = featuredSponsors ? sponsorGroups(featuredSponsors).length > 0 : false;
@@ -396,17 +405,33 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         today={status === 'live'}
         date={lineDateParts(next?.event_date)}
         venue={next?.location_name}
+        terms={next && status !== 'finished' ? termsLine(next) : null}
         facts={next ? buildEventFacts(next) : []}
         progress={next ? siteProgress(next) : null}
         bar={<SiteBar orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={homeTo} links={nav} />}
         actions={actions.length > 0 ? <SiteActions actions={actions} onDark={DARK_COVER[pack.id]} /> : undefined}
       />
       <main>
-        <SiteSection id="events" title={current.length === 0 && past.length > 0 ? 'Past tournaments' : current.length === 1 ? 'The next tournament' : 'Tournaments'} ground="light">
+        {error && only && <SiteSection id="error" ground="light"><p role="alert" className="st-lead">{error}</p></SiteSection>}
+        {only && about && takePart && (
+          <SiteSection id="ways" title="Take part" ground={pack.id === 'default-clean' ? 'dark' : 'light'}>
+            <Ways ways={ways} />
+            <div className="st-cta"><SiteButton action={about} variant={pack.id === 'default-clean' ? 'ghost-light' : 'ghost'} /></div>
+          </SiteSection>
+        )}
+        {only && about && howItPlays.length > 0 && (
+          <SiteSection id="how-it-plays" title="How it plays" ground="light">
+            <div className="st-notes">
+              {only.format_name && <h3>{only.format_name}</h3>}
+              {howItPlays.map((line) => <p key={line}>{line}</p>)}
+            </div>
+          </SiteSection>
+        )}
+        {!(takePart || howItPlays.length > 0) && <SiteSection id="events" title={current.length === 0 && past.length > 0 ? 'Past tournaments' : current.length === 1 ? 'The next tournament' : 'Tournaments'} ground="light">
           {error && <p role="alert" className="st-lead">{error}</p>}
           {tournaments.length === 0 && !error && <p className="st-lead">No tournaments are listed right now. Check back soon.</p>}
           <EventList tournaments={current.length > 0 ? current : past} search={search} />
-        </SiteSection>
+        </SiteSection>}
         {mission && (tagline || pack.id === 'charity-bright') && (
           <SiteSection id="mission" ground="dark" className="st-mission"><p className="st-big">{mission}</p></SiteSection>
         )}

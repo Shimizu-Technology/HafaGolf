@@ -81,7 +81,9 @@
 @media (max-width: 59.99rem) {
   .ph-hero-phone .sc-flag { --u: 0.8cqw; }
   .ph-hero-phone .sc--flag .sc-text { padding-top: calc(65cqw - 4.25rem); }
-  .ph-hero-phone .sc--flag .sc-status { display: none; }
+  .ph-hero-phone .sc--flag .sc-status, .ph-hero-phone .sc-actions { display: none; }
+  /* The phone runs on past the fold, so it fades instead of cutting a line of type in half. */
+  .ph-hero-phone { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); }
   .ph-hero-phone .sc--flag .sc-title[data-step='s'] { font-size: 3.55rem; }
 }
 
@@ -103,6 +105,7 @@
 .ph-field { position: relative; }
 .ph-field textarea, .ph-field-copy { width: 100%; border: 0; padding: 0; font-family: var(--try-font); font-size: 1.75rem; font-weight: 700; line-height: 1.14; letter-spacing: 0; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ph-field textarea { display: block; height: 3.75rem; overflow: hidden; border-bottom: 2px solid var(--rule); border-radius: 0; background: transparent; color: var(--on); resize: none; }
+.ph-field-room { position: absolute; right: 0; bottom: calc(100% + 0.35rem); font-size: 1rem; font-weight: 600; }
 .ph-field-copy { position: absolute; inset: 0 0 auto; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .ph-field textarea::placeholder { color: var(--on); opacity: 0.72; }
 .ph-field textarea:focus { outline: none; border-color: var(--cta); box-shadow: 0 2px 0 var(--cta); }
@@ -113,8 +116,8 @@
 .ph-try fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .ph-try fieldset label:has(:checked) { background: var(--on); color: var(--ground); }
 .ph-try fieldset label:has(:focus-visible) { outline: 3px solid var(--cta); outline-offset: -4px; }
-.ph-hero-lead { order: 1; max-width: 36ch; margin-top: 1.5rem; font-size: 1.15rem; line-height: 1.4; }
-.ph-hero-next { order: 2; padding-block: 1.1rem 2.25rem; }
+.ph-hero-lead { order: 3; max-width: 36ch; padding-block: 1.25rem 2.25rem; font-size: 1.15rem; line-height: 1.4; }
+.ph-hero-next { order: 2; padding-block: 1.1rem 0; }
 .ph-hero-next p { max-width: 40ch; margin-top: 1rem; font-size: 1rem; color: var(--on-soft); }
 .ph-hero .ph-action-main { background: var(--cta); color: var(--on-cta); }
 
@@ -224,7 +227,11 @@
   .ph-header-link:not(.ph-header-contact) { display: none; }
   .ph-header nav { gap: 1rem; }
 }
-@media (max-width: 30rem) { .ph-header .ph-header-contact { display: none; } }
+.ph-narrow-word { display: none; }
+@media (max-width: 30rem) {
+  .ph-wide-word { display: none; }
+  .ph-narrow-word { display: inline; }
+}
 @media (min-width: 38rem) {
   .ph-event-row { grid-template-columns: 9rem minmax(0, 1fr); }
   .ph-event-status-group { grid-column: 2; }
@@ -243,7 +250,7 @@
   .ph-stage { display: contents; }
   .ph-hero-grid { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto auto auto 1fr; column-gap: clamp(2rem, 6vw, 6rem); padding-block: 2.5rem; }
   .ph-hero h1 { grid-row: 2; font-size: clamp(3.7rem, 5.7vw, 5.6rem); }
-  .ph-hero-lead { grid-row: 3; order: 0; margin-top: 1.25rem; font-size: 1.3rem; }
+  .ph-hero-lead { grid-row: 3; order: 0; padding-block: 1.25rem 0; font-size: 1.3rem; }
   .ph-try { grid-row: 4; max-width: 36rem; padding-top: 2.25rem; }
   .ph-field textarea, .ph-field-copy { font-size: 2.4rem; }
   .ph-field textarea { height: 4.5rem; }

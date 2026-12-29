@@ -5,6 +5,7 @@ import { ExternalLink } from 'lucide-react';
 import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
 import { OrganizationProvider } from './components/OrganizationProvider';
 import { GolferAuthProvider } from './contexts/GolferAuthContext';
+import { ScrollToTop } from './components/ScrollToTop';
 import { PostHogPageView } from './providers/PostHogProvider';
 import { api } from './services/api';
 import { useOrganizationStore } from './stores/organizationStore';
@@ -257,6 +258,7 @@ function AppLayout() {
   return (
     <ErrorBoundary>
       <PostHogPageView />
+      {!isStaticFlow && <ScrollToTop />}
       <div data-static-flow={isStaticFlow || undefined} className="min-h-screen flex flex-col">
         <Toaster position="top-right" />
         <Outlet />

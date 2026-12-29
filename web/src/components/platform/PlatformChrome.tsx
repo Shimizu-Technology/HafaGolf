@@ -30,8 +30,8 @@ export function PlatformHeader({
           {directory && <a className="ph-header-link" href="#tournaments">Tournaments</a>}
           {home && <a className="ph-header-link" href="#tournament-day">How it works</a>}
           <a className="ph-header-link ph-header-contact" href="/contact">Contact</a>
-          <a className="ph-action ph-action-outline" href={consoleHref}>
-            Organizer sign in <ArrowUpRight aria-hidden="true" size={16} />
+          <a className="ph-action ph-action-outline" href={consoleHref} aria-label="Organizer sign in">
+            <span className="ph-wide-word">Organizer sign in</span><span className="ph-narrow-word">Sign in</span> <ArrowUpRight aria-hidden="true" size={16} />
           </a>
         </nav>
       </div>

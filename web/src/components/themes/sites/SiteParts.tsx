@@ -125,7 +125,8 @@ export function Tiers({ tiers }: { tiers: PricedSponsorTier[] }) {
           <p className="st-price">{formatCurrencyCents(tier.price_cents)}</p>
           <p className="st-tier-more">
             {[
-              tier.included_player_slots > 0 ? `${tier.included_player_slots} player ${tier.included_player_slots === 1 ? 'spot' : 'spots'}` : null,
+              // Skipped when the organizer's own words already count the players.
+              tier.included_player_slots > 0 && !tier.benefits.some((benefit) => /\bplayers?\b/i.test(benefit)) ? `${tier.included_player_slots} player ${tier.included_player_slots === 1 ? 'spot' : 'spots'}` : null,
               ...tier.benefits,
             ].filter(Boolean).join(', ') || tier.description}
           </p>
