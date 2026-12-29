@@ -300,12 +300,14 @@ describe('public theme pack layouts', () => {
   it('leaves no way to pay when registration, sponsorships and donations are all still shut', async () => {
     await renderTournament('crest-classic', {
       status: 'closed', registration_open: false, registration_opens_at: '2099-03-15', event_date: '2099-05-15', can_register: false, confirmed_count: 0,
-      raffle_enabled: false, sponsors: [], features: { ...tournament.features!, sponsor_checkout: false, donations: false },
+      raffle_enabled: false, sponsors: [], format_name: '2-Person Scramble', tournament_format: 'scramble', team_size: 2, features: { ...tournament.features!, sponsor_checkout: false, donations: false },
     });
 
     expect(mount.querySelector('header [data-status-pill]')?.textContent).toContain('Registration opens March 15, 2099');
     expect(mount.querySelector('a[href$="/register"], a[href$="/sponsor"], a[href$="/donate"]')).toBeNull();
     expect(mount.querySelector('#sponsor, #support, #holes')).toBeNull();
+    const next = mount.querySelector<HTMLAnchorElement>('header .sc-actions a')!;
+    expect(mount.querySelector(next.getAttribute('href')!)).toBeTruthy();
     expect(mount.querySelector('#not-yet')?.textContent).toContain('online sponsorships and online donations aren’t open yet');
   });
 });

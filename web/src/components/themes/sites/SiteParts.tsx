@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Flag, Plus } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, Flag, Plus } from 'lucide-react';
 import { api, type PricedSponsorTier, type StoryPhoto, type Tournament } from '../../../services/api';
 import { resolvePublicImageUrl } from '../../../utils/branding';
 import { withPreservedOrgParam } from '../../../utils/homepageConfig';
@@ -50,12 +50,13 @@ export function SiteSection({ id, title, intro, ground = 'light', className = ''
 }
 
 export function SiteButton({ action, variant }: { action: SiteAction; variant: 'accent' | 'brand' | 'ghost' | 'ghost-light' }) {
-  return (
-    <Link to={action.to} className={`line-btn line-btn--${variant}`}>
-      <span>{action.label}</span>
-      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-    </Link>
-  );
+  const onThisPage = action.to.startsWith('#');
+  const Arrow = onThisPage ? ArrowDown : ArrowRight;
+  const inner = <><span>{action.label}</span><Arrow className="h-4 w-4 shrink-0" aria-hidden="true" /></>;
+  const className = `line-btn line-btn--${variant}`;
+  return onThisPage
+    ? <a href={action.to} className={className}>{inner}</a>
+    : <Link to={action.to} className={className}>{inner}</Link>;
 }
 
 export function SiteActions({ actions, onDark }: { actions: SiteAction[]; onDark: boolean }) {

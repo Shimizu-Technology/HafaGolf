@@ -277,6 +277,15 @@ export function resolveHomepageConfig(
   };
 }
 
+/**
+ * An organization's stored banner goes on a public page only after the organizer has chosen how to
+ * show artwork. A picture that merely came along with an import stays off.
+ */
+export function showsOrgBanner(orgConfig?: HomepageConfig | null, tournamentConfig?: HomepageConfig | null): boolean {
+  const chosen = tournamentConfig?.artwork_display || orgConfig?.artwork_display;
+  return Boolean(chosen) && chosen !== 'none';
+}
+
 export function isSectionEnabled(config: ResolvedHomepageConfig, key: HomepageSectionKey): boolean {
   const found = config.sections.find((s) => s.key === key);
   return found ? found.enabled : true;

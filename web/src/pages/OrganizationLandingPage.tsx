@@ -11,6 +11,7 @@ import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import {
   resolveHomepageConfig,
+  showsOrgBanner,
   withPreservedOrgParam,
 } from '../utils/homepageConfig';
 
@@ -140,7 +141,7 @@ export function OrganizationLandingPage() {
         pack={pack}
         logoUrl={branding.organizationLogoUrl}
         reversedLogoUrl={branding.reversedLogoUrl}
-        bannerUrl={homepageConfig.artwork_display === 'none' ? null : resolvePublicImageUrl(branding.bannerUrl)}
+        bannerUrl={showsOrgBanner(organization.homepage_config) ? resolvePublicImageUrl(branding.bannerUrl) : null}
         search={location.search}
         error={error}
         featuredSponsors={homepageSponsors}

@@ -471,13 +471,18 @@
   padding-top: 1.25rem;
 }
 .sc-crest {
-  width: 5.5rem;
-  height: 5.5rem;
-  object-fit: contain;
-  object-position: left center;
-  /* On a phone the bar already carries the crest, and the flags belong on the first screen. */
-  display: none;
+  /* The first thing alumni look for. It takes the bar's place on the way in. */
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 13rem;
+  max-height: 6.75rem;
 }
+.sc--board:has(.sc-crest) .st-bar-home img { display: none; }
+.sc--board:has(.sc-crest) .st-bar-name { display: block; }
+/* On the front page the crest and the title already say whose site this is. */
+[data-line-page='home'] .sc--board:has(.sc-crest) .st-bar { display: none; }
+.sc--board:has(.sc-crest) .sc-title[data-step='m'] { font-size: 3.4rem; }
 .sc--board .sc-edition {
   margin-bottom: 0.35rem;
   font-size: 1rem;
@@ -590,9 +595,9 @@
 @container cover (min-width: 760px) {
   .sc--board .sc-in { min-height: clamp(36rem, 49cqw, 47rem); }
   .sc--board .sc-text { width: 44%; gap: 1.15rem; padding: clamp(2rem, 4cqw, 3.5rem) 0 3rem; }
-  .sc-crest { display: block; width: 6.5rem; height: 6.5rem; }
-  .sc--board:has(.sc-crest) .st-bar-home img { display: none; }
-  .sc--board:has(.sc-crest) .st-bar-name { display: block; }
+  .sc-crest { max-width: 19rem; max-height: 9.5rem; }
+  [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar { display: flex; }
+  [data-line-page='home'] .sc--board:has(.sc-crest) .st-bar-home { visibility: hidden; }
   .sc--board .sc-title { font-size: clamp(4.4rem, 7.8cqw, 7rem) !important; }
   .sc--board .sc-title[data-step='m'] { font-size: clamp(4rem, 6.3cqw, 6.2rem) !important; }
   .sc--board .sc-title[data-step='l'] { font-size: clamp(3.8rem, 6.4cqw, 5.8rem) !important; }

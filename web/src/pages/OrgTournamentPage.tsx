@@ -7,7 +7,7 @@ import { SiteEventPage } from '../components/themes/sites/SiteEventPage';
 import { siteLinks } from '../components/themes/sites/siteLinks';
 import { api, Tournament } from '../services/api';
 import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
-import { resolveHomepageConfig, withPreservedOrgParam } from '../utils/homepageConfig';
+import { resolveHomepageConfig, showsOrgBanner, withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { getTournamentPublicStatus } from '../utils/tournamentStatus';
 
@@ -71,6 +71,8 @@ export function OrgTournamentPage() {
   );
   const status = getTournamentPublicStatus(tournament);
   const links = siteLinks(orgSlug, tournament.slug, location.search);
+  const showPhoto = homepageConfig.artwork_display !== 'none' &&
+    Boolean(tournament.banner_url_override || showsOrgBanner(organization?.homepage_config, tournament.homepage_config));
   const goesStraightToEvent = homepageConfig.landing_mode === 'direct_to_active_event';
 
   return (
@@ -83,7 +85,7 @@ export function OrgTournamentPage() {
         status={status}
         logoUrl={branding.eventEmblemUrl || branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl)}
         reversedLogoUrl={branding.eventEmblemUrl && homepageConfig.logo_display !== 'reversed_logo' ? null : branding.reversedLogoUrl}
-        photoUrl={homepageConfig.artwork_display === 'none' ? null : branding.eventPhotoUrl}
+        photoUrl={showPhoto ? branding.eventPhotoUrl : null}
         lockupUrl={resolvePublicImageUrl(tournament.commemorative_banner_url)}
         links={goesStraightToEvent ? { ...links, hub: withPreservedOrgParam('/?view=hub', location.search) } : links}
         homepageConfig={homepageConfig}

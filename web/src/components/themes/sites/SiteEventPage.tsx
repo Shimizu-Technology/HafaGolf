@@ -165,6 +165,13 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const questions = (ground: 'light' | 'tint') => faq.length > 0 && (
     <SiteSection id="questions" title="Good to know" ground={ground} className="st-questions"><Questions items={faq} /></SiteSection>
   );
+  // With nothing to sign up for or buy, the opening still leads somewhere: the rest of this page.
+  const readOn: SiteAction | null = actions.length > 0 || phase === 'finished' ? null
+    : schedule.length > 0 ? { label: 'See the day', to: '#the-day' }
+      : pack.id === 'memorial-formal' && tournament.format_name ? { label: 'See the format', to: '#play' }
+        : explainer.length > 0 ? { label: 'See the format', to: '#the-day' }
+          : null;
+  const coverActions = readOn ? [readOn] : actions;
   const waiting = notOpenYet(tournament, phase);
   const notYet = (ground: 'light' | 'tint') => waiting && (
     <SiteSection id="not-yet" title="Not open yet" ground={ground} className="st-not-yet">
@@ -326,7 +333,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         lockupUrl={lockupUrl}
         coursePhotoUrl={coursePhotoUrl}
         bar={<SiteBar orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={links.hub} links={nav.slice(1)} />}
-        actions={actions.length > 0 ? <SiteActions actions={actions} onDark={DARK_COVER[pack.id]} /> : undefined}
+        actions={coverActions.length > 0 ? <SiteActions actions={coverActions} onDark={DARK_COVER[pack.id]} /> : undefined}
       />
       <main>{bodies[pack.id]()}</main>
       <SiteFooter
@@ -385,7 +392,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         logoUrl={logoUrl}
         edition={pack.id === 'charity-bright' ? null : tagline}
         lead={pack.id === 'charity-bright' ? tagline || mission : tagline ? null : mission}
-        statusText={next && status ? homeStatus(next, status, orgName) : null}
+        statusText={next && status ? homeStatus(next, status, orgName, current.length === 1) : null}
         today={status === 'live'}
         date={lineDateParts(next?.event_date)}
         venue={next?.location_name}
@@ -425,7 +432,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
   );
 }
 
-function homeStatus(tournament: Tournament, phase: SitePhase, orgName: string): string {
+function homeStatus(tournament: Tournament, phase: SitePhase, orgName: string, onlyOne: boolean): string {
   const words: Record<SitePhase, string> = {
     'pre-open': getTournamentPublicStatus(tournament).label,
     open: 'Registration is open',
@@ -435,6 +442,6 @@ function homeStatus(tournament: Tournament, phase: SitePhase, orgName: string): 
     live: 'Playing today',
     finished: 'Finished',
   };
-  if (tournament.name === orgName) return words[phase];
+  if (tournament.name === orgName || onlyOne) return words[phase];
   return `${tournament.name}: ${words[phase].charAt(0).toLowerCase()}${words[phase].slice(1)}`;
 }
