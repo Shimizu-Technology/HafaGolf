@@ -52,7 +52,7 @@ for (const { name, url, chunk, ready } of deferredRoutes) {
 for (const [route, heading] of [
   ['/sponsor-portal?org=island-golf', 'Sponsor Portal Login'],
   ['/payment/success', 'Payment Confirmation Issue'],
-  ['/payment/cancel', 'Payment Cancelled'],
+  ['/payment/cancel', 'Back from paying?'],
   ['/score', 'Access Scoring'],
   ['/score/verify', 'Link Invalid or Expired'],
   ['/golfer/dashboard', 'Access Scoring'],

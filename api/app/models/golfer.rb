@@ -276,6 +276,13 @@ class Golfer < ApplicationRecord
     end
   end
 
+  # What this golfer owes: the price saved with the entry, add-ons included. Older records may have none.
+  def amount_due_cents
+    return payment_amount_cents if payment_amount_cents.to_i.positive?
+
+    expected_entry_fee_cents + add_ons_total_cents
+  end
+
   def release_employee_number!
     record = employee_number_record || EmployeeNumber.find_by(used_by_golfer_id: id)
     if record

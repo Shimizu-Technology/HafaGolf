@@ -43,6 +43,10 @@ module Payments
       raise NotImplementedError
     end
 
+    def expire_checkout_session(_session_id)
+      raise NotImplementedError
+    end
+
     def retrieve_payment_intent(_payment_intent_id)
       raise NotImplementedError
     end

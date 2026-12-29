@@ -226,12 +226,43 @@ export interface CreateRegistrationPayload {
   employee_number?: string;
   organization_slug?: string;
   add_ons?: Array<{ add_on_id: number; quantity: number }>;
+  /** What the golfer agreed to. If it is no longer true the API saves nothing and answers 409. */
+  entry_for?: 'field' | 'waitlist';
+  expected_total_cents?: number;
 }
 
 export interface CreateRegistrationResponse {
   registration: Registration;
   capacity_summary: CapacitySummary;
   message: string;
+}
+
+export interface RegistrationQuote {
+  entry_fee_cents: number;
+  add_ons_total_cents: number;
+  total_cents: number;
+}
+
+/** The body of a 409 from sign-up: what would have been saved instead. */
+export interface RegistrationConflict {
+  code: 'spot_available' | 'waitlist_only' | 'total_changed';
+  quote: RegistrationQuote;
+  capacity_summary: CapacitySummary;
+}
+
+/** The parts of a saved entry the sign-up page needs. No contact details. */
+export type SavedEntry = Pick<Registration, 'id' | 'registration_status' | 'payment_status' | 'payment_amount_cents' | 'payment_token' | 'display_team_name'>
+  & Partial<Pick<Registration, 'contact_name' | 'contact_email' | 'contact_phone' | 'add_ons_summary'>>
+  & { team_members?: Array<{ name: string; position: number }> };
+
+export type SavedEntryState = 'unpaid' | 'paid' | 'waitlist' | 'closed' | 'cancelled';
+
+/** An answer from the API that wasn't a success, with its status and body. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly body: Record<string, unknown> = {}) {
+    super(message);
+    this.name = 'ApiError';
+  }
 }
 
 // Types for API responses
@@ -992,7 +1023,7 @@ export class ApiClient {
         error.error ||        // Single error format: { error: "message" }
         error.message ||      // Generic format: { message: "message" }
         'Request failed';
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, response.status, error);
     }
 
     // Handle 204 No Content
@@ -1850,6 +1881,14 @@ export class ApiClient {
     return this.request(`/api/v1/tournaments/${tournamentId}/registrations`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    }, false);
+  }
+
+  /** Finds a saved entry again by its own token, within its event only. */
+  async resumeRegistration(tournamentId: number, paymentToken: string, organizationSlug: string): Promise<{ state: SavedEntryState; registration: SavedEntry }> {
+    return this.request(`/api/v1/tournaments/${tournamentId}/registrations/resume`, {
+      method: 'POST',
+      body: JSON.stringify({ payment_token: paymentToken, organization_slug: organizationSlug }),
     }, false);
   }
 

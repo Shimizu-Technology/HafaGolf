@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OrgRegistrationPage } from './OrgRegistrationPage';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 
 vi.mock('../components/OrganizationProvider', () => ({
   useOrganization: () => ({ organization: { id: 'org-1', slug: 'island-club', name: 'Island Golf Club', primary_color: '#1b3a4b' }, isLoading: false }),
@@ -26,6 +26,7 @@ afterEach(async () => {
   mount.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  sessionStorage.clear();
 });
 
 /** A field of 144 counted by players, with this many places open. */
@@ -57,6 +58,21 @@ async function type(id: string, value: string) {
 
 function Success() {
   return <p data-testid="success">{JSON.stringify(useLocation().state)}</p>;
+}
+
+const TOKEN_KEY = 'hafagolf:entry:island-club:classic-2027';
+const resumed = (state: string, over: object = {}) => ({ state, registration: { ...savedEntry('confirmed', ['Sam Sample', 'Alex Example']).registration, ...over } });
+const conflict = (code: string, total: number, open: number) => new ApiError('Not saved', 409, {
+  code, quote: { entry_fee_cents: total, add_ons_total_cents: 0, total_cents: total }, capacity_summary: field(open),
+});
+
+async function open(over: object = {}) {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue(event(over) as never);
+  vi.spyOn(api, 'getTournamentAddOns').mockResolvedValue({ add_ons: [] } as never);
+  await act(async () => {
+    root.render(<MemoryRouter initialEntries={['/classic-2027/register']}><Routes><Route path="/:tournamentSlug/register" element={<OrgRegistrationPage />} /></Routes></MemoryRouter>);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
 }
 
 /** Opens the page and goes to the last step with the captain and, if asked, one more player. */
@@ -142,7 +158,7 @@ it('locks the players once the entry is saved, and only offers to pay for that e
   const saved = mount.querySelector('[data-testid="registration-saved"]')!;
   expect(saved.textContent).toContain('Your entry is saved');
   expect(saved.textContent).toContain('Sam Sample');
-  expect(saved.textContent).toContain('To change them, ask the organizer before you pay.');
+  expect(saved.textContent).toContain('To change them, or to give up the spot, ask the organizer before you pay.');
   expect(saved.querySelector('a[href="mailto:hello@example.com"]')).toBeTruthy();
   for (const label of ['Back', 'Next', 'Add Player', 'Join Waitlist', 'Register & Pay']) expect(button(label)).toBeUndefined();
   expect(mount.querySelector('#content input')).toBeNull();
@@ -155,25 +171,13 @@ it('locks the players once the entry is saved, and only offers to pay for that e
   expect(button('Pay')).toBeUndefined();
 });
 
-it('asks before paying when a spot opened for a team that joined the waitlist', async () => {
-  await review({ waitlist_enabled: true }, 'Alex Example');
-  expect(mount.textContent).toContain('Nothing to pay now.');
-  vi.spyOn(api, 'createRegistration').mockResolvedValue(savedEntry('confirmed', ['Sam Sample', 'Alex Example']) as never);
-  const checkout = vi.spyOn(api, 'createCheckoutSession').mockRejectedValue(new Error('not reached'));
-  await press('Join Waitlist');
-  expect(checkout).not.toHaveBeenCalled();
-  expect(mount.querySelector('[data-testid="registration-saved"]')?.textContent).toContain('A spot opened, so your team is in');
-  expect(mount.querySelector('[data-testid="registration-saved"]')?.textContent).toContain('Nothing has been charged.');
-  await press('Pay $300');
-  expect(checkout).toHaveBeenCalledWith('token-9');
-});
-
 it('sends a team the server waitlisted to the waitlist page, never to payment', async () => {
   await review({ waitlist_enabled: true }, 'Alex Example');
   vi.spyOn(api, 'createRegistration').mockResolvedValue(savedEntry('waitlist', ['Sam Sample', 'Alex Example']) as never);
   const checkout = vi.spyOn(api, 'createCheckoutSession');
   await press('Join Waitlist');
   expect(mount.querySelector('[data-testid="success"]')?.textContent).toContain('"waitlisted":true');
+  expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
   expect(checkout).not.toHaveBeenCalled();
 });
 
@@ -222,22 +226,23 @@ it('says registration has closed when the check finds places but the event no lo
   expect(button('Register & Pay')).toBeUndefined();
 });
 
-it('gives no figure for a saved card entry with add-ons, and none that has gone out of date', async () => {
+it('shows the saved price of an entry with add-ons, which is what it will be charged', async () => {
   const addOn = { id: 3, name: 'Mulligan', price_cents: 1000, active: true, sold_out: false, max_quantity_per_order: 5, remaining_quantity: null };
   await review({}, undefined, [addOn]);
   await act(async () => mount.querySelector<HTMLButtonElement>('[aria-label="Add Mulligan"]')!.click());
-  expect(mount.textContent).toContain('$160');
-  vi.spyOn(api, 'createRegistration').mockResolvedValue(savedEntry('confirmed', ['Sam Sample']) as never);
+  const saved = savedEntry('confirmed', ['Sam Sample']);
+  const create = vi.spyOn(api, 'createRegistration').mockResolvedValue({ registration: { ...saved.registration, payment_amount_cents: 16000, add_ons_summary: '1x Mulligan' } } as never);
+  vi.spyOn(api, 'resumeRegistration').mockResolvedValue(resumed('unpaid', { payment_amount_cents: 16000, add_ons_summary: '1x Mulligan' }) as never);
   const checkout = vi.spyOn(api, 'createCheckoutSession').mockRejectedValue(new Error('Payment processing error'));
   await press('Register & Pay');
+  expect(create.mock.calls[0][1]).toMatchObject({ entry_for: 'field', expected_total_cents: 16000 });
   const page = mount.querySelector('#content')!;
-  expect(page.textContent).toContain('You’ll see the exact total before you pay.');
-  expect(page.textContent).toContain('1× Mulligan');
-  expect(page.textContent).not.toContain('$');
+  expect(page.textContent).toContain('1x Mulligan');
   expect(page.textContent).not.toContain('143 / 144');
-  expect(page.textContent).toContain('If you close or reload it, you’ll have to ask the organizer how to pay.');
-  await press('Pay for this entry');
+  await press('Pay $160');
   expect(checkout).toHaveBeenLastCalledWith('token-9');
+  expect(mount.querySelector('[role="alert"]')?.textContent).toBe('Payment processing error');
+  expect(button('Pay $160')).toBeTruthy();
 });
 
 it('hides the count of places once the entry is saved', async () => {
@@ -252,19 +257,108 @@ it('hides the count of places once the entry is saved', async () => {
 });
 
 it.each([['online', {}, 'Register & Pay'], ['offline', { payment_mode: 'offline' }, 'Complete Registration']])(
-  'sends no waitlist entry once a spot is open, so none is booked unasked: %s', async (_case, over, next) => {
+  'asks again when a spot opened for a team that chose the waitlist: %s', async (_case, over, next) => {
     const load = await review({ waitlist_enabled: true, ...over }, 'Alex Example');
-    const create = vi.spyOn(api, 'createRegistration');
-    // No answer about the places: nothing is sent, and the same button tries again.
+    expect(mount.textContent).toContain('Nothing to pay now.');
+    const create = vi.spyOn(api, 'createRegistration').mockRejectedValue(conflict('spot_available', 30000, 2));
+    const checkout = vi.spyOn(api, 'createCheckoutSession').mockRejectedValue(new Error('not reached'));
     load.mockRejectedValue(new Error('Failed to fetch'));
     await press('Join Waitlist');
-    expect(create).not.toHaveBeenCalled();
-    expect(mount.textContent).toContain('so nothing was sent. Your answers are still here.');
-    expect(mount.textContent).toContain('Alex Example');
-    load.mockResolvedValue(event({ waitlist_enabled: true, capacity_summary: field(2), ...over }) as never);
-    await press('Join Waitlist');
-    expect(create).not.toHaveBeenCalled();
+    expect(create.mock.calls[0][1]).toMatchObject({ entry_for: 'waitlist' });
+    expect(checkout).not.toHaveBeenCalled();
     expect(mount.textContent).toContain('A spot has opened, so this is no longer a waitlist entry. Nothing is saved or charged yet.');
-    expect(button(next)).toBeTruthy();
+    expect(mount.textContent).toContain('Alex Example');
     expect(button('Join Waitlist')).toBeUndefined();
+    await press(next);
+    expect(create.mock.calls[1][1]).toMatchObject({ entry_for: 'field', expected_total_cents: 30000 });
   });
+
+it('offers the waitlist, and sends nothing to payment, when the last places have just gone', async () => {
+  await review({ waitlist_enabled: true, capacity_summary: field(2) }, 'Alex Example');
+  const create = vi.spyOn(api, 'createRegistration').mockRejectedValue(conflict('waitlist_only', 30000, 0));
+  const checkout = vi.spyOn(api, 'createCheckoutSession');
+  await press('Register & Pay');
+  expect(mount.textContent).toContain('The open places have just been taken. Nothing is saved or charged. You can join the waitlist instead.');
+  expect(button('Register & Pay')).toBeUndefined();
+  await press('Join Waitlist');
+  expect(create.mock.calls[1][1]).toMatchObject({ entry_for: 'waitlist' });
+  expect(checkout).not.toHaveBeenCalled();
+});
+
+it('shows a changed total before anything is saved, then sends that total', async () => {
+  const load = await review({});
+  const create = vi.spyOn(api, 'createRegistration').mockRejectedValue(conflict('total_changed', 18000, 1));
+  const checkout = vi.spyOn(api, 'createCheckoutSession');
+  load.mockResolvedValue(event({ entry_fee: 18000 }) as never);
+  await press('Register & Pay');
+  expect(mount.textContent).toContain('The price changed while this page was open. The total is now $180. Nothing is saved or charged yet. Send it again if you agree.');
+  expect(mount.querySelector('[data-testid="registration-saved"]')).toBeNull();
+  expect(checkout).not.toHaveBeenCalled();
+  await press('Register & Pay');
+  expect(create.mock.calls[1][1]).toMatchObject({ entry_for: 'field', expected_total_cents: 18000 });
+});
+
+it('remembers an unpaid entry in this tab', async () => {
+  await review({});
+  vi.spyOn(api, 'createRegistration').mockResolvedValue(savedEntry('confirmed', ['Sam Sample']) as never);
+  vi.spyOn(api, 'createCheckoutSession').mockRejectedValue(new Error('Payment processing error'));
+  await press('Register & Pay');
+  expect(sessionStorage.getItem(TOKEN_KEY)).toBe('token-9');
+});
+
+it.each([['open', {}], ['full or closed', { can_register: false, capacity_summary: field(0) }]])('opens the saved entry again after a reload: %s', async (_case, over) => {
+  sessionStorage.setItem(TOKEN_KEY, 'token-9');
+  const resume = vi.spyOn(api, 'resumeRegistration').mockResolvedValue(resumed('unpaid') as never);
+  const create = vi.spyOn(api, 'createRegistration');
+  const checkout = vi.spyOn(api, 'createCheckoutSession').mockRejectedValue(new Error('Payment processing error'));
+  await open(over);
+  expect(resume).toHaveBeenCalledWith(78, 'token-9', 'island-club');
+  expect(mount.querySelector('[data-testid="registration-saved"]')?.textContent).toContain('Alex Example');
+  await press('Pay $300');
+  expect(checkout).toHaveBeenCalledWith('token-9');
+  expect(create).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['paid', 'This entry is already paid', null],
+  ['waitlist', 'There is nothing to pay now.', 'token-9'],
+  ['closed', 'This entry can’t be paid here', 'token-9'],
+])('offers no payment for a saved entry that is %s', async (state, words, kept) => {
+  sessionStorage.setItem(TOKEN_KEY, 'token-9');
+  vi.spyOn(api, 'resumeRegistration').mockResolvedValue(resumed(state) as never);
+  await open();
+  expect(mount.querySelector('[data-testid="registration-saved"]')?.textContent).toContain(words);
+  expect(button('Pay')).toBeUndefined();
+  expect(mount.querySelector('#content input')).toBeNull();
+  expect(sessionStorage.getItem(TOKEN_KEY)).toBe(kept);
+});
+
+it('says a saved entry was cancelled and gives the form back', async () => {
+  sessionStorage.setItem(TOKEN_KEY, 'token-9');
+  vi.spyOn(api, 'resumeRegistration').mockResolvedValue(resumed('cancelled') as never);
+  await open();
+  expect(mount.querySelector('[role="status"]')?.textContent).toContain('The entry you saved here was cancelled.');
+  expect(mount.querySelector('#captain-name')).toBeTruthy();
+  expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+});
+
+it('gives the form when the server does not know the saved entry', async () => {
+  sessionStorage.setItem(TOKEN_KEY, 'token-9');
+  vi.spyOn(api, 'resumeRegistration').mockRejectedValue(new ApiError('Entry not found', 404));
+  await open();
+  expect(mount.querySelector('#captain-name')).toBeTruthy();
+  expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+});
+
+it('offers neither payment nor a second form while the saved entry cannot be read', async () => {
+  sessionStorage.setItem(TOKEN_KEY, 'token-9');
+  const resume = vi.spyOn(api, 'resumeRegistration').mockRejectedValue(new Error('Failed to fetch'));
+  await open({ can_register: false });
+  expect(mount.querySelector('[data-testid="registration-unread"]')?.textContent).toContain('Check again before you pay or sign up again.');
+  expect(button('Pay')).toBeUndefined();
+  expect(mount.querySelector('#content input')).toBeNull();
+  expect(sessionStorage.getItem(TOKEN_KEY)).toBe('token-9');
+  resume.mockResolvedValue(resumed('unpaid') as never);
+  await press('Check again');
+  expect(button('Pay $300')).toBeTruthy();
+});

@@ -1,0 +1,335 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+# What a golfer agreed to on the sign-up page is what gets saved, and what was saved is what gets charged.
+class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
+  HOST = "saved-entry.localhost"
+  OTHER_HOST = "other-club.localhost"
+  Session = Struct.new(:id, :url, :status, :payment_status, :amount_total, keyword_init: true)
+
+  setup do
+    @org = Organization.create!(name: "Island Golf Club", slug: "saved-entry-#{SecureRandom.hex(4)}")
+    @org.organization_domains.create!(hostname: HOST, is_primary: true)
+    @config = OrganizationPaymentConfig.create!(
+      organization: @org,
+      payment_mode: "client_processor",
+      processor_provider: "stripe",
+      test_mode: false,
+      encrypted_public_key: "pk_live_saved_entry",
+      encrypted_secret_key: "sk_live_saved_entry",
+      encrypted_webhook_secret: "whsec_saved_entry"
+    )
+    @tournament = Tournament.create!(
+      organization: @org,
+      name: "Island Classic 2027",
+      slug: "island-classic-2027",
+      year: 2027,
+      status: "open",
+      registration_open: true,
+      public_listed: true,
+      team_size: 2,
+      allow_partial_teams: true,
+      capacity_unit: "players",
+      max_capacity: 4,
+      waitlist_enabled: true,
+      entry_fee: 15_000,
+      early_bird_fee: 10_000,
+      early_bird_deadline: 1.day.from_now,
+      employee_entry_fee: 5_000,
+      config: { "features" => { "employee_pricing" => true } }
+    )
+    @mulligan = @tournament.tournament_add_ons.create!(
+      organization: @org, name: "Mulligan", price_cents: 1_000, max_quantity_per_order: 5, active: true
+    )
+  end
+
+  # --- Asking for the waitlist, or for a place --------------------------------
+
+  test "asking for the waitlist while the team fits saves nothing and says a spot is open" do
+    assert_no_difference ["Registration.count", "TeamMember.count", "GolferAddOn.count"] do
+      sign_up(players: 2, entry_for: "waitlist", expected_total_cents: 21_000, add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
+    end
+    assert_response :conflict
+    assert_equal "spot_available", body["code"]
+    assert_equal({ "entry_fee_cents" => 20_000, "add_ons_total_cents" => 1_000, "total_cents" => 21_000 }, body["quote"])
+    assert_equal 4, body.dig("capacity_summary", "public_remaining")
+  end
+
+  test "the same answer covers an organization that is paid offline" do
+    @config.update!(payment_mode: "offline", processor_provider: "none", encrypted_public_key: nil, encrypted_secret_key: nil, encrypted_webhook_secret: nil)
+    assert_no_difference "Registration.count" do
+      sign_up(players: 1, entry_for: "waitlist", payment_type: "pay_on_day")
+    end
+    assert_response :conflict
+    assert_equal "spot_available", body["code"]
+  end
+
+  test "asking for a place when only the waitlist has room saves nothing" do
+    sign_up(players: 2)
+    sign_up(players: 1)
+    assert_no_difference "Registration.count" do
+      sign_up(players: 2, entry_for: "field", expected_total_cents: 20_000)
+    end
+    assert_response :conflict
+    assert_equal "waitlist_only", body["code"]
+    assert_equal 1, body.dig("capacity_summary", "public_remaining")
+
+    # Asked again for the waitlist, the same team is saved there.
+    sign_up(players: 2, entry_for: "waitlist", expected_total_cents: 20_000)
+    assert_response :created
+    assert_equal "waitlist", body.dig("registration", "registration_status")
+  end
+
+  test "a page that says neither keeps the earlier behavior" do
+    sign_up(players: 2)
+    assert_response :created
+    assert_equal "confirmed", body.dig("registration", "registration_status")
+    assert_equal 20_000, body.dig("registration", "payment_amount_cents")
+  end
+
+  test "an employee number is not used up by an entry that was not saved" do
+    number = EmployeeNumber.create!(organization: @org, tournament: @tournament, employee_number: "EMP-1", employee_name: "Sample Staff", used: false)
+    sign_up(players: 1, entry_for: "field", expected_total_cents: 10_000, is_employee: true, employee_number: "EMP-1")
+    assert_response :conflict
+    assert_equal 5_000, body.dig("quote", "total_cents")
+    assert_not number.reload.used?
+
+    sign_up(players: 1, entry_for: "field", expected_total_cents: 5_000, is_employee: true, employee_number: "EMP-1")
+    assert_response :created
+    assert number.reload.used?
+  end
+
+  # --- A total that changed while the form was open ----------------------------
+
+  test "a total the golfer has not seen is answered first and never saved" do
+    @tournament.update!(early_bird_deadline: 1.minute.ago)
+    assert_no_difference "Registration.count" do
+      sign_up(players: 1, entry_for: "field", expected_total_cents: 11_000, add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
+    end
+    assert_response :conflict
+    assert_equal "total_changed", body["code"]
+    assert_equal 16_000, body.dig("quote", "total_cents")
+
+    sign_up(players: 1, entry_for: "field", expected_total_cents: 16_000, add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
+    assert_response :created
+    assert_equal 16_000, body.dig("registration", "payment_amount_cents")
+  end
+
+  test "an add-on whose price changed is answered first too, and a total that is no number never passes" do
+    @mulligan.update!(price_cents: 1_500)
+    sign_up(players: 1, expected_total_cents: 11_000, add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
+    assert_response :conflict
+    assert_equal 11_500, body.dig("quote", "total_cents")
+
+    assert_no_difference("Registration.count") { sign_up(players: 1, expected_total_cents: "free") }
+    assert_response :conflict
+  end
+
+  # --- Charging exactly what was saved -----------------------------------------
+
+  test "checkout charges the saved amount after the early rate ends, with and without add-ons" do
+    plain = saved_token(players: 2)
+    extras = saved_token(players: 1, add_ons: [{ add_on_id: @mulligan.id, quantity: 2 }])
+    @tournament.update!(early_bird_deadline: 1.minute.ago, entry_fee: 25_000)
+    @mulligan.update!(price_cents: 9_000)
+
+    assert_equal [[20_000, 1]], lines_charged(plain)
+    assert_equal [[10_000, 1], [1_000, 2]], lines_charged(extras)
+  end
+
+  test "checkout charges the saved employee rate with add-ons" do
+    EmployeeNumber.create!(organization: @org, tournament: @tournament, employee_number: "EMP-2", employee_name: "Sample Staff", used: false)
+    token = saved_token(players: 2, is_employee: true, employee_number: "EMP-2", add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
+    @tournament.update!(early_bird_deadline: 1.minute.ago, employee_entry_fee: 8_000)
+    assert_equal [[15_000, 1], [1_000, 1]], lines_charged(token)
+  end
+
+  test "an amount the organizer set below the add-ons is still charged exactly" do
+    token = saved_token(players: 1, add_ons: [{ add_on_id: @mulligan.id, quantity: 5 }])
+    Registration.find_by!(payment_token: token).update!(payment_amount_cents: 4_000)
+    assert_equal [[4_000, 1]], lines_charged(token)
+  end
+
+  test "a golfer record with a saved amount is charged that amount, by checkout and by payment link" do
+    golfer = @tournament.golfers.create!(
+      name: "Sample Golfer", email: "golfer-#{SecureRandom.hex(3)}@example.test", phone: "+16715550142",
+      payment_type: "stripe", payment_status: "unpaid", payment_amount_cents: 16_000, team_category: "Male", waiver_accepted_at: Time.current
+    )
+    golfer.generate_payment_token!
+    GolferAddOn.create!(organization: @org, tournament: @tournament, golfer: golfer, tournament_add_on: @mulligan, quantity: 1, unit_price_cents: 1_000)
+    @tournament.update!(entry_fee: 30_000)
+
+    assert_equal [[15_000, 1], [1_000, 1]], lines_charged(golfer.payment_token)
+    get "/api/v1/payment_links/#{golfer.payment_token}", headers: { "Host" => HOST }
+    assert_equal 16_000, body["entry_fee_cents"]
+  end
+
+  # --- Coming back to pay ------------------------------------------------------
+
+  test "coming back to an open checkout for the same amount returns to it" do
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_open")
+    earlier = Session.new(id: "cs_open", url: "https://checkout.stripe.test/cs_open", status: "open", payment_status: "unpaid", amount_total: 10_000)
+    created = with_stripe(retrieve: earlier) { checkout(token) }
+    assert_response :success
+    assert_equal "https://checkout.stripe.test/cs_open", body["checkout_url"]
+    assert_empty created[:created]
+  end
+
+  test "an open checkout for another amount is closed before a new one is made" do
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_old", payment_amount_cents: 9_000)
+    earlier = Session.new(id: "cs_old", url: "https://checkout.stripe.test/cs_old", status: "open", payment_status: "unpaid", amount_total: 10_000)
+    calls = with_stripe(retrieve: earlier) { checkout(token) }
+    assert_equal ["cs_old"], calls[:expired]
+    assert_equal 1, calls[:created].size
+    assert_equal 9_000, calls[:created].first[:line_items].sum { |line| line[:price_data][:unit_amount] * line[:quantity] }
+  end
+
+  test "an entry already paid at checkout is not offered a second payment before the webhook arrives" do
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_paid")
+    calls = with_stripe(retrieve: Session.new(id: "cs_paid", status: "complete", payment_status: "paid", amount_total: 10_000)) { checkout(token) }
+    assert_response :unprocessable_entity
+    assert_equal "Registration has already been paid", body["error"]
+    assert_empty calls[:created]
+  end
+
+  test "no second checkout is made while the earlier one can't be read or closed" do
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_old", payment_amount_cents: 9_000)
+    calls = with_stripe(retrieve: Stripe::APIConnectionError.new("no answer")) { checkout(token) }
+    assert_response :unprocessable_entity
+    assert_empty calls[:created]
+
+    # Paid between reading it and closing it.
+    earlier = Session.new(id: "cs_old", url: "https://checkout.stripe.test/cs_old", status: "open", payment_status: "unpaid", amount_total: 10_000)
+    calls = with_stripe(retrieve: earlier, expire: Stripe::InvalidRequestError.new("not open", nil)) { checkout(token) }
+    assert_response :unprocessable_entity
+    assert_empty calls[:created]
+  end
+
+  test "a checkout this account doesn't have is replaced" do
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_other_account")
+    calls = with_stripe(retrieve: Stripe::InvalidRequestError.new("No such checkout session", nil)) { checkout(token) }
+    assert_response :success
+    assert_equal 1, calls[:created].size
+  end
+
+  # --- Finding a saved entry again ---------------------------------------------
+
+  test "resume answers with the entry's state and no contact details" do
+    token = saved_token(players: 2, add_ons: [{ add_on_id: @mulligan.id, quantity: 1 }])
+    @tournament.update!(early_bird_deadline: 1.minute.ago)
+    resume(token)
+    assert_response :success
+    assert_equal "unpaid", body["state"]
+    assert_equal 21_000, body.dig("registration", "payment_amount_cents")
+    assert_equal ["Player 1", "Player 2"], body.dig("registration", "team_members").pluck("name")
+    assert_equal "1× Mulligan", body.dig("registration", "add_ons_summary")
+    assert_no_match(/@example\.test|\+1671/, response.body)
+    assert_match(/no-store/, response.headers["Cache-Control"])
+  end
+
+  test "resume finds the entry after the field is full or registration has closed" do
+    token = saved_token(players: 2)
+    sign_up(players: 2)
+    @tournament.update!(registration_open: false, waitlist_enabled: false)
+    resume(token)
+    assert_equal "unpaid", body["state"]
+  end
+
+  test "resume tells paid, waitlisted, cancelled and refunded entries apart" do
+    token = saved_token(players: 1)
+    registration = Registration.find_by!(payment_token: token)
+    {
+      "waitlist" => { registration_status: "waitlist" },
+      "paid" => { registration_status: "confirmed", payment_status: "paid" },
+      "closed" => { payment_status: "refunded" },
+      "cancelled" => { registration_status: "cancelled" }
+    }.each do |state, attrs|
+      registration.update!(attrs)
+      resume(token)
+      assert_equal state, body["state"]
+    end
+  end
+
+  test "a token opens nothing for another event, another organization, or without a token" do
+    token = saved_token(players: 1)
+    second_event = @org.tournaments.create!(name: "Second Event", slug: "second-event", year: 2027, status: "open", registration_open: true, public_listed: true, entry_fee: 1_000)
+    other = Organization.create!(name: "Other Club", slug: "other-club-#{SecureRandom.hex(4)}")
+    other.organization_domains.create!(hostname: OTHER_HOST, is_primary: true)
+    other_event = other.tournaments.create!(name: "Other Event", slug: "other-event", year: 2027, status: "open", registration_open: true, public_listed: true, entry_fee: 1_000)
+
+    [
+      [token, second_event.id, HOST],
+      [token, @tournament.id, OTHER_HOST],
+      [token, other_event.id, OTHER_HOST],
+      ["wrong", @tournament.id, HOST],
+      ["", @tournament.id, HOST],
+      [nil, @tournament.id, HOST]
+    ].each do |value, event_id, host|
+      resume(value, event_id: event_id, host: host)
+      assert_response :not_found
+      assert_equal({ "error" => "Entry not found" }, body)
+    end
+
+    resume(token)
+    assert_response :success
+  end
+
+  private
+
+  def body = JSON.parse(response.body)
+
+  def sign_up(players:, payment_type: "stripe", **extra)
+    post "/api/v1/tournaments/#{@tournament.id}/registrations",
+         params: {
+           waiver_accepted: true,
+           registration: {
+             payment_type: payment_type,
+             team_members: (1..players).map { |n| { name: "Player #{n}", email: "p#{n}-#{SecureRandom.hex(4)}@example.test", phone: "+16715550#{100 + n}", waiver_accepted: true } }
+           },
+           **extra
+         },
+         headers: { "Host" => HOST }, as: :json
+  end
+
+  def saved_token(**options)
+    sign_up(**options)
+    assert_response :created
+    body.dig("registration", "payment_token")
+  end
+
+  def resume(token, event_id: @tournament.id, host: HOST)
+    post "/api/v1/tournaments/#{event_id}/registrations/resume", params: { payment_token: token }, headers: { "Host" => host }, as: :json
+  end
+
+  def checkout(token)
+    post "/api/v1/checkout", params: { payment_token: token }, headers: { "Host" => HOST }, as: :json
+  end
+
+  def lines_charged(token)
+    calls = with_stripe { checkout(token) }
+    assert_response :success
+    calls[:created].first[:line_items].map { |line| [line[:price_data][:unit_amount], line[:quantity]] }
+  end
+
+  # Stripe is never called: every request it would get is recorded here.
+  def with_stripe(retrieve: nil, expire: nil)
+    calls = { created: [], expired: [] }
+    stubs = {
+      create: ->(params, _opts = {}) { calls[:created] << params; Session.new(id: "cs_#{SecureRandom.hex(6)}", url: "https://checkout.stripe.test/new") },
+      retrieve: ->(_id, _opts = {}) { retrieve.is_a?(Exception) ? raise(retrieve) : retrieve || raise("unexpected retrieve") },
+      expire: ->(id, _params = {}, _opts = {}) { expire ? raise(expire) : calls[:expired] << id }
+    }
+    originals = stubs.keys.index_with { |name| Stripe::Checkout::Session.method(name) }
+    stubs.each { |name, stub| Stripe::Checkout::Session.define_singleton_method(name, &stub) }
+    yield
+    calls
+  ensure
+    originals&.each { |name, original| Stripe::Checkout::Session.define_singleton_method(name, original) }
+  end
+end

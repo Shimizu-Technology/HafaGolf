@@ -154,6 +154,12 @@ class Registration < ApplicationRecord
     end
   end
 
+  # What this entry owes: the price it was saved at, add-ons included, until it is paid or cancelled.
+  # A later change to the event's fee never changes it.
+  def amount_due_cents
+    payment_amount_cents || (expected_entry_fee_cents + add_ons_total_cents)
+  end
+
   def is_employee?
     active_team_members.any?(&:is_employee?) || employee_number_record.present?
   end

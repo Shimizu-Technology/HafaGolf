@@ -42,6 +42,14 @@ module Api
           return
         end
 
+        amount_due = TenantContext.with_organization(organization.id) { record.amount_due_cents }
+        open_session = open_checkout_session(adapter, record, amount_due)
+        return if performed?
+        if open_session
+          render json: checkout_payload(record, open_session)
+          return
+        end
+
         is_registration = record.is_a?(Registration)
         add_on_items = if record.golfer_add_ons.loaded?
                          record.golfer_add_ons.to_a
@@ -50,11 +58,14 @@ module Api
                            record.golfer_add_ons.includes(:tournament_add_on).to_a
                          end
                        end
-        entry_fee = if is_registration
-                      add_on_items.any? ? record.expected_entry_fee_cents : (record.payment_amount_cents.presence || record.expected_entry_fee_cents)
-                    else
-                      record.expected_entry_fee_cents
-                    end
+        # The lines always add up to the saved amount. If an organizer set an amount below the add-ons,
+        # it is charged as one line.
+        add_on_items = add_on_items.select { |item| item.quantity.to_i.positive? }
+        entry_fee = amount_due - add_on_items.sum(&:line_total_cents)
+        if entry_fee.negative?
+          entry_fee = amount_due
+          add_on_items = []
+        end
         display_name = payable_record_name(record)
         customer_email = payable_record_email(record)
 
@@ -70,14 +81,12 @@ module Api
           quantity: 1,
         }]
         add_on_items.each do |item|
-          next unless item.tournament_add_on.present? && item.quantity.to_i.positive?
-
           line_items << {
             price_data: {
               currency: "usd",
               product_data: {
-                name: item.tournament_add_on.name,
-                description: item.tournament_add_on.description.presence || "Tournament Add-On"
+                name: item.tournament_add_on&.name.presence || "Add-On",
+                description: item.tournament_add_on&.description.presence || "Tournament Add-On"
               },
               unit_amount: item.unit_price_cents
             },
@@ -124,18 +133,7 @@ module Api
             record.update!(stripe_checkout_session_id: session.id)
           end
 
-          response_payload = {
-            checkout_url: session.url,
-            session_id: session.id,
-            test_mode: false,
-          }
-          if is_registration
-            response_payload[:registration_id] = record.id
-          else
-            response_payload[:golfer_id] = record.id
-          end
-
-          render json: response_payload
+          render json: checkout_payload(record, session)
         rescue Stripe::StripeError => e
           Rails.logger.error("Stripe error: #{e.message}")
           render json: { error: "Payment processing error: #{e.message}" }, status: :unprocessable_entity
@@ -627,6 +625,43 @@ module Api
         record
       end
 
+      def checkout_payload(record, session)
+        {
+          checkout_url: session.url,
+          session_id: session.id,
+          test_mode: false,
+          (record.is_a?(Registration) ? :registration_id : :golfer_id) => record.id
+        }
+      end
+
+      # Someone can leave checkout and come back to pay, so look at the checkout they left first.
+      # Paid already: say so, even if the webhook has not arrived. Still open for the same amount: go back to it.
+      # Open for another amount: close it, so only the amount due can be paid.
+      def open_checkout_session(adapter, record, amount_due)
+        session_id = record.stripe_checkout_session_id
+        return if session_id.blank? || session_id.start_with?("test_")
+
+        begin
+          session = adapter.retrieve_checkout_session(session_id)
+        rescue Stripe::InvalidRequestError
+          return # This account has no such checkout, so there is nothing to pay twice.
+        end
+        if session.payment_status == "paid"
+          render json: { error: "Registration has already been paid" }, status: :unprocessable_entity
+          return
+        end
+        return unless session.status == "open"
+        return session if session.amount_total == amount_due && session.url.present?
+
+        adapter.expire_checkout_session(session_id)
+        nil
+      rescue Stripe::StripeError => e
+        # It may have been paid a moment ago, so make no second one until it can be read.
+        Rails.logger.warn("Could not check or close the earlier checkout session: #{e.message}")
+        render json: { error: "We couldn't check an earlier payment for this entry. Please try again." }, status: :unprocessable_entity
+        nil
+      end
+
       def payable_record_name(record)
         record.is_a?(Registration) ? record.display_team_name : record.name
       end
@@ -903,7 +938,7 @@ module Api
         end
 
         golfer = record
-        entry_fee = golfer.expected_entry_fee_cents + golfer.add_ons_total_cents
+        entry_fee = golfer.amount_due_cents
         emails_sent = false
         already_paid = false
 
@@ -992,7 +1027,7 @@ module Api
       end
 
       def handle_test_mode_confirm_registration(registration)
-        entry_fee = registration.payment_amount_cents.presence || registration.expected_entry_fee_cents
+        entry_fee = registration.amount_due_cents
         already_paid = false
 
         TenantContext.with_organization(registration.tournament.organization_id) do

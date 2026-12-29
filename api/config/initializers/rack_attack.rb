@@ -27,6 +27,13 @@ class Rack::Attack
     req.ip
   end
 
+  throttle("req/ip/registration-resume", limit: 30, period: 1.minute) do |req|
+    next unless req.post?
+    next unless req.path.match?(%r{\A/api/v1/tournaments/[^/]+/registrations/resume(?:\.[^/]+)?/?\z})
+
+    req.ip
+  end
+
   throttle("req/ip/employee-number-validation", limit: 20, period: 1.minute) do |req|
     next unless req.post?
     next unless req.path.match?(%r{\A/api/v1/employee_numbers/validate(?:\.[^/]+)?/?\z})

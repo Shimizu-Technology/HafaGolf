@@ -43,6 +43,11 @@ module Payments
       Stripe::Checkout::Session.retrieve(session_id, request_opts)
     end
 
+    def expire_checkout_session(session_id)
+      require_secret_key!
+      Stripe::Checkout::Session.expire(session_id, {}, request_opts)
+    end
+
     def retrieve_payment_intent(payment_intent_id)
       require_secret_key!
       Stripe::PaymentIntent.retrieve(payment_intent_id, request_opts)

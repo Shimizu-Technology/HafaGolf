@@ -5,8 +5,8 @@ module Api
     class RegistrationsController < BaseController
       PUBLIC_PAYMENT_TYPES = %w[stripe pay_on_day swipe_simple walk_in offline].freeze
 
-      skip_before_action :authenticate_user!, only: [:create]
-      skip_around_action :with_tenant_rls_context, only: [:create, :refund]
+      skip_before_action :authenticate_user!, only: [:create, :resume]
+      skip_around_action :with_tenant_rls_context, only: [:create, :resume, :refund]
 
       before_action :set_tournament_for_index, only: [:index]
       before_action :authorize_tournament_volunteer_or_admin!, only: [:index]
@@ -52,6 +52,10 @@ module Api
 
       # POST /api/v1/tournaments/:tournament_id/registrations
       # Public registration supporting 1, 2, or 4 players (+ partial teams when allowed)
+      #
+      # The page may say what the golfer agreed to: `entry_for` ("field" or "waitlist") and
+      # `expected_total_cents`. If either is no longer true, nothing is saved and the answer is a 409
+      # with a `code`, the total as it is now, and the open places. Without them it behaves as before.
       def create
         org = resolve_public_organization
         result = nil
@@ -151,6 +155,14 @@ module Api
               employee_discount: employee_record.present?
             ) + add_ons_result.total_cents
 
+            error_response = agreement_conflict(
+              tournament: tournament,
+              registration: registration,
+              player_count: incoming_player_count,
+              add_ons_total_cents: add_ons_result.total_cents
+            )
+            raise ActiveRecord::Rollback if error_response
+
             if registration.save
               if add_ons_result.items.any?
                 AddOns::SelectionBuilder.attach!(
@@ -194,6 +206,7 @@ module Api
           body = { errors: error_response[:errors] }
           body[:error] = error_response[:error] if error_response[:error].present?
           body[:feature] = error_response[:feature] if error_response[:feature].present?
+          body.merge!(error_response.slice(:code, :quote, :capacity_summary))
           render json: body, status: error_response[:status]
         elsif result
           serialized = TenantContext.with_organization(result[:organization_id]) do
@@ -205,6 +218,30 @@ module Api
             capacity_summary: result[:capacity_summary],
             message: result[:message]
           }, status: :created
+        end
+      end
+
+      # POST /api/v1/tournaments/:tournament_id/registrations/resume
+      # Finds a saved entry again after a reload, by its own payment token and only within its event.
+      # Answers with what the page needs to offer payment, and no contact details.
+      def resume
+        token = params[:payment_token].to_s.strip
+        saved = nil
+
+        run_public_create(resolve_public_organization) do |tournament|
+          next if tournament.nil? || token.blank?
+
+          registration = tournament.registrations
+                                   .includes(:team_members, golfer_add_ons: :tournament_add_on)
+                                   .find_by(payment_token: token)
+          saved = saved_entry_json(registration) if registration
+        end
+
+        response.set_header("Cache-Control", "no-store")
+        if saved
+          render json: saved
+        else
+          render json: { error: "Entry not found" }, status: :not_found
         end
       end
 
@@ -634,6 +671,67 @@ module Api
             yield nil
           end
         end
+      end
+
+      # Called under the tournament lock, before saving. Nil when the golfer agreed to what would be saved.
+      def agreement_conflict(tournament:, registration:, player_count:, add_ons_total_cents:)
+        status = tournament.registration_status_for_new_entry(
+          player_count: player_count,
+          registration_source: "public",
+          payment_type: registration.payment_type
+        )
+        outcome = status == "waitlist" ? "waitlist" : "field"
+        asked_for = params[:entry_for].to_s
+        total = registration.payment_amount_cents
+
+        code, message =
+          if %w[field waitlist].include?(asked_for) && asked_for != outcome
+            if outcome == "field"
+              ["spot_available", "A spot is open, so this would not be a waitlist entry. Nothing was saved."]
+            else
+              ["waitlist_only", "Only the waitlist has room for this entry now. Nothing was saved."]
+            end
+          elsif !params[:expected_total_cents].nil? && params[:expected_total_cents].to_s != total.to_s
+            ["total_changed", "The total has changed. Nothing was saved."]
+          end
+        return unless code
+
+        {
+          code: code,
+          errors: [message],
+          quote: {
+            entry_fee_cents: total - add_ons_total_cents,
+            add_ons_total_cents: add_ons_total_cents,
+            total_cents: total
+          },
+          capacity_summary: tournament.capacity_summary,
+          status: :conflict
+        }
+      end
+
+      def saved_entry_json(registration)
+        state =
+          if registration.cancelled? then "cancelled"
+          elsif registration.payment_status == "paid" then "paid"
+          elsif registration.payment_status.in?(%w[refunded disputed]) then "closed"
+          elsif registration.registration_status == "waitlist" then "waitlist"
+          else "unpaid"
+          end
+
+        {
+          state: state,
+          registration: {
+            id: registration.id,
+            registration_status: registration.registration_status,
+            payment_status: registration.payment_status,
+            payment_amount_cents: registration.amount_due_cents,
+            payment_token: registration.payment_token,
+            display_team_name: registration.display_team_name,
+            add_ons_summary: registration.add_ons_summary,
+            team_members: registration.team_members.sort_by { |member| member.position || 99 }
+                                      .map { |member| { name: member.name, position: member.position } }
+          }
+        }
       end
 
       def public_registration_attributes(tournament: nil)

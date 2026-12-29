@@ -113,6 +113,8 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
       SponsorSlot.where(sponsor_id: Sponsor.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
       Sponsor.where(tournament_id: t_ids).delete_all if t_ids.any?
       SponsorTier.where(tournament_id: t_ids).delete_all if t_ids.any?
+      GolferAddOn.where(registration_id: Registration.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
+      TournamentAddOn.where(tournament_id: t_ids).delete_all if t_ids.any?
       TeamMember.where(registration_id: Registration.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
       Registration.where(tournament_id: t_ids).delete_all if t_ids.any?
       MessageDelivery.where(organization_id: o_ids).delete_all if o_ids.any?
@@ -182,6 +184,42 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
         assert_equal true, @prize_a.won
         assert_equal @ticket_a.id, @prize_a.winning_ticket_id
       end
+    end
+  end
+
+  test "a saved entry with add-ons is found again under non-owner RLS, and only on its own organization" do
+    add_on = TenantContext.with_organization(@org_a) do
+      @tournament_a.tournament_add_ons.create!(name: "Mulligan", price_cents: 1_000, max_quantity_per_order: 5, active: true)
+    end
+    entry = {
+      waiver_accepted: true,
+      registration: {
+        payment_type: "pay_on_day",
+        team_members: (1..4).map { |n| { name: "Sample Player #{n}", email: "sample-#{n}@example.com", phone: "+1671555014#{n}", waiver_accepted: true } }
+      },
+      add_ons: [{ add_on_id: add_on.id, quantity: 1 }],
+      entry_for: "field"
+    }
+
+    with_non_owner_role do
+      path = "/api/v1/tournaments/#{@tournament_a.id}/registrations"
+      post path, params: entry.merge(expected_total_cents: 1), headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+      assert_response :conflict, response.body
+      total = JSON.parse(response.body).dig("quote", "total_cents")
+
+      post path, params: entry.merge(expected_total_cents: total), headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+      assert_response :created, response.body
+      token = JSON.parse(response.body).dig("registration", "payment_token")
+
+      post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+      assert_response :success, response.body
+      assert_equal total, JSON.parse(response.body).dig("registration", "payment_amount_cents")
+      assert_equal "1× Mulligan", JSON.parse(response.body).dig("registration", "add_ons_summary")
+
+      post "/api/v1/tournaments/#{@tournament_b.id}/registrations/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
+      assert_response :not_found
+      post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
+      assert_response :not_found
     end
   end
 

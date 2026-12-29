@@ -31,6 +31,18 @@ class RackAttackRateLimitingTest < ActionDispatch::IntegrationTest
     assert_response :too_many_requests
   end
 
+  test "throttles guesses at a saved entry's token per IP" do
+    ip_env = { "REMOTE_ADDR" => "10.10.15.15" }
+
+    30.times do |n|
+      post "/api/v1/tournaments/#{n + 1}/registrations/resume", params: { payment_token: "guess-#{n}" }, env: ip_env
+      refute_equal 429, response.status
+    end
+
+    post "/api/v1/tournaments/1/registrations/resume.json", params: { payment_token: "guess" }, env: ip_env
+    assert_response :too_many_requests
+  end
+
   test "throttles authenticated requests by bearer token fingerprint" do
     user = users(:super_admin)
     user.update!(clerk_id: "test_clerk_#{user.id}") if user.clerk_id.blank?
