@@ -85,12 +85,18 @@ function PhoneSite({ style, typed }: { style: SampleStyle; typed: string }) {
 
 export const HERO_HEADLINE = 'Run your golf tournament from one place.';
 
+const STYLE_FONTS = ["600 1rem 'Yardage'", "600 1rem 'Poster'", "500 1rem 'Program Caps'", "500 1rem 'Program Text'", "700 1rem 'Crest Display'"];
+
 /** Shows the opening style's course first and brings in the others once the page is quiet. */
 function useCourseArt(styleId: ThemePackId) {
   const [ready, setReady] = useState<ThemePackId[]>([styleId]);
   useEffect(() => setReady((ids) => (ids.includes(styleId) ? ids : [...ids, styleId])), [styleId]);
   useEffect(() => {
-    const all = () => setReady(STYLES.map((item) => item.id));
+    const all = () => {
+      setReady(STYLES.map((item) => item.id));
+      // Fetched with the pictures, so a style never lands in a stand-in typeface first.
+      for (const font of STYLE_FONTS) document.fonts?.load(font).catch(() => undefined);
+    };
     if (typeof window.requestIdleCallback === 'function') {
       const handle = window.requestIdleCallback(all, { timeout: 4000 });
       return () => window.cancelIdleCallback(handle);
