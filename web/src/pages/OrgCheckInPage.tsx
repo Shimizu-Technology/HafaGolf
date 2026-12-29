@@ -395,6 +395,7 @@ export const OrgCheckInPage: React.FC = () => {
 
   const openPromoteModal = (golfer: ApiGolfer) => {
     const defaultCents =
+      golfer.amount_due_cents ??
       golfer.expected_entry_fee_cents ??
       golfer.payment_amount_cents ??
       (golfer.is_employee && typeof tournament?.employee_entry_fee === 'number'

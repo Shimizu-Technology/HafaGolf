@@ -34,7 +34,8 @@ class GolferMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
+    # The amount accepted travels with the email, so an edit made while it waits to be sent can't change it.
+    @entry_fee = (params[:accepted_cents] || golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
     set_org_branding
 
     tournament_name = @tournament&.name || "the event"
@@ -127,6 +128,7 @@ class GolferMailer < ApplicationMailer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
     @amount_due = golfer.amount_due_cents / 100.0
+    @amount_lines = golfer.amount_lines
     @payment_link = golfer.payment_link_url
     set_org_branding
 

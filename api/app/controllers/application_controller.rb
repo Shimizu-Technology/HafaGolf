@@ -53,6 +53,24 @@ class ApplicationController < ActionController::API
     false
   end
 
+  # The payment page lists the entry and each extra, so the total explains itself.
+  def stripe_line_items(lines, tournament:, payer_name:)
+    lines.map do |line|
+      entry = line.kind == "entry"
+      {
+        price_data: {
+          currency: "usd",
+          product_data: {
+            name: entry ? "#{tournament&.name || 'Golf Tournament'} Entry Fee" : line.name,
+            description: entry ? "Golf Tournament Registration - #{payer_name}" : line.description || "Tournament Add-On"
+          },
+          unit_amount: line.unit_price_cents
+        },
+        quantity: line.quantity
+      }
+    end
+  end
+
   # Resolves an organization for public endpoints from Current.organization or an explicit slug.
   def resolve_public_organization
     return Current.organization if Current.organization.present?

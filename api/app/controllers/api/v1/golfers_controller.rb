@@ -270,7 +270,9 @@ module Api
 
         updated = false
         ActiveRecord::Base.transaction(requires_new: true) do
-          if golfer.update(permitted)
+          golfer.assign_attributes(permitted)
+          golfer.keep_accepted_amount
+          if golfer.save
             if permitted.key?(:is_employee) && ActiveModel::Type::Boolean.new.cast(permitted[:is_employee]) == false
               golfer.release_employee_number!
             end
@@ -580,7 +582,7 @@ module Api
           end
 
           if golfer.email.present?
-            GolferMailer.payment_confirmation_email(golfer).deliver_later rescue nil
+            GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later rescue nil
           end
 
           begin
@@ -648,7 +650,7 @@ module Api
         old_status = golfer.payment_status
         
         # Calculate the payment amount
-        payment_amount = golfer.expected_entry_fee_cents
+        payment_amount = golfer.accepted_amount_cents
 
         golfer.update!(
           golfer.paid_registration_attributes(
@@ -676,7 +678,7 @@ module Api
 
         # Send payment confirmation email
         if golfer.email.present?
-          GolferMailer.payment_confirmation_email(golfer).deliver_later
+          GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later
         end
 
         broadcast_golfer_update(golfer)
@@ -782,7 +784,7 @@ module Api
               end
               raw_amount.to_i
             else
-              golfer.payment_amount_cents.presence || golfer.expected_entry_fee_cents
+              golfer.accepted_amount_cents
             end
 
             if amount_cents.negative?
@@ -955,7 +957,7 @@ module Api
             payment_method: params[:payment_method],
             payment_notes: params[:payment_notes],
             receipt_number: params[:receipt_number],
-            payment_amount_cents: params[:payment_amount_cents] || golfer.expected_entry_fee_cents(fallback: 0),
+            payment_amount_cents: params[:payment_amount_cents].presence || golfer.accepted_amount_cents,
             payment_verified_by_id: current_admin&.id,
             payment_verified_by_name: admin_name,
             payment_verified_at: Time.current
@@ -1014,13 +1016,14 @@ module Api
           golfer.update!(
             golfer.paid_registration_attributes(
               payment_status: 'paid',
+              payment_amount_cents: golfer.accepted_amount_cents,
               paid_at: Time.current
             )
           )
           
           # Send payment confirmation email when marking as paid
           if golfer.email.present?
-            GolferMailer.payment_confirmation_email(golfer).deliver_later
+            GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later
           end
         end
 

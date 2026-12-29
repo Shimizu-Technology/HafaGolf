@@ -39,6 +39,13 @@
                 <p style="margin: 0; font-size: 36px; font-weight: bold; color: <%= @primary_color %>;">
                   $<%= sprintf('%.2f', @amount_due) %>
                 </p>
+                <% if @amount_lines.many? %>
+                  <% @amount_lines.each do |line| %>
+                    <p style="margin: 8px 0 0; font-size: 14px; color: #333;">
+                      <%= line.quantity > 1 ? "#{line.quantity} × #{line.name}" : line.name %>: $<%= sprintf('%.2f', line.total_cents / 100.0) %>
+                    </p>
+                  <% end %>
+                <% end %>
                 <% if @is_employee %>
                   <p style="margin: 10px 0 0; font-size: 12px; color: <%= @primary_color %>;">
                     (Employee Rate)

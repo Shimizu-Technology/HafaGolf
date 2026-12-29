@@ -512,6 +512,8 @@ export interface Golfer {
   employee_number: string | null;
   employee_number_record_id?: number | null;
   expected_entry_fee_cents?: number | null;
+  /** The agreed total, extras included. Only sent to people who can see finances. */
+  amount_due_cents?: number;
   // Payment link
   payment_token: string | null;
   // Sponsor fields
@@ -1455,6 +1457,7 @@ export class ApiClient {
     tournament: { id: number; name: string; event_date: string };
     entry_fee_cents: number;
     entry_fee_dollars: number;
+    amount_lines?: Array<{ kind: 'entry' | 'extra'; name: string; quantity: number; total_cents: number }>;
   }> {
     return this.request(`/api/v1/payment_links/${token}`, {}, false);
   }

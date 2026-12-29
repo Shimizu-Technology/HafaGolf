@@ -638,7 +638,8 @@ module Api
         can_view_finances = current_user.can?(:view_reports, organization: organization, tournament: tournament) ||
                             current_user.can?(:manage_finances, organization: organization, tournament: tournament)
 
-        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, golfer_add_ons: :tournament_add_on).order(created_at: :desc).to_a
+        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, golfer_add_ons: :tournament_add_on,
+                                              registration: [:tournament, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
 
         hole_labels = bulk_hole_position_labels(tournament.id, golfers)
 
@@ -715,7 +716,10 @@ module Api
               "add_ons_summary" => g.add_ons_summary,
               "add_ons" => g.add_ons_breakdown(include_prices: can_view_finances)
             )
-            row["add_ons_total_cents"] = g.add_ons_total_cents if can_view_finances
+            if can_view_finances
+              row["add_ons_total_cents"] = g.add_ons_total_cents
+              row["amount_due_cents"] = g.amount_due_cents
+            end
             row
           },
           stats: stats
@@ -796,6 +800,7 @@ module Api
 
         tournament = organization.tournaments.find_by!(slug: params[:tournament_slug])
         golfer = tournament.golfers.build(golfer_params)
+        golfer.keep_accepted_amount
 
         if golfer.save
           render json: {
@@ -822,7 +827,9 @@ module Api
         tournament = organization.tournaments.find_by!(slug: params[:tournament_slug])
         golfer = tournament.golfers.find(params[:golfer_id])
 
-        if golfer.update(golfer_params)
+        golfer.assign_attributes(golfer_params)
+        golfer.keep_accepted_amount
+        if golfer.save
           render json: {
             golfer: golfer_response(golfer),
             message: 'Golfer updated successfully'

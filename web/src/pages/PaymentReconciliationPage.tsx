@@ -40,6 +40,8 @@ interface Golfer {
   payment_type: string | null;
   payment_notes: string | null;
   payment_amount_cents: number | null;
+  /** The agreed total, extras included. An older API doesn't send it. */
+  amount_due_cents?: number;
   receipt_number: string | null;
   notes: string | null;
   checked_in_at: string | null;
@@ -102,7 +104,7 @@ interface MarkPaidModalProps {
     payment_method: PaymentMethod;
     payment_notes: string;
     receipt_number: string;
-    payment_amount_cents: number;
+    payment_amount_cents?: number;
   }) => Promise<void>;
 }
 
@@ -114,7 +116,9 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
   const [method, setMethod] = useState<PaymentMethod>('swipesimple');
   const [checkNumber, setCheckNumber] = useState('');
   const [dateReceived, setDateReceived] = useState('');
-  const [amount, setAmount] = useState('300.00');
+  const [amount, setAmount] = useState(
+    golfer.amount_due_cents === undefined ? '' : (golfer.amount_due_cents / 100).toFixed(2)
+  );
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -135,7 +139,8 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
         payment_method: method,
         payment_notes: finalNotes,
         receipt_number: method === 'check' ? checkNumber : '',
-        payment_amount_cents: Math.round(parseFloat(amount || '300') * 100),
+        // Left empty, the server saves the agreed total.
+        payment_amount_cents: amount.trim() ? Math.round(parseFloat(amount) * 100) : undefined,
       });
     } finally {
       setSubmitting(false);
@@ -180,6 +185,21 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
             </select>
           </div>
 
+          <div>
+            <label htmlFor="mark-paid-amount" className="block text-sm font-medium text-gray-700 mb-1">
+              Amount ($)
+            </label>
+            <input
+              id="mark-paid-amount"
+              type="number"
+              min="0"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+          </div>
+
           {method === 'check' && (
             <>
               <div>
@@ -191,18 +211,6 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
                   value={checkNumber}
                   onChange={(e) => setCheckNumber(e.target.value)}
                   placeholder="e.g. 1234"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Amount ($)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
@@ -328,7 +336,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       payment_method: PaymentMethod;
       payment_notes: string;
       receipt_number: string;
-      payment_amount_cents: number;
+      payment_amount_cents?: number;
     }
   ) => {
     const token = await getToken();

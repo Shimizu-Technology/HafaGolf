@@ -169,6 +169,116 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     assert_equal 16_000, body["entry_fee_cents"]
   end
 
+  # --- What the organizer accepts by hand --------------------------------------
+
+  # Every way to mark a golfer paid by hand: the request, and whether it emails a receipt.
+  HAND_PAYMENTS = {
+    "verify_payment" => [->(t, g) { t.post "/api/v1/golfers/#{g.id}/verify_payment", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json }, true],
+    "payment_details" => [->(t, g) { t.post "/api/v1/golfers/#{g.id}/payment_details", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json }, true],
+    "update_payment_status" => [->(t, g) { t.post "/api/v1/golfers/#{g.id}/update_payment_status", params: { payment_status: "paid" }, headers: t.auth_headers, as: :json }, true],
+    "mark_paid" => [->(t, g) { t.patch "/api/v1/golfers/#{g.id}/mark_paid", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json }, false],
+    "promote_and_checkin" => [->(t, g) { t.post "/api/v1/golfers/#{g.id}/promote_and_checkin", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json }, false],
+    "golfer edit" => [->(t, g) { t.patch "/api/v1/golfers/#{g.id}", params: { golfer: { payment_status: "paid", payment_method: "cash" } }, headers: t.auth_headers, as: :json }, false],
+    "event admin edit" => [->(t, g) { t.patch t.admin_golfer_path(g), params: { golfer: { payment_status: "paid", payment_method: "cash" } }, headers: t.auth_headers, as: :json }, false]
+  }.freeze
+
+  test "a payment marked by hand saves the agreed total, and a later price edit changes neither it nor its receipt" do
+    authenticate_as(users(:super_admin))
+    {
+      "imported at $100, edited to $80" => [->(name) { imported_golfer(name, saved: 10_000, edited: 8_000) }, 8_000],
+      "imported with no saved amount" => [->(name) { imported_golfer(name, saved: nil, edited: 10_000) }, 10_000],
+      "not imported, extras in the saved amount" => [->(name) { golfer_owing(name, 11_000) }, 11_000],
+      "not imported, no saved amount" => [->(name) { golfer_owing(name, nil).tap { |g| add_mulligan(g) } }, 16_000],
+      "not imported, saved at nothing" => [->(name) { golfer_owing(name, 0) }, 0]
+    }.each do |kind, (build, agreed)|
+      HAND_PAYMENTS.each do |way, (request, emails)|
+        case_name = "#{kind}, #{way}"
+        golfer = build.call(case_name.parameterize)
+        assert_equal agreed, golfer.amount_due_cents, case_name
+
+        clear_enqueued_jobs
+        request.call(self, golfer)
+        assert_response :success, case_name
+        assert_equal ["paid", agreed], golfer.reload.values_at(:payment_status, :payment_amount_cents), case_name
+
+        # The receipt is still in the queue when the organizer changes the price.
+        golfer.registration&.update!(payment_amount_cents: 7_000)
+        golfer.update_columns(payment_amount_cents: 7_000)
+        @tournament.update!(entry_fee: 40_000)
+        next unless emails
+
+        ActionMailer::Base.deliveries.clear
+        perform_enqueued_jobs
+        receipt = ActionMailer::Base.deliveries.find { |mail| mail.subject.include?("Payment Confirmed") }.body.encoded
+        assert_match format("$%.2f", agreed / 100.0), receipt, case_name
+        assert_no_match "$70.00", receipt, case_name
+      ensure
+        @tournament.update!(entry_fee: 15_000)
+      end
+    end
+  end
+
+  test "marking a paid entry paid again keeps what was accepted, and an amount the organizer types is the one saved" do
+    authenticate_as(users(:super_admin))
+    golfer = imported_golfer("again", saved: 10_000, edited: 8_000)
+    patch "/api/v1/golfers/#{golfer.id}/mark_paid", params: { payment_method: "check", payment_amount_cents: 7_500 }, headers: auth_headers, as: :json
+    assert_equal 7_500, golfer.reload.payment_amount_cents
+
+    HAND_PAYMENTS.except("promote_and_checkin").each do |way, (request, _emails)|
+      request.call(self, golfer)
+      assert_response :success
+      assert_equal 7_500, golfer.reload.payment_amount_cents, way
+    end
+  end
+
+  test "a team registration marked paid saves what it owed, by either door" do
+    authenticate_as(users(:super_admin))
+    %w[verify edit].each do |door|
+      registration = Registration.find_by!(payment_token: saved_token(players: 1))
+      registration.update_columns(payment_amount_cents: nil)
+      if door == "verify"
+        post "/api/v1/registrations/#{registration.id}/verify_payment", params: { payment_method: "cash" }, headers: auth_headers, as: :json
+      else
+        patch "/api/v1/registrations/#{registration.id}", params: { registration: { payment_status: "paid" } }, headers: auth_headers, as: :json
+      end
+      assert_response :success
+      assert_equal ["paid", 10_000], registration.reload.values_at(:payment_status, :payment_amount_cents), door
+    end
+  end
+
+  test "an entry added as already paid is saved with the amount it was accepted at" do
+    authenticate_as(users(:super_admin))
+    post "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@tournament.slug}/golfers",
+         params: { golfer: { name: "Sample Walk-in", email: "walkin@example.test", phone: "+16715550177", team_category: "Male", payment_type: "pay_on_day",
+                             payment_status: "paid", payment_method: "cash", registration_status: "confirmed", waiver_accepted_at: Time.current } },
+         headers: auth_headers, as: :json
+    assert_response :created
+    assert_equal 15_000, @tournament.golfers.find_by!(email: "walkin@example.test").payment_amount_cents
+  end
+
+  test "the event admin list gives the agreed total to start from" do
+    authenticate_as(users(:super_admin))
+    golfer = imported_golfer("listed", saved: 10_000, edited: 8_000)
+    get "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@tournament.slug}", headers: auth_headers
+    assert_equal 8_000, body["golfers"].find { |row| row["id"] == golfer.id }["amount_due_cents"]
+  end
+
+  # --- A link emailed before extras were counted --------------------------------
+
+  test "a payment link explains its total before anyone pays: in the answer, in the email and on the payment page" do
+    @org.update!(contact_email: "organizer@example.test")
+    golfer = golfer_owing("lines", 11_000)
+    add_mulligan(golfer)
+    golfer.generate_payment_token!
+    assert_equal({ kind: "entry", total: 10_000, extra: 1_000 }, link_lines(golfer))
+
+    # An imported entry's extras are on its team registration.
+    imported = imported_golfer("lines-imported", saved: 10_000, edited: 13_000)
+    GolferAddOn.create!(organization: @org, tournament: @tournament, registration: imported.registration, tournament_add_on: @mulligan, quantity: 1, unit_price_cents: 1_000)
+    imported.generate_payment_token!
+    assert_equal({ kind: "entry", total: 12_000, extra: 1_000 }, link_lines(imported.reload))
+  end
+
   # --- Coming back to pay ------------------------------------------------------
 
   test "coming back to an open checkout for the same amount returns to it" do
@@ -393,9 +503,48 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  def admin_golfer_path(golfer) = "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@tournament.slug}/golfers/#{golfer.id}"
+
   private
 
   def body = JSON.parse(response.body)
+
+  def golfer_owing(name, cents)
+    @tournament.golfers.create!(
+      name: "Sample Golfer", email: "#{name}@example.test", phone: "+16715550142", team_category: "Male", payment_type: "pay_on_day",
+      registration_source: "admin", registration_status: "confirmed", waiver_accepted_at: Time.current, payment_amount_cents: cents
+    )
+  end
+
+  # An imported golfer is linked to the team registration organizers edit.
+  def imported_golfer(name, saved:, edited:)
+    golfer = golfer_owing(name, saved)
+    @tournament.registrations.create!(
+      organization: @org, golfer: golfer, registration_source: "admin", registration_status: "confirmed", payment_type: "pay_on_day",
+      payment_amount_cents: edited, team_members_attributes: [{ name: "Sample Golfer", email: "#{name}@example.test", phone: "+16715550142" }]
+    )
+    golfer.reload
+  end
+
+  def add_mulligan(golfer)
+    GolferAddOn.create!(organization: @org, tournament: @tournament, golfer: golfer, tournament_add_on: @mulligan, quantity: 1, unit_price_cents: 1_000)
+  end
+
+  # Checks that the link's answer, the email and the payment page all list the same lines.
+  def link_lines(golfer)
+    get "/api/v1/payment_links/#{golfer.payment_token}", headers: { "Host" => HOST }
+    entry, extra = body["amount_lines"]
+    assert_equal ["Mulligan", 1], extra.values_at("name", "quantity")
+    assert_equal body["entry_fee_cents"], entry["total_cents"] + extra["total_cents"]
+
+    email = GolferMailer.payment_link_email(golfer).body.encoded
+    assert_match(/Entry: \$#{format('%.2f', entry['total_cents'] / 100.0)}/, email)
+    assert_match(/Mulligan: \$10\.00/, email)
+
+    calls = with_stripe { post "/api/v1/payment_links/#{golfer.payment_token}/checkout", headers: { "Host" => HOST }, as: :json }
+    assert_equal [entry["total_cents"], extra["total_cents"]], calls[:created].first[:line_items].map { |line| line[:price_data][:unit_amount] }
+    { kind: entry["kind"], total: entry["total_cents"], extra: extra["total_cents"] }
+  end
 
   def sign_up(players:, payment_type: "stripe", **extra)
     post "/api/v1/tournaments/#{@tournament.id}/registrations",

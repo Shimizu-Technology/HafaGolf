@@ -160,6 +160,10 @@ class Registration < ApplicationRecord
     payment_amount_cents || (expected_entry_fee_cents + add_ons_total_cents)
   end
 
+  def amount_lines
+    PriceLines.for(self)
+  end
+
   def is_employee?
     active_team_members.any?(&:is_employee?) || employee_number_record.present?
   end
@@ -205,7 +209,7 @@ class Registration < ApplicationRecord
       payment_verified_at: Time.current
     }
     attrs[:registration_status] = "confirmed" if registration_status == "pending"
-    attrs[:payment_amount_cents] = amount_cents || payment_amount_cents || (expected_entry_fee_cents + add_ons_total_cents)
+    attrs[:payment_amount_cents] = amount_cents || amount_due_cents
 
     update!(attrs)
   end

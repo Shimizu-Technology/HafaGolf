@@ -216,16 +216,13 @@ class Golfer < ApplicationRecord
     attrs = paid_registration_attributes(
       payment_status: 'paid',
       paid_at: Time.current,
+      payment_amount_cents: accepted_amount_cents,
       payment_method: method,
       payment_notes: notes,
       payment_verified_by_id: admin.id,
       payment_verified_by_name: admin.name || admin.email,
       payment_verified_at: Time.current
     )
-    if payment_amount_cents.blank?
-      base_fee = expected_entry_fee_cents(fallback: nil)
-      attrs[:payment_amount_cents] = base_fee.present? ? base_fee + add_ons_total_cents : nil
-    end
     assign_attributes(attrs)
     save!(validate: false)
   end
@@ -276,14 +273,35 @@ class Golfer < ApplicationRecord
     end
   end
 
-  # What this golfer owes: the price saved with the entry, add-ons included. Older records may have none.
+  # What this golfer owes: the price saved with the entry, add-ons included. A saved $0 is $0; older records may have none.
   # An imported entry is also a team registration, and that is the one organizers edit, so it decides.
   def amount_due_cents
     return registration.amount_due_cents if registration
 
-    return payment_amount_cents if payment_amount_cents.to_i.positive?
+    payment_amount_cents || (expected_entry_fee_cents + add_ons_total_cents)
+  end
 
-    expected_entry_fee_cents + add_ons_total_cents
+  # The same total as lines to show before paying: the entry, then each extra.
+  # An organizer can set a total below the extras. That one is shown and charged as a single line.
+  def amount_lines
+    return registration.amount_lines if registration
+
+    PriceLines.for(self)
+  end
+
+  # What an organizer accepts when they mark this entry paid by hand and name no other amount.
+  # It is saved with the payment, so a later price edit can't change it or its receipt.
+  def accepted_amount_cents
+    return payment_amount_cents if payment_status_in_database == "paid" && payment_amount_cents
+
+    amount_due_cents
+  end
+
+  # For edits that can also mark the entry paid. Call it after assigning and before saving.
+  def keep_accepted_amount
+    return unless payment_status == "paid" && will_save_change_to_payment_status? && payment_type != "sponsor"
+
+    self.payment_amount_cents = accepted_amount_cents unless will_save_change_to_payment_amount_cents?
   end
 
   def release_employee_number!

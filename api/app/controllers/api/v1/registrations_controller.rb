@@ -291,6 +291,12 @@ module Api
           updated = @registration.update(permitted)
           raise ActiveRecord::Rollback unless updated
 
+          # Marking it paid here accepts what it owes now, so that is saved with the payment.
+          if @registration.saved_change_to_payment_status? && @registration.payment_status == "paid" &&
+             @registration.payment_amount_cents.nil? && !@registration.sponsored?
+            @registration.update!(payment_amount_cents: @registration.amount_due_cents)
+          end
+
           if @registration.registration_status == "cancelled"
             @registration.release_claimed_employee_numbers!
           end

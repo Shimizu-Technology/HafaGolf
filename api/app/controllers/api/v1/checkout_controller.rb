@@ -53,48 +53,11 @@ module Api
         end
 
         is_registration = record.is_a?(Registration)
-        add_on_items = if record.golfer_add_ons.loaded?
-                         record.golfer_add_ons.to_a
-                       else
-                         TenantContext.with_organization(organization.id) do
-                           record.golfer_add_ons.includes(:tournament_add_on).to_a
-                         end
-                       end
-        # The lines always add up to the saved amount. If an organizer set an amount below the add-ons,
-        # it is charged as one line.
-        add_on_items = add_on_items.select { |item| item.quantity.to_i.positive? }
-        entry_fee = amount_due - add_on_items.sum(&:line_total_cents)
-        if entry_fee.negative?
-          entry_fee = amount_due
-          add_on_items = []
-        end
+        lines = TenantContext.with_organization(organization.id) { record.amount_lines }
         display_name = payable_record_name(record)
         customer_email = payable_record_email(record)
 
-        line_items = [{
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: "#{tournament&.name || 'Golf Tournament'} Entry Fee",
-              description: "Golf Tournament Registration - #{display_name}",
-            },
-            unit_amount: entry_fee,
-          },
-          quantity: 1,
-        }]
-        add_on_items.each do |item|
-          line_items << {
-            price_data: {
-              currency: "usd",
-              product_data: {
-                name: item.tournament_add_on&.name.presence || "Add-On",
-                description: item.tournament_add_on&.description.presence || "Tournament Add-On"
-              },
-              unit_amount: item.unit_price_cents
-            },
-            quantity: item.quantity
-          }
-        end
+        line_items = stripe_line_items(lines, tournament: tournament, payer_name: display_name)
 
         metadata = {
           organization_id: organization.id.to_s,
