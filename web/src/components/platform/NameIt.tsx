@@ -30,7 +30,7 @@ const STYLES: SampleStyle[] = [
 ];
 
 const FACTS = [
-  { label: 'Date', value: 'May 8', detail: 'Saturday, 2027' },
+  { label: 'Date', value: 'Sat, May 8', detail: '2027' },
   { label: 'Format', value: '2-Person Scramble', detail: 'Teams of 2' },
   { label: 'Start', value: 'Shotgun', detail: '8:00 AM · 18 holes' },
   { label: 'Field', value: '144', detail: 'players' },

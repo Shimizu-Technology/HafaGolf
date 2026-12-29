@@ -16,10 +16,12 @@ export function PlatformHeader({
   consoleHref,
   home = false,
   directory = false,
+  onContact = false,
 }: {
   consoleHref: string;
   home?: boolean;
   directory?: boolean;
+  onContact?: boolean;
 }) {
   return (
     <header className="ph-header">
@@ -29,7 +31,7 @@ export function PlatformHeader({
         <nav aria-label="Platform">
           {directory && <a className="ph-header-link" href="#tournaments">Tournaments</a>}
           {home && <a className="ph-header-link" href="#tournament-day">How it works</a>}
-          <a className="ph-header-link ph-header-contact" href="/contact">Contact</a>
+          <a className="ph-header-link ph-header-contact" href="/contact" aria-current={onContact ? 'page' : undefined}>Contact</a>
           <a className="ph-action ph-action-outline" href={consoleHref} aria-label="Organizer sign in">
             <span className="ph-wide-word">Organizer sign in</span><span className="ph-narrow-word">Sign in</span> <ArrowUpRight aria-hidden="true" size={16} />
           </a>

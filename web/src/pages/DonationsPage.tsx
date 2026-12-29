@@ -14,8 +14,9 @@ import { getDefaultOrgSlug } from '../utils/tenant';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
+import { siteLinks } from '../components/themes/sites/siteLinks';
+import { orgContact, siteNav } from '../components/themes/sites/siteModel';
 import { LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
-import { lineNavLinks } from '../components/themes/line/lineContent';
 
 const PRESET_AMOUNTS_CENTS = [2500, 5000, 10000, 25000, 50000];
 
@@ -169,13 +170,9 @@ export function DonationsPage() {
         logoOnPlate={logo.plate}
         homeTo={withPreservedOrgParam('/', search)}
         backTo={withPreservedOrgParam(backHref, search)}
-        links={lineNavLinks(tournament, {
-          event: withPreservedOrgParam(backHref, search),
-          sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
-          donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
-        })}
+        links={siteNav(tournament, siteLinks(orgSlug, tournament.slug, search))}
         tournament={tournament}
-        contact={{ email: organization?.contact_email, phone: organization?.contact_phone }}
+        contact={orgContact(organization)}
       />
     );
   }
@@ -189,13 +186,8 @@ export function DonationsPage() {
   }
 
   const orgName = organization?.name || tournament.name;
-  const lineLinks = {
-    hub: withPreservedOrgParam('/', search),
-    event: withPreservedOrgParam(backHref, search),
-    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
-    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
-  };
-  const crestNav = lineNavLinks(tournament, lineLinks);
+  const lineLinks = siteLinks(orgSlug, tournament.slug, search);
+  const crestNav = siteNav(tournament, lineLinks);
   const isOffline = summary.payment_mode === 'offline';
   const hasGifts = summary.total_raised_cents > 0 && summary.donor_count > 0;
   const labelClass = 'block text-sm font-semibold text-[color:var(--line-ink)] mb-1.5';
@@ -216,7 +208,7 @@ export function DonationsPage() {
         subtitle={`Make a direct donation to ${orgName}.`}
       />
 
-      <main className="line-on-paper st-in py-12 sm:py-16">
+      <main id="content" tabIndex={-1} className="line-on-paper st-in py-12 sm:py-16">
         {checkoutState === 'success' && (
           <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--line-brand)] pl-4">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--line-brand)]" aria-hidden="true" />
@@ -454,9 +446,9 @@ export function DonationsPage() {
         orgName={orgName}
         logoUrl={logo.url}
         logoOnPlate={logo.plate}
-        description={organization?.description}
         homeTo={lineLinks.hub}
         links={crestNav}
+        contact={orgContact(organization)}
       />
     </div>
   );

@@ -17,7 +17,7 @@ export function PlatformSubpageLayout({
 
   return (
     <div className="ph-root min-h-screen flex flex-col">
-      <PlatformHeader consoleHref={consoleHref} />
+      <PlatformHeader consoleHref={consoleHref} onContact={window.location.pathname === '/contact'} />
       <main id="platform-content" tabIndex={-1} className="flex-1">
         <div className="ph-subhead ph-dark">
           <div className="ph-wrap">

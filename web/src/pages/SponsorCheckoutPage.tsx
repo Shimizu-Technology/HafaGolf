@@ -27,10 +27,11 @@ import { getDefaultOrgSlug } from '../utils/tenant';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
+import { siteLinks } from '../components/themes/sites/siteLinks';
+import { holeBoardNames, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
-import { lineNavLinks, findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
+import { findHoleTier, holeTierCaption } from '../components/themes/line/lineContent';
 import { LineTierTable } from '../components/themes/line/LineTierTable';
-import { holeBoardNames } from '../components/themes/sites/siteModel';
 import { HoleBoard } from '../components/themes/sites/SiteParts';
 
 function formatCurrency(cents: number): string {
@@ -224,7 +225,9 @@ export function SponsorCheckoutPage() {
 
   // Checkout switched off, or on with no level to choose: either way nothing can be sponsored here today.
   const nothingToSponsor = tiersData?.sponsor_tiers.length === 0 && !checkoutState && !generatedInvoice;
-  if ((featureDisabled || nothingToSponsor) && tournament) {
+  // Once the event has been played there is no sign to put out and no spot to play.
+  const played = tournament && sitePhase(tournament) === 'finished' && !checkoutState && !generatedInvoice;
+  if ((featureDisabled || nothingToSponsor || played) && tournament) {
     return (
       <LineClosedPage
         skin={pack.line.skin}
@@ -234,13 +237,9 @@ export function SponsorCheckoutPage() {
         logoOnPlate={logo.plate}
         homeTo={withPreservedOrgParam('/', search)}
         backTo={withPreservedOrgParam(backHref, search)}
-        links={lineNavLinks(tournament, {
-          event: withPreservedOrgParam(backHref, search),
-          sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
-          donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
-        })}
+        links={siteNav(tournament, siteLinks(orgSlug, tournament.slug, search))}
         tournament={tournament}
-        contact={{ email: organization?.contact_email, phone: organization?.contact_phone }}
+        contact={orgContact(organization)}
       />
     );
   }
@@ -257,12 +256,7 @@ export function SponsorCheckoutPage() {
   const taxEnabled = Boolean(tiersData?.tax_receipt_enabled);
   const fmvPerPlayer = tiersData?.fmv_per_player_cents ?? 0;
   const canSelfReserve = !isOfflineMode || allowCheckInvoice;
-  const lineLinks = {
-    hub: withPreservedOrgParam('/', search),
-    event: withPreservedOrgParam(backHref, search),
-    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, search),
-    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, search),
-  };
+  const lineLinks = siteLinks(orgSlug, tournament.slug, search);
   const lineHoleTier = findHoleTier(tiers);
   const tierActionLabel = (tier: PricedSponsorTier) =>
     tier.sold_out
@@ -286,15 +280,19 @@ export function SponsorCheckoutPage() {
           logoUrl={logo.url}
           logoOnPlate={logo.plate}
           homeTo={lineLinks.hub}
-          links={lineNavLinks(tournament, lineLinks)}
+          links={siteNav(tournament, lineLinks)}
           backTo={lineLinks.event}
           backLabel={tournament.name}
           eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
           title="Become a Sponsor"
-          subtitle={`Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
+          subtitle={sitePhase(tournament) === 'live'
+            ? `${tournament.name} is being played today. Ask the organizer before you pay for a sign or player spots.`
+            : `Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
         />
       </div>
       <main
+        id="content"
+        tabIndex={-1}
         className="st-in py-12 sm:py-16 print:max-w-none print:px-0 print:py-0"
       >
         {/* Printable Itemized Check Invoice */}
@@ -567,9 +565,9 @@ export function SponsorCheckoutPage() {
           orgName={organization?.name || tournament.name}
           logoUrl={logo.url}
           logoOnPlate={logo.plate}
-          description={organization?.description}
           homeTo={lineLinks.hub}
-          links={lineNavLinks(tournament, lineLinks)}
+          links={siteNav(tournament, lineLinks)}
+          contact={orgContact(organization)}
         />
       </div>
 

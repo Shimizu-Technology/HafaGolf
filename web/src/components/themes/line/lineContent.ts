@@ -88,7 +88,7 @@ export function startLabel(tournament: Tournament): { value: string; detail?: st
 export function buildEventFacts(tournament: Tournament): ScorecardFact[] {
   const facts: ScorecardFact[] = [];
   const date = lineDateParts(tournament.event_date);
-  if (date) facts.push({ label: 'Date', value: date.short, detail: `${date.weekday}, ${date.year}` });
+  if (date) facts.push({ label: 'Date', value: `${date.weekday.slice(0, 3)}, ${date.short}`, detail: date.year });
   if (tournament.format_name) {
     facts.push({ label: 'Format', value: tournament.format_name, detail: teamLabel(tournament.team_size) });
   }
@@ -100,7 +100,8 @@ export function buildEventFacts(tournament: Tournament): ScorecardFact[] {
   if (tournament.max_capacity) {
     facts.push({ label: 'Field', value: String(tournament.max_capacity), detail: capacityUnitLabel(tournament) });
   }
-  facts.push({ label: 'Entry', ...entryFeeFact(tournament) });
+  // Nobody can enter an event that has been played.
+  if (tournament.status !== 'completed' && tournament.status !== 'archived') facts.push({ label: 'Entry', ...entryFeeFact(tournament) });
   return facts;
 }
 
@@ -116,7 +117,7 @@ export function formatExplainer(tournament: Tournament): string[] {
     );
   }
   if (tournament.shotgun_start) {
-    lines.push(`Shotgun start: every ${size > 1 ? 'team' : 'group'} tees off at the same time, each from its own hole, and plays the full round.`);
+    lines.push(`Shotgun start: every ${size > 1 ? 'team' : 'group'} tees off at the same time, from holes all around the course, and plays the full round.`);
   }
   return lines;
 }
@@ -228,16 +229,6 @@ export function holeTierCaption(tier: PricedSponsorTier | null, totalHoles?: num
     return `${tier.remaining_quantity} of ${total} tee boxes open for a ${tier.label.toLowerCase()} at ${formatCurrencyCents(tier.price_cents)}.`;
   }
   return `${tier.label}: ${formatCurrencyCents(tier.price_cents)}.`;
-}
-
-export function lineNavLinks(
-  tournament: Pick<Tournament, 'features'>,
-  links: { event: string; sponsor: string; donate: string }
-): LineNavLink[] {
-  const nav: LineNavLink[] = [{ label: 'The event', to: links.event }];
-  if (tournament.features?.sponsor_checkout) nav.push({ label: 'Sponsor', to: links.sponsor });
-  if (tournament.features?.donations) nav.push({ label: 'Donate', to: links.donate });
-  return nav;
 }
 
 export function lineInitials(name?: string | null): string {

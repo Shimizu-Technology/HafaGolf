@@ -25,7 +25,7 @@
   --line-on-accent: #16211c;
   --line-display: 'Yardage', 'Yardage Fallback', Arial, sans-serif;
   --line-text: 'Yardage', 'Yardage Fallback', Arial, sans-serif;
-  --line-display-tracking: -0.045em;
+  --line-display-tracking: -0.032em;
   --st-radius: 8px;
 }
 [data-line-skin='charity-bright'] {
@@ -39,7 +39,7 @@
   --line-on-accent: rgb(var(--accent-foreground-rgb));
   --line-display: 'Poster', 'Poster Fallback', Arial, sans-serif;
   --line-text: 'Poster', 'Poster Fallback', Arial, sans-serif;
-  --line-display-tracking: -0.045em;
+  --line-display-tracking: -0.032em;
   --line-marker: '';
   --st-radius: 999px;
 }

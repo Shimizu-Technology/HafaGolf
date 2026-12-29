@@ -24,7 +24,10 @@ import {
   Timer,
   ArrowRight,
 } from 'lucide-react';
+import type { Tournament } from '../services/api';
+import { siteLinks } from '../components/themes/sites/siteLinks';
 import { siteLogo } from '../components/themes/sites/siteLogo';
+import { orgContact, siteNav } from '../components/themes/sites/siteModel';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { SiteRaffle } from '../components/themes/sites/SiteRaffle';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
@@ -69,6 +72,8 @@ interface Prize {
 }
 
 interface RaffleBoardData {
+  /** The public event record, for the links it switches on. */
+  event: Tournament;
   tournament: {
     id: string;
     name: string;
@@ -292,6 +297,7 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
       hasDataRef.current = true;
       setData({
         ...boardData,
+        event: tournamentData.tournament ?? tournamentData,
         tournament: {
           ...boardData.tournament,
           theme_preset: tournamentData.theme_preset ?? tournamentData.tournament?.theme_preset,
@@ -968,11 +974,12 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
           logo={raffleLogo}
           homeTo={homeTo}
           backTo={backToTournament}
+          links={siteNav(data.event, { ...siteLinks(orgSlug, tournamentSlug || '', isLocal && localOrg ? `?org=${encodeURIComponent(localOrg)}` : ''), event: backToTournament })}
+          contact={orgContact(organization)}
           description={tournament.raffle_description}
           countdown={tournament.raffle_draw_time ? formatCountdown(tournament.raffle_draw_time) : null}
           prizes={visiblePrizes}
           stats={stats}
-          live={cableConnected}
           stale={refreshError}
           onRefresh={fetchData}
           ticketCheck={<RaffleTicketCheck key={tournament.id} tournamentId={tournament.id} lineLayout />}

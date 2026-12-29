@@ -4,7 +4,7 @@ import { Pause, Play, RefreshCw } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
 import { LineButton, LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
-import { siteNav } from '../components/themes/sites/SiteEventPage';
+import { orgContact, siteNav } from '../components/themes/sites/siteModel';
 import { siteLinks } from '../components/themes/sites/siteLinks';
 import { siteLogo } from '../components/themes/sites/siteLogo';
 import { isEventDay } from '../components/themes/sites/siteModel';
@@ -130,12 +130,11 @@ export function LeaderboardPage() {
         homeTo={links.hub}
         links={nav}
         backTo={links.event}
-        backLabel="The event"
+        backLabel={tournament.name}
         title={finished ? 'Results' : 'Leaderboard'}
-        eyebrow={tournament.name === orgName ? undefined : tournament.name}
         subtitle={subtitle || undefined}
       />
-      <main className="st st--light line-on-paper st-board">
+      <main id="content" tabIndex={-1} className="st st--light line-on-paper st-board">
         <div className="st-in">
           <div className="st-board-bar">
             <p role="status">
@@ -187,7 +186,7 @@ export function LeaderboardPage() {
           )}
         </div>
       </main>
-      <LineFooter orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={links.hub} links={nav} />
+      <LineFooter orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={links.hub} links={nav} contact={orgContact(organization)} />
     </div>
   );
 }

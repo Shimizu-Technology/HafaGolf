@@ -28,6 +28,8 @@ export interface SiteCoverProps {
   date?: LineDateParts | null;
   venue?: string | null;
   lead?: string | null;
+  /** The one event on an organization's front page, when its name isn't the title. */
+  eventName?: string | null;
   /** The format and the price in one line, for the first screen. */
   terms?: string | null;
   facts: ScorecardFact[];
@@ -88,9 +90,10 @@ const WhenWhere = ({ date, venue }: { date?: LineDateParts | null; venue?: strin
     </p>
   ) : null;
 
-const Terms = ({ text }: { text?: string | null }) => (text ? <p className="sc-when sc-terms">{text}</p> : null);
+const Terms = ({ text, today }: { text?: string | null; today?: boolean }) => (text ? <p className="sc-when sc-terms" data-today={today || undefined}>{text}</p> : null);
+const EventName = ({ text }: { text?: string | null }) => (text ? <p className="sc-event">{text}</p> : null);
 
-function YardageCover({ title, edition, statusText, date, venue, lead, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function YardageCover({ title, edition, statusText, today, date, venue, lead, eventName, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   const drawn = !coursePhotoUrl && !plain;
   const start = fact(facts, 'Start');
   const format = fact(facts, 'Format');
@@ -107,8 +110,9 @@ function YardageCover({ title, edition, statusText, date, venue, lead, terms, fa
           <Status text={statusText} />
           <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)}><Words text={title} /></Heading>
           {edition && <p className="sc-edition">{edition}</p>}
+          <EventName text={eventName} />
           <WhenWhere date={date} venue={venue} />
-          <Terms text={terms} />
+          <Terms text={terms} today={today} />
           {lead && <p className="sc-lead">{lead}</p>}
           {actions && <div className="sc-actions">{actions}</div>}
           <CoverProgress progress={progress} />
@@ -141,7 +145,7 @@ function YardageCover({ title, edition, statusText, date, venue, lead, terms, fa
   );
 }
 
-function FlagCover({ title, orgName, edition, statusText, today, date, venue, lead, terms, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function FlagCover({ title, orgName, edition, statusText, today, date, venue, lead, eventName, terms, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   return (
     <header className="sc sc--flag" data-hero-variant="flag" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
       {!plain && <div className="sc-sea" aria-hidden="true">
@@ -174,8 +178,9 @@ function FlagCover({ title, orgName, edition, statusText, today, date, venue, le
           <Status text={statusText} />
           <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)}><Words text={title} /></Heading>
           {(edition || (lead && lead !== orgName)) && <p className="sc-lead">{lead || edition}</p>}
+          <EventName text={eventName} />
           <WhenWhere date={date} venue={venue} />
-          <Terms text={terms} />
+          <Terms text={terms} today={today} />
           {actions && <div className="sc-actions">{actions}</div>}
           <CoverProgress progress={progress} />
           {!coursePhotoUrl && !plain && <p className="sc-note">{COURSE_NOTE}</p>}
@@ -185,7 +190,7 @@ function FlagCover({ title, orgName, edition, statusText, today, date, venue, le
   );
 }
 
-function ProgramCover({ title, edition, statusText, date, venue, lead, terms, progress, lockupUrl, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function ProgramCover({ title, edition, statusText, date, venue, lead, eventName, terms, progress, lockupUrl, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   const split = splitHonoree(title);
   return (
     <header className="sc sc--program" data-hero-variant="program" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
@@ -202,6 +207,7 @@ function ProgramCover({ title, edition, statusText, date, venue, lead, terms, pr
             </Heading>
           )}
           <span className="sc-ornament" aria-hidden="true" />
+          <EventName text={eventName} />
           {date && <p className="sc-when">{date.long}</p>}
           {venue && <p className="sc-venue">{venue}</p>}
           {terms && <p className="sc-venue">{terms}</p>}
@@ -215,7 +221,7 @@ function ProgramCover({ title, edition, statusText, date, venue, lead, terms, pr
   );
 }
 
-function BoardCover({ title, orgName, logoUrl, edition, statusText, date, venue, lead, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
+function BoardCover({ title, orgName, logoUrl, edition, statusText, today, date, venue, lead, eventName, terms, facts, progress, coursePhotoUrl, plain, bar, actions, as: Heading = 'h1' }: SiteCoverProps) {
   return (
     <header className="sc sc--board" data-hero-variant="board" {...photoProps(coursePhotoUrl)} {...plainProps(plain)}>
       <div className="sc-in">
@@ -227,8 +233,9 @@ function BoardCover({ title, orgName, logoUrl, edition, statusText, date, venue,
             <Heading className="sc-title" data-step={titleStep(title)} data-marks={hasMarks(title)}><Words text={title} /></Heading>
           </div>
           {lead && <p className="sc-lead">{lead}</p>}
+          <EventName text={eventName} />
           <WhenWhere date={date} venue={venue} />
-          <Terms text={terms} />
+          <Terms text={terms} today={today} />
           <Status text={statusText} />
           {actions && <div className="sc-actions">{actions}</div>}
           <CoverProgress progress={progress} />

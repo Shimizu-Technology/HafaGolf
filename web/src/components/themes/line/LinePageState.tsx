@@ -2,7 +2,8 @@ import type { Tournament } from '../../../services/api';
 import { buildEventFacts } from './lineContent';
 import { LineButton, LineFooter, LinePageHeader, type LineNavLink } from './LinePrimitives';
 import { ScorecardFacts } from './Scorecard';
-import { supportClosedCopy } from '../sites/siteModel';
+import { SaveTheDate } from '../sites/SaveTheDate';
+import { sitePhase, supportClosedCopy, type SiteContact } from '../sites/siteModel';
 
 /** Sponsor and donate pages while the organizer has them switched off. */
 export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoOnPlate, homeTo, backTo, links, contact }: {
@@ -15,9 +16,10 @@ export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoO
   homeTo: string;
   backTo: string;
   links: LineNavLink[];
-  contact?: { phone?: string | null; email?: string | null };
+  contact?: SiteContact;
 }) {
   const copy = supportClosedCopy(tournament, page);
+  const played = ['live', 'finished'].includes(sitePhase(tournament));
   const email = tournament.contact_email || contact?.email;
   const phone = tournament.contact_phone || contact?.phone;
   return (
@@ -33,9 +35,9 @@ export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoO
         title={copy.title}
         subtitle={copy.message}
       >
-        <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
+        <ScorecardFacts facts={buildEventFacts(tournament).filter((fact) => fact.label === 'Date' || fact.label === 'Start')} className="mt-8" />
       </LinePageHeader>
-      <main className="line-on-paper st-in flex-1 py-12 sm:py-16">
+      <main id="content" tabIndex={-1} className="line-on-paper st-in flex-1 py-12 sm:py-16">
         <div className="st-closed">
           {copy.opens && (
             <p className="st-closed-date"><span>{copy.opens.label}</span> <strong>{copy.opens.date}</strong></p>
@@ -49,9 +51,10 @@ export function LineClosedPage({ skin, page, tournament, orgName, logoUrl, logoO
             </p>
           )}
           <LineButton to={backTo} variant="brand">See the event details</LineButton>
+          {!played && <SaveTheDate tournament={tournament} eventPath={backTo} />}
         </div>
       </main>
-      <LineFooter orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} links={links} />
+      <LineFooter orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} links={links} contact={contact} />
     </div>
   );
 }

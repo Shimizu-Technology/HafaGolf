@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { LineFooter, LinePageHeader } from '../line/LinePrimitives';
 import { ScorecardFacts } from '../line/Scorecard';
+import type { SiteAction, SiteContact } from './siteModel';
 
 export interface RafflePrize {
   id: number;
@@ -22,12 +23,13 @@ interface SiteRaffleProps {
   logo: { url?: string | null; plate: boolean };
   homeTo: string;
   backTo: string;
+  links: SiteAction[];
+  contact?: SiteContact;
   description?: string | null;
   /** Time left until the draw, already formatted, or null when no time is set. */
   countdown?: string | null;
   prizes: RafflePrize[];
   stats: { total_prizes: number; prizes_won: number; prizes_remaining: number; total_tickets_sold: number };
-  live: boolean;
   stale?: boolean;
   onRefresh: () => void;
   ticketCheck: ReactNode;
@@ -69,7 +71,7 @@ function PrizeRow({ prize }: { prize: RafflePrize }) {
 
 /** The public raffle page. Drawing, TV and operator screens stay in RaffleBoardPage. */
 export function SiteRaffle({
-  orgName, eventName, logo, homeTo, backTo, description, countdown, prizes, stats, live, stale, onRefresh, ticketCheck,
+  orgName, eventName, logo, homeTo, backTo, links, contact, description, countdown, prizes, stats, stale, onRefresh, ticketCheck,
 }: SiteRaffleProps) {
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase();
@@ -89,10 +91,10 @@ export function SiteRaffle({
         logoUrl={logo.url}
         logoOnPlate={logo.plate}
         homeTo={homeTo}
+        links={links}
         backTo={backTo}
-        backLabel="Back to Tournament"
+        backLabel={eventName}
         title="Raffle"
-        eyebrow={eventName === orgName ? undefined : eventName}
         subtitle={description || undefined}
       >
         {countdown && <p className="st-raffle-clock">{countdown === 'Drawing now!' ? 'Drawing now' : <>Drawing in <b>{countdown}</b></>}</p>}
@@ -103,7 +105,7 @@ export function SiteRaffle({
           { label: 'Tickets sold', value: stats.total_tickets_sold.toLocaleString('en-US') },
         ]} />
       </LinePageHeader>
-      <main className="st st--light line-on-paper st-raffle-main">
+      <main id="content" tabIndex={-1} className="st st--light line-on-paper st-raffle-main">
         <div className="st-in">
           {ticketCheck}
           {(prizes.length >= SEARCH_FROM || query) && (
@@ -131,13 +133,13 @@ export function SiteRaffle({
           ))}
           <div className="st-board-bar">
             <p role={stale ? 'status' : undefined}>
-              {stale ? 'Could not refresh. Showing the last results.' : live ? 'New winners show up here by themselves.' : 'Checks for new winners every 5 seconds.'}
+              {stale ? 'Could not refresh. Showing the last results.' : stats.prizes_remaining === 0 ? 'Every prize has been drawn.' : 'New winners show up here by themselves.'}
             </p>
             <button type="button" onClick={onRefresh}><RefreshCw className="h-4 w-4" aria-hidden="true" />Refresh</button>
           </div>
         </div>
       </main>
-      <LineFooter orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={homeTo} links={[{ to: backTo, label: 'The event' }]} />
+      <LineFooter orgName={orgName} logoUrl={logo.url} logoOnPlate={logo.plate} homeTo={homeTo} links={links} contact={contact} />
     </>
   );
 }

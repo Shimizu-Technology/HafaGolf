@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { safeExternalUrl } from '../../../utils/publicLinks';
-import type { SiteAction } from './siteModel';
+import type { SiteAction, SiteContact } from './siteModel';
 
 export function SiteBar({ orgName, logoUrl, logoOnPlate = false, homeTo, links = [] }: {
   orgName: string;
@@ -12,6 +12,7 @@ export function SiteBar({ orgName, logoUrl, logoOnPlate = false, homeTo, links =
 }) {
   return (
     <div className="st-bar">
+      <a className="st-skip" href="#content">Skip to content</a>
       <Link to={homeTo} className="st-bar-home" aria-label={`${orgName} home`}>
         {logoUrl ? (
           <>
@@ -38,7 +39,7 @@ export function SiteFooter({ orgName, logoUrl, logoOnPlate = false, homeTo, link
   logoOnPlate?: boolean;
   homeTo: string;
   links: SiteAction[];
-  contact?: { name?: string | null; phone?: string | null; email?: string | null; website?: string | null } | null;
+  contact?: SiteContact | null;
 }) {
   const link = safeExternalUrl(contact?.website);
   // No point sending someone to the page they are on.

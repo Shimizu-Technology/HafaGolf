@@ -9,10 +9,13 @@ export function PhoneShot({ src, alt, className = '' }: { src: string; alt: stri
   );
 }
 
-export function BigScreen({ src, alt }: { src: string; alt: string }) {
+/** The whole screen where there is room for it, and its two main panels up close on a phone. */
+export function BigScreen({ src, close, alt }: { src: string; close: [string, string]; alt: string }) {
   return (
     <div className="ph-screen">
-      <img src={src} alt={alt} width={1920} height={1080} loading="lazy" decoding="async" />
+      <img className="ph-screen-all" src={src} alt={alt} width={1920} height={1080} loading="lazy" decoding="async" />
+      <img className="ph-screen-close" src={close[0]} alt={alt} width={1048} height={480} loading="lazy" decoding="async" />
+      <img className="ph-screen-close" src={close[1]} alt="" width={723} height={335} loading="lazy" decoding="async" />
     </div>
   );
 }

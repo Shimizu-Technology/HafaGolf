@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PricedSponsorTier, Tournament } from '../../../services/api';
 import { lineDateParts } from '../line/lineContent';
-import { holeBoardNames, notOpenYet, siteActions, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
+import { calendarLink, dayTimes, holeBoardNames, notOpenYet, siteActions, siteNav, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
 
 const event = (over: Partial<Tournament>) => ({ name: 'Spring Open', status: 'closed', registration_open: false, can_register: false, event_date: '2099-05-15', ...over }) as Tournament;
 
@@ -71,4 +71,26 @@ describe('holeBoardNames', () => {
     const both = event({ course_configs: courses, sponsors: [sponsor(1, 1, 'north'), sponsor(2, 1, 'south')] as Tournament['sponsors'] });
     expect(holeBoardNames(both, null).size).toBe(0);
   });
+});
+
+describe('siteNav', () => {
+  const links = { event: '/e', sponsor: '/s', donate: '/d', raffle: '/r', leaderboard: '/l' };
+  const all = { features: { sponsor_checkout: true, donations: true, live_scoring: true } as Tournament['features'], raffle_enabled: true };
+  const labels = (over: Partial<Tournament>) => siteNav(event({ ...all, ...over }), links).map((item) => item.label);
+  it('stops offering sponsorships once play starts, and brings in the scores', () => {
+    expect(labels({ status: 'open' })).toEqual(['The event', 'Sponsor', 'Donate', 'Raffle']);
+    expect(labels({ status: 'in_progress' })).toEqual(['The event', 'Donate', 'Raffle', 'Leaderboard']);
+    expect(labels({ status: 'completed' })).toEqual(['The event', 'Donate', 'Raffle', 'Leaderboard']);
+  });
+});
+
+it('puts only what is on file into the calendar', () => {
+  expect(calendarLink(event({ event_date: '2027-12-31' }))).toContain('dates=20271231%2F20280101');
+  expect(calendarLink(event({ event_date: '2027-12-31' }))).not.toContain('location');
+  expect(calendarLink(event({ event_date: undefined }))).toBeNull();
+});
+
+it('gives the times that matter on the day', () => {
+  expect(dayTimes(event({ check_in_time: '7:00 AM', start_time: '8:30 AM', shotgun_start: true }))).toBe('Check-in 7:00 AM, shotgun start 8:30 AM');
+  expect(dayTimes(event({}))).toBeNull();
 });

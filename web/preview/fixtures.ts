@@ -116,7 +116,7 @@ export const TENANTS: Tenant[] = [
     key: 'fd', label: 'FD Alumni Golf', real: 'pre-open',
     organization: org({
       slug: 'fd-alumni-golf', name: 'FD Alumni Golf', description: 'Father Duenas Memorial School Alumni Golf Tournament hosted by Class of 2017',
-      logo_url: '/images/fd-crest.png', primary_color: '#6B1D2F', website_url: 'https://fd-golf.shimizu-technology.com', show_homepage_sponsors: false,
+      logo_url: '/images/fd-crest.png', primary_color: '#6B1D2F', website_url: 'https://fd-golf.shimizu-technology.com', primary_host: 'fd-golf.shimizu-technology.com', show_homepage_sponsors: false,
       settings: { accent_color: '#C5A059', secondary_color: '#4A1220' }, features: { ...features, raffle: false, live_scoring: false },
     }),
     tournament: tournament({

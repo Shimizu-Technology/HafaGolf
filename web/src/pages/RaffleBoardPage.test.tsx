@@ -157,7 +157,7 @@ describe('Raffle Board', () => {
     const page = mount.querySelector('[data-line-page="raffle"][data-line-skin="charity-bright"]');
     expect(page?.querySelector('[data-scorecard="facts"]')).toBeTruthy();
     expect(page?.textContent).toContain('Golf Bag');
-    expect(page?.querySelector('a[href="/spring-open?org=test-org"]')?.textContent).toContain('Back to Tournament');
+    expect(page?.querySelector('.line-page-back')?.textContent).toContain('Spring Open');
     fillTicket('TIX-2001');
     await act(async () => button('Check Ticket').click());
     expect(lookup.mock.calls[0][0]).toContain('ticket_number=TIX-2001');

@@ -248,6 +248,24 @@ it('reads as not open yet when checkout is on but no level can be chosen', async
 
   expect(mount.querySelector('h1')?.textContent).toBe('Online sponsorships aren’t open yet');
   expect(mount.querySelector('main a[href="mailto:golf@example.com"]')).toBeTruthy();
+  expect([...mount.querySelectorAll('main button')].map((item) => item.textContent)).toEqual(['Share the event']);
+});
+
+it('sells nothing once the event has been played, even with checkout left on', async () => {
+  vi.spyOn(api, 'getOrganizationTournament').mockResolvedValue({
+    id: 77, slug: 'classic-2027', name: 'Island Charity Classic', theme_preset: 'charity-bright', status: 'completed', features: { sponsor_checkout: true },
+  } as never);
+  vi.spyOn(api, 'getSponsorTiers').mockResolvedValue({
+    sponsor_tiers: [{ id: 1, key: 'gold', label: 'Gold', price_cents: 250000, benefits: [], included_player_slots: 4, sold_out: false }],
+  } as never);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/island-club/tournaments/classic-2027/sponsor']}>
+        <Routes><Route path="/:orgSlug/tournaments/:tournamentSlug/sponsor" element={<SponsorCheckoutPage />} /></Routes>
+      </MemoryRouter>
+    );
+  });
+  expect(mount.querySelector('h1')?.textContent).toBe('Online sponsorships are closed');
   expect(mount.querySelector('main button')).toBeNull();
 });
 

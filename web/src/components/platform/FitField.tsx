@@ -35,7 +35,7 @@ export function FitField({ id, value, placeholder, maxLength, fontKey, onChange 
     el.style.fontSize = `${size}px`;
     // Sixty wide letters on the smallest phone still need more than two lines, so the field grows.
     if (copy.scrollHeight > room) el.style.height = `${copy.scrollHeight + el.offsetHeight - room}px`;
-    el.style.paddingTop = `${Math.max(0, room - copy.scrollHeight)}px`;
+    el.style.paddingTop = `${Math.max(0, (room - copy.scrollHeight) / 2)}px`;
   }, []);
 
   useLayoutEffect(fit, [fit, value, placeholder, fontKey]);

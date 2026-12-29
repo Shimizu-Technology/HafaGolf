@@ -30,8 +30,10 @@ import { useApplyBranding, resolvePublicImageUrl } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { siteLogo } from '../components/themes/sites/siteLogo';
+import { siteLinks } from '../components/themes/sites/siteLinks';
+import { orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineButton, LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
-import { buildEventFacts, lineNavLinks, readableFee } from '../components/themes/line/lineContent';
+import { buildEventFacts, readableFee } from '../components/themes/line/lineContent';
 import { ScorecardFacts } from '../components/themes/line/Scorecard';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { isFeatureEnabled } from '../utils/features';
@@ -130,13 +132,16 @@ export const OrgRegistrationPage: React.FC = () => {
   const waiverEnabled = tournament?.waiver_enabled !== false;
   const isStripeMode = paymentMode === 'platform_collect' || paymentMode === 'client_processor';
 
+  // A waitlisted team pays only if it gets a spot.
+  const nothingDueNow = isOfflineMode || Boolean(tournament && (isAtCapacity(tournament) || isPublicAtCapacity(tournament)) && tournament.waitlist_enabled);
+
   const stepNames = useMemo(() => {
     const names = getStepNames(teamSize, waiverEnabled);
-    if (isOfflineMode && names.length > 0) {
+    if (nothingDueNow && names.length > 0) {
       return [...names.slice(0, -1), 'Review & Confirm'];
     }
     return names;
-  }, [teamSize, isOfflineMode, waiverEnabled]);
+  }, [teamSize, nothingDueNow, waiverEnabled]);
   const totalSteps = stepNames.length;
   const isIndividual = teamSize === 1;
 
@@ -523,12 +528,7 @@ export const OrgRegistrationPage: React.FC = () => {
   const totalAtCapacity = isAtCapacity(tournament);
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
-  const lineLinks = {
-    hub: withPreservedOrgParam('/', lineSearch),
-    event: withPreservedOrgParam(`/${tournament.slug}`, lineSearch),
-    sponsor: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/sponsor`, lineSearch),
-    donate: withPreservedOrgParam(`/${orgSlug}/tournaments/${tournament.slug}/donate`, lineSearch),
-  };
+  const lineLinks = siteLinks(orgSlug, tournament.slug, lineSearch);
   const { url: lineLogoUrl, plate: lineLogoOnPlate } = siteLogo(
     branding.themePackId,
     branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl),
@@ -558,7 +558,8 @@ export const OrgRegistrationPage: React.FC = () => {
             ? 'Players have nothing to fill in or pay yet.'
             : 'Nothing to fill in or pay today.'
           : `Registration for ${tournament.name} is currently closed.`;
-    const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
+    const played = ['live', 'finished'].includes(sitePhase(tournament));
+    const sponsorOn = Boolean(tournament.features?.sponsor_checkout) && !played;
     const donateOn = Boolean(tournament.features?.donations);
     const methods: string[] = [];
     if (!isOfflineMode && tournament.allow_card) methods.push('card online');
@@ -576,7 +577,7 @@ export const OrgRegistrationPage: React.FC = () => {
           logoUrl={lineLogoUrl}
           logoOnPlate={lineLogoOnPlate}
           homeTo={lineLinks.hub}
-          links={lineNavLinks(tournament, lineLinks)}
+          links={siteNav(tournament, lineLinks)}
           backTo={lineLinks.event}
           backLabel={tournament.name}
           eyebrow="Player registration"
@@ -585,7 +586,7 @@ export const OrgRegistrationPage: React.FC = () => {
         >
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
         </LinePageHeader>
-        <main className="line-on-paper st-in py-12 sm:py-16">
+        <main id="content" tabIndex={-1} className="line-on-paper st-in py-12 sm:py-16">
           {!sponsorOn && !donateOn && (
             <div className={`flex flex-wrap gap-4 ${isPreOpen ? 'mb-12' : ''}`}>
               <LineButton to={lineLinks.event} variant="brand">See the event details</LineButton>
@@ -643,9 +644,9 @@ export const OrgRegistrationPage: React.FC = () => {
           orgName={lineOrgName}
           logoUrl={lineLogoUrl}
           logoOnPlate={lineLogoOnPlate}
-          description={organization?.description}
           homeTo={lineLinks.hub}
-          links={lineNavLinks(tournament, lineLinks)}
+          links={siteNav(tournament, lineLinks)}
+          contact={orgContact(organization)}
         />
       </div>
     );
@@ -663,7 +664,7 @@ export const OrgRegistrationPage: React.FC = () => {
             logoUrl={lineLogoUrl}
           logoOnPlate={lineLogoOnPlate}
             homeTo={lineLinks.hub}
-            links={lineNavLinks(tournament, lineLinks)}
+            links={siteNav(tournament, lineLinks)}
             backTo={lineLinks.event}
             backLabel={tournament.name}
             eyebrow={[tournament.event_date ? formatEventDate(tournament.event_date) : null, tournament.location_name]
@@ -1199,10 +1200,10 @@ export const OrgRegistrationPage: React.FC = () => {
                   <div className="st-panel">
                     <div className="st-panel-head mb-6">
                       <h2>
-                        {isOfflineMode ? 'Review & Confirm' : 'Review & Pay'}
+                        {nothingDueNow ? 'Review & Confirm' : 'Review & Pay'}
                       </h2>
                       <p className="text-sm text-neutral-500">
-                        {isOfflineMode
+                        {nothingDueNow
                           ? 'Confirm your registration details'
                           : 'Confirm your details before payment'}
                       </p>
@@ -1627,7 +1628,8 @@ export const OrgRegistrationPage: React.FC = () => {
         logoUrl={lineLogoUrl}
         logoOnPlate={lineLogoOnPlate}
         homeTo={lineLinks.hub}
-        links={lineNavLinks(tournament, lineLinks)}
+        links={siteNav(tournament, lineLinks)}
+        contact={orgContact(organization)}
       />
     </div>
   );

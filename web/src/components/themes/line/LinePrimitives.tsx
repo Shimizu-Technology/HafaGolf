@@ -4,6 +4,7 @@ import { ArrowRight, ChevronLeft } from 'lucide-react';
 import './fonts.css';
 import './line.css';
 import type { LineNavLink } from './lineContent';
+import type { SiteContact } from '../sites/siteModel';
 import { SiteBar, SiteFooter } from '../sites/SiteChrome';
 import '../sites/siteFonts.css';
 import '../sites/site.css';
@@ -89,9 +90,9 @@ export function LineTextLink({ to, children, className = '' }: { to: string; chi
 }
 
 interface LineFooterProps extends LineTopBarProps {
-  description?: string | null;
+  contact?: SiteContact | null;
 }
 
-export function LineFooter({ orgName, logoUrl, logoOnPlate, homeTo, links = [] }: LineFooterProps) {
-  return <SiteFooter orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} links={links} />;
+export function LineFooter({ orgName, logoUrl, logoOnPlate, homeTo, links = [], contact }: LineFooterProps) {
+  return <SiteFooter orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} links={links} contact={contact} />;
 }

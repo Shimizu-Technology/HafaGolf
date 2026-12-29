@@ -4,6 +4,8 @@ import registerShot from '../../assets/platform/register.webp';
 import sponsorShot from '../../assets/platform/sponsor.webp';
 import leaderboardShot from '../../assets/platform/leaderboard.webp';
 import raffleShot from '../../assets/platform/raffle-tv.webp';
+import raffleDraw from '../../assets/platform/raffle-draw.webp';
+import raffleWinners from '../../assets/platform/raffle-winners.webp';
 
 export function TournamentDayFlow() {
   return (
@@ -32,7 +34,7 @@ export function TournamentDayFlow() {
           media={<div className="ph-phone ph-phone--live"><MiniCheckIn /></div>}
         >
           <p>Split the line by last name. Tap a golfer in, and see who still owes a waiver.</p>
-          <p className="ph-hint">This one works. Tap a name.</p>
+          <p className="ph-hint">This one works. Tap Check in.</p>
         </DayStep>
         <DayStep
           when="On the course"
@@ -46,7 +48,7 @@ export function TournamentDayFlow() {
           when="At the banquet"
           title="Draw the raffle on the big screen"
           tone="night"
-          media={<BigScreen src={raffleShot} alt="Raffle board on a projector, drawing a winner for a dinner for four" />}
+          media={<BigScreen src={raffleShot} close={[raffleDraw, raffleWinners]} alt="Raffle board on a projector, drawing a winner for a dinner for four" />}
         >
           <p>Sell tickets at the table, draw on the projector, and let players check their numbers on their phones.</p>
           <p>After, one statement shows what came in from entries, sponsors and raffle sales.</p>

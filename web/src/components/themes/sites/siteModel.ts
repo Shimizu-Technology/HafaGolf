@@ -261,3 +261,52 @@ export function holesTaken(tier: PricedSponsorTier | null, totalHoles: number): 
 
 export type { LineDateParts };
 export { lineDateParts };
+
+/** The event's own pages, in the order someone needs them. Nothing is sold once play starts. */
+export function siteNav(tournament: Tournament, links: Pick<SiteLinks, 'event' | 'sponsor' | 'donate' | 'raffle' | 'leaderboard'>): SiteAction[] {
+  const phase = sitePhase(tournament);
+  const played = phase === 'live' || phase === 'finished';
+  const nav: SiteAction[] = [{ label: 'The event', to: links.event }];
+  if (tournament.features?.sponsor_checkout && !played) nav.push({ label: 'Sponsor', to: links.sponsor });
+  if (tournament.features?.donations) nav.push({ label: 'Donate', to: links.donate });
+  if (hasRaffle(tournament)) nav.push({ label: 'Raffle', to: links.raffle });
+  if (hasLeaderboard(tournament) && played) nav.push({ label: 'Leaderboard', to: links.leaderboard });
+  return nav;
+}
+
+/** When to be there, for the morning itself: "Check-in 7:00 AM, shotgun start 8:30 AM". */
+export function dayTimes(tournament: Tournament): string | null {
+  const checkIn = tournament.check_in_time || tournament.registration_time;
+  const words = [
+    checkIn ? `check-in ${checkIn}` : null,
+    tournament.start_time ? `${tournament.shotgun_start ? 'shotgun start' : 'first tee'} ${tournament.start_time}` : null,
+  ].filter(Boolean).join(', ');
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : null;
+}
+
+/** An all-day entry in Google Calendar, built only from the day, the name and the place on file. */
+export function calendarLink(tournament: Tournament): string | null {
+  const date = lineDateParts(tournament.event_date);
+  if (!date) return null;
+  const day = new Date(`${date.month} ${date.day}, ${date.year} 12:00`);
+  const stamp = (value: Date) => `${value.getFullYear()}${String(value.getMonth() + 1).padStart(2, '0')}${String(value.getDate()).padStart(2, '0')}`;
+  const next = new Date(day);
+  next.setDate(day.getDate() + 1);
+  const query = new URLSearchParams({ action: 'TEMPLATE', text: tournament.name, dates: `${stamp(day)}/${stamp(next)}` });
+  if (tournament.location_name) query.set('location', tournament.location_name);
+  return `https://calendar.google.com/calendar/render?${query}`;
+}
+
+export interface SiteContact {
+  name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  website?: string | null;
+}
+
+/** What an organization publishes about itself. Its own golf address is where the reader already is. */
+export function orgContact(organization?: { contact_phone?: string | null; contact_email?: string | null; website_url?: string | null; primary_host?: string | null } | null): SiteContact {
+  const website = organization?.website_url;
+  const here = Boolean(organization?.primary_host && website?.includes(`//${organization.primary_host}`));
+  return { phone: organization?.contact_phone, email: organization?.contact_email, website: here ? null : website };
+}

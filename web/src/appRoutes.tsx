@@ -274,11 +274,11 @@ function AppLayout() {
             Built by <span className="font-medium">Shimizu Technology</span>
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/privacy" className="hover:text-gray-900 transition-colors duration-200">
+          <a href="/privacy" className="min-w-[44px] text-center hover:text-gray-900 transition-colors duration-200">
             Privacy
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/terms" className="hover:text-gray-900 transition-colors duration-200">
+          <a href="/terms" className="min-w-[44px] text-center hover:text-gray-900 transition-colors duration-200">
             Terms
           </a>
         </div>

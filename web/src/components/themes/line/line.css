@@ -79,6 +79,7 @@ div:has(> [data-line-page]) > [data-public-shell-footer] a:hover { color: #fff; 
 :is([data-line-skin='charity-bright'], [data-line-skin='crest-classic']) :is(.st--light, .st--tint) :is(a, button, summary, input):focus-visible,
 .line-on-paper :is(a, button, summary, input, select, textarea):focus-visible { outline-color: var(--line-brand); }
 .line-btn[aria-disabled='true'], .line-btn:disabled { cursor: not-allowed; opacity: 0.6; transform: none; }
+.line-btn--ghost:disabled { opacity: 1; color: var(--line-muted); }
 .line-btn--accent { background: var(--line-accent); color: var(--line-on-accent); }
 .line-btn--brand { background: var(--line-brand); color: var(--line-on-brand); }
 .line-btn--ghost-light { border: 1.5px solid rgb(255 255 255 / 0.75); color: #fff; }
@@ -95,7 +96,8 @@ div:has(> [data-line-page]) > [data-public-shell-footer] a:hover { color: #fff; 
   .line-link:hover .line-link__arrow { transform: translateX(3px); }
 }
 
-.line-input { width: 100%; min-height: 52px; border: 1.5px solid var(--line-rule-strong); border-radius: min(var(--st-radius), 10px); background: #fff; padding: 0.7rem 0.9rem; font-size: 1.0625rem; color: #17202a; transition: border-color 160ms var(--line-ease-out), box-shadow 160ms var(--line-ease-out); }
+.line-input { width: 100%; min-height: 52px; border: 1.5px solid #75808a; border-radius: min(var(--st-radius), 10px); background: #fff; padding: 0.7rem 0.9rem; font-size: 1.0625rem; color: #17202a; transition: border-color 160ms var(--line-ease-out), box-shadow 160ms var(--line-ease-out); }
+.line-root :is(input, textarea)::placeholder { color: #5f6b76; opacity: 1; }
 .line-input:focus { outline: none; border-color: var(--line-brand); box-shadow: 0 0 0 3px rgb(var(--brand-600-rgb) / 0.2); }
 
 .line-faq summary { cursor: pointer; list-style: none; }

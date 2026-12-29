@@ -146,7 +146,9 @@ export function HoleBoard({ tier, totalHoles, sponsors }: {
   const total = Math.min(36, Math.max(1, totalHoles || 18));
   const holeKnown = sponsors.size > 0;
   const taken = holeKnown ? 0 : holesTaken(tier, total);
+  const open = Array.from({ length: total }, (_, index) => index + 1).filter((hole) => !(sponsors.get(hole) || hole <= taken || tier?.sold_out)).length;
   return (
+    <>
     <ol className="st-holes" aria-label={taken > 0 ? `${total - taken} of ${total} holes open` : `${total} holes`} data-scorecard="holes">
       {Array.from({ length: total }, (_, index) => {
         const hole = index + 1;
@@ -160,6 +162,11 @@ export function HoleBoard({ tier, totalHoles, sponsors }: {
         );
       })}
     </ol>
+    <p className="st-holes-key">
+      {open < total && <span data-taken>Sponsored</span>}
+      {open > 0 && <span>{open === total ? 'All open' : 'Open'}</span>}
+    </p>
+    </>
   );
 }
 

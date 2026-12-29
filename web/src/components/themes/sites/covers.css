@@ -55,6 +55,12 @@
   .sc:not(.sc--program) .sc-when > span { display: inline; }
   .sc:not(.sc--program) .sc-when > span + span::before { content: '· '; }
 }
+.sc-event {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
 .sc-progress {
   width: min(100%, 24rem);
   font-size: 0.95rem;
@@ -99,7 +105,8 @@
 .sc--yardage .sc-title {
   font-family: inherit;
   font-weight: 750;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
+  word-spacing: 0.03em;
   line-height: 0.96;
   font-size: 2.6rem;
 }
@@ -175,12 +182,16 @@
   margin-top: -1px;
   background: #fff;
 }
-.sc-callouts > [data-spot='turn'] {
+.sc-callouts > :is([data-spot='turn'], [data-spot='tee']) {
   transform: translate(calc(-100% - 1.6rem), -50%);
 }
-.sc-callouts > [data-spot='turn']::before {
+.sc-callouts > :is([data-spot='turn'], [data-spot='tee'])::before {
   right: auto;
   left: 100%;
+}
+@container cover (min-width: 760px) {
+  .sc-callouts > [data-spot='tee'] { transform: translate(1.6rem, -50%); }
+  .sc-callouts > [data-spot='tee']::before { right: 100%; left: auto; }
 }
 .sc-callouts dt {
   font-size: 0.875rem;
@@ -235,7 +246,7 @@
   }
   .sc-callouts dd { font-size: 1.6rem; }
   /* The figures below the opening already carry these. */
-  :is(.sc--yardage, .sc--board) .sc-terms { display: none; }
+  :is(.sc--yardage, .sc--board) .sc-terms:not([data-today]) { display: none; }
 }
 /* On a tablet the hole is too narrow to pin labels to, so they sit under it. */
 @container cover (min-width: 760px) and (max-width: 1039px) {
@@ -260,16 +271,17 @@
 .sc--flag .sc-text {
   display: grid;
   gap: 0.7rem;
-  padding: calc(74cqw - 4.25rem) 0 2rem;
+  padding: calc(64cqw - 4.25rem) 0 2rem;
 }
 .sc--flag .sc-title {
   font-family: inherit;
   font-weight: 800;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
+  word-spacing: 0.03em;
   line-height: 0.9;
   font-size: 3.15rem;
 }
-.sc--flag .sc-title[data-step='s'] { font-size: 4.5rem; }
+.sc--flag .sc-title[data-step='s'] { font-size: 4.1rem; }
 .sc--flag .sc-title[data-step='m'] { font-size: 3.7rem; }
 .sc--flag .sc-title[data-step='xl'] { font-size: 2.3rem; line-height: 0.96; }
 .sc--flag :is(.sc-lead, .sc-when) {
@@ -299,13 +311,13 @@
   content: '';
   position: absolute;
   inset: -1px 0 -2px;
-  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 60%, rgb(var(--brand-600-rgb) / 0.88) 80%, var(--sea) 99%);
+  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 52%, rgb(var(--brand-600-rgb) / 0.9) 70%, var(--sea) 92%);
 }
 .sc-flag {
-  --u: 0.98cqw;
+  --u: 0.84cqw;
   position: absolute;
   left: var(--tx);
-  top: 72%;
+  top: 62%;
   width: 0;
   height: 0;
 }
@@ -379,7 +391,7 @@
     background: url('../../../assets/course/cove-wide.webp') center / 100% 100%;
   }
   .sc-sea-art::before {
-    background: linear-gradient(98deg, var(--sea) 4%, rgb(var(--brand-600-rgb) / 0.86) 30%, rgb(var(--brand-600-rgb) / 0.3) 52%, rgb(var(--brand-600-rgb) / 0) 66%);
+    background: linear-gradient(rgb(var(--brand-700-rgb) / 0.85), rgb(var(--brand-700-rgb) / 0) 15%), linear-gradient(98deg, var(--sea) 4%, rgb(var(--brand-600-rgb) / 0.86) 30%, rgb(var(--brand-600-rgb) / 0.3) 52%, rgb(var(--brand-600-rgb) / 0) 66%);
   }
   .sc-flag { --u: 0.45cqw; left: var(--wx); top: var(--wy); }
 }
@@ -520,18 +532,22 @@
 .sc-routing {
   position: relative;
   z-index: 1;
-  margin-top: -5rem !important;
+  display: flow-root;
+  overflow: hidden;
+  margin-top: 0.75rem !important;
 }
 .sc-routing-art {
   position: relative;
   aspect-ratio: 900 / 1400;
+  /* On a phone the course backs up the crest, so its empty ends stay out of view. */
+  margin-block: -20cqw;
 }
 .sc-routing-image {
   position: absolute;
   inset: 0;
   background: rgb(var(--brand-700-rgb));
-  -webkit-mask-image: linear-gradient(transparent 2%, #000 24%);
-  mask-image: linear-gradient(transparent 2%, #000 24%);
+  -webkit-mask-image: linear-gradient(transparent 13%, #000 30%);
+  mask-image: linear-gradient(transparent 13%, #000 30%);
   isolation: isolate;
 }
 /* The aerial keeps its light and shade and takes the brand's own colour. */
@@ -572,6 +588,11 @@
   background: rgb(var(--accent-500-rgb));
   color: rgb(var(--brand-950-rgb));
   font: 700 0.875rem/1 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+}
+/* Hole 11 is at the edge of a phone, so its flag flies the other way. */
+.sc-routing-flags > :nth-child(11) i {
+  right: 2px;
+  left: auto;
 }
 .sc--board figcaption {
   position: absolute;
@@ -618,7 +639,8 @@
   .sc--board .sc-title[data-step='xl'] { font-size: clamp(3rem, 4.6cqw, 4.4rem) !important; }
   .sc--board :is(.sc-when, .sc-lead) { font-size: 1.2rem; }
   .sc-routing { position: absolute; top: 0; right: 0; width: 71%; margin-top: 0 !important; }
-  .sc-routing-art { aspect-ratio: 2000 / 1200; }
+  .sc-routing-art { aspect-ratio: 2000 / 1200; margin-block: 0; }
+  .sc-routing-flags > :nth-child(11) i { left: 2px; right: auto; }
   .sc-routing-image {
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 78%, transparent);
     mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 78%, transparent);
