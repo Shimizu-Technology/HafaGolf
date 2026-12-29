@@ -83,7 +83,7 @@ function YardageCover({ title, edition, statusText, date, venue, lead, facts, pr
         </div>
         <figure className="sc-plan">
           <div className="sc-plan-art">
-            <svg viewBox="0 0 100 129.6" preserveAspectRatio="none" aria-hidden="true">
+            <svg viewBox="0 0 100 129.6" aria-hidden="true">
               <path d={YARDAGE_HOLE.flight} pathLength={1} className="sc-flight" />
             </svg>
             <span aria-hidden="true" className="sc-ball" style={{ left: `${YARDAGE_HOLE.tee[0]}%`, top: `${YARDAGE_HOLE.tee[1]}%` }} />
@@ -166,8 +166,8 @@ function ProgramCover({ title, edition, statusText, date, venue, lead, progress,
           {venue && <p className="sc-venue">{venue}</p>}
           {lead && <p className="sc-lead">{lead}</p>}
           <Status text={statusText} />
-          {actions && <div className="sc-actions">{actions}</div>}
           <CoverProgress progress={progress} />
+          {actions && <div className="sc-actions">{actions}</div>}
         </div>
       </div>
     </header>

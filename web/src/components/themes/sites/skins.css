@@ -33,6 +33,8 @@
   --line-paper-alt: #eaf5fb;
   --line-ink: #0e2540;
   --line-muted: #40566d;
+  --line-rule: rgb(14 37 64 / 0.18);
+  --line-rule-strong: rgb(14 37 64 / 0.34);
   --line-accent: rgb(var(--accent-600-rgb));
   --line-on-accent: rgb(var(--accent-foreground-rgb));
   --line-display: 'Poster', 'Poster Fallback', Arial, sans-serif;
@@ -61,5 +63,14 @@
   --line-paper-alt: #eceae7;
   --line-ink: #1c1417;
   --line-muted: #5a5054;
+  --line-rule: rgb(28 20 23 / 0.16);
+  --line-rule-strong: rgb(28 20 23 / 0.32);
+  --line-accent: rgb(var(--accent-500-rgb));
+  --line-accent-soft: rgb(var(--accent-500-rgb) / 0.5);
+  --line-on-accent: rgb(var(--brand-950-rgb));
+  --line-display: 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  --line-text: 'Line Text', 'Line Text Fallback', Arial, sans-serif;
+  --line-display-case: uppercase;
+  --line-display-tracking: -0.005em;
   --st-radius: 2px;
 }

@@ -15,7 +15,7 @@ export function LineClosedPage({ skin, page, orgName, logoUrl, logoOnPlate, home
   return (
     <div className="line-root st-root flex flex-1 flex-col" data-line-skin={skin} data-line-page={page}>
       <LinePageHeader orgName={orgName} logoUrl={logoUrl} logoOnPlate={logoOnPlate} homeTo={homeTo} title={title} links={links} />
-      <main className="line-on-paper mx-auto w-full max-w-6xl flex-1 px-5 py-12 sm:px-8 sm:py-16">
+      <main className="line-on-paper st-in flex-1 py-12 sm:py-16">
         <p className="line-section-rule max-w-xl border-[color:var(--line-rule)] pt-5 text-lg">{message}</p>
         <LineButton to={backTo} variant="brand" className="mt-6">Back to Tournament</LineButton>
       </main>

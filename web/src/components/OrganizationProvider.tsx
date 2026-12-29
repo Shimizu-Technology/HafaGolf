@@ -4,6 +4,7 @@ import { useOrganizationStore } from '../stores/organizationStore';
 import { api } from '../services/api';
 import type { Organization } from '../stores/organizationStore';
 import { OffseasonPage } from '../pages/OffseasonPage';
+import { PublicMessage } from './themes/sites/PublicMessage';
 import { AlertTriangle } from 'lucide-react';
 import { isPlatformConsolePath } from '../utils/adminRoutes';
 import { useApplyBranding } from '../utils/branding';
@@ -210,9 +211,19 @@ export function OrganizationProvider({
     };
   }, [explicitSlug, fallbackPath, mode, navigate, publicTargetKey, setError, setLoading, setOrganization]);
 
-  if (mode === 'admin' ? adminLoading : publicLoading) {
+  if (mode === 'public' && publicLoading) return <PublicMessage loading title="Loading" />;
+
+  if (mode === 'public' && publicError) {
     return (
-      <div data-static-flow={mode === 'admin' ? true : undefined} role="status" className="min-h-screen flex items-center justify-center bg-gray-50">
+      <PublicMessage title="Organization Not Found">
+        We could not find an organization for this address. Check the link, or contact your event organizer.
+      </PublicMessage>
+    );
+  }
+
+  if (mode === 'admin' && adminLoading) {
+    return (
+      <div data-static-flow role="status" className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600 mx-auto"></div>
           <p className="mt-4 text-gray-600">Loading...</p>
@@ -221,7 +232,7 @@ export function OrganizationProvider({
     );
   }
 
-  if (mode === 'admin' ? adminError : publicError) {
+  if (mode === 'admin' && adminError) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100">
         <div className="text-center max-w-md mx-auto px-6">
@@ -229,18 +240,14 @@ export function OrganizationProvider({
             <AlertTriangle className="w-10 h-10 text-red-500" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900 mb-3">
-            {mode === 'admin' ? 'Unable to Load Organizations' : 'Organization Not Found'}
+            Unable to Load Organizations
           </h1>
           <p className="text-gray-500 mb-8 leading-relaxed">
-            {mode === 'admin'
-              ? adminError
-              : 'We could not find an organization configured for this address. Check the URL or contact your event organizer.'}
+            {adminError}
           </p>
           <button
             onClick={() => {
-              if (mode === 'public') {
-                navigate('/');
-              } else if (explicitSlug) {
+              if (explicitSlug) {
                 navigate('/admin');
               } else {
                 setAdminResolution(null);
@@ -248,7 +255,7 @@ export function OrganizationProvider({
             }}
             className="min-h-[48px] rounded-xl bg-brand-600 px-6 py-3 font-semibold text-brand-foreground shadow-lg hover:bg-brand-700"
           >
-            {mode === 'admin' ? (explicitSlug ? 'Back to dashboard' : 'Try again') : 'Go home'}
+            {explicitSlug ? 'Back to dashboard' : 'Try again'}
           </button>
         </div>
       </div>

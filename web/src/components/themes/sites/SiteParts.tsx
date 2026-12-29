@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Flag, Plus } from 'lucide-react';
 import { api, type PricedSponsorTier, type StoryPhoto, type Tournament } from '../../../services/api';
 import { resolvePublicImageUrl } from '../../../utils/branding';
 import { withPreservedOrgParam } from '../../../utils/homepageConfig';
@@ -135,24 +135,24 @@ export function Tiers({ tiers }: { tiers: PricedSponsorTier[] }) {
   );
 }
 
-/** Every tee box, with the sponsored ones marked. */
+/** Every tee box, with the sponsored ones marked. When only the count is known, the boxes carry no numbers. */
 export function HoleBoard({ tier, totalHoles, sponsors }: {
   tier: PricedSponsorTier | null;
   totalHoles?: number | null;
   sponsors: Map<number, string>;
 }) {
   const total = Math.min(36, Math.max(1, totalHoles || 18));
-  const named = sponsors.size > 0;
-  const taken = named ? 0 : holesTaken(tier, total);
+  const holeKnown = sponsors.size > 0;
+  const taken = holeKnown ? 0 : holesTaken(tier, total);
   return (
-    <ol className="st-holes" aria-label={`${total} holes`} data-scorecard="holes">
+    <ol className="st-holes" aria-label={taken > 0 ? `${total - taken} of ${total} holes open` : `${total} holes`} data-scorecard="holes">
       {Array.from({ length: total }, (_, index) => {
         const hole = index + 1;
         const sponsor = sponsors.get(hole);
         const isTaken = Boolean(sponsor) || index < taken;
         return (
           <li key={hole} data-taken={isTaken || undefined}>
-            <b>{hole}</b>
+            {taken > 0 ? <Flag className="h-6 w-6" aria-label={isTaken ? 'Taken' : 'Open'} /> : <b>{hole}</b>}
             {sponsor && <span>{sponsor}</span>}
           </li>
         );
@@ -193,8 +193,8 @@ export function Ways({ ways }: { ways: Way[] }) {
   );
 }
 
-export function SponsorWall({ tournament, featuredOnly = false }: { tournament: Tournament; featuredOnly?: boolean }) {
-  const groups = sponsorGroups(tournament);
+export function SponsorWall({ tournament, featuredOnly = false, skipHoles = false }: { tournament: Tournament; featuredOnly?: boolean; skipHoles?: boolean }) {
+  const groups = sponsorGroups(tournament).filter((group) => !skipHoles || group.key !== 'hole');
   const shown = featuredOnly ? groups.slice(0, 1) : groups;
   return (
     <div className="st-wall" data-testid="sponsor-wall">

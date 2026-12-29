@@ -114,7 +114,7 @@ export function formatExplainer(tournament: Tournament): string[] {
     );
   }
   if (tournament.shotgun_start) {
-    lines.push('Shotgun start: every team tees off at the same time, each from its own hole, and plays the full round.');
+    lines.push(`Shotgun start: every ${size > 1 ? 'team' : 'group'} tees off at the same time, each from its own hole, and plays the full round.`);
   }
   return lines;
 }
@@ -162,7 +162,7 @@ export function buildFaq(
     const parts: string[] = [];
     if (size > 1) parts.push(`Teams of ${size}.`);
     if (tournament.max_capacity) parts.push(`The field is limited to ${tournament.max_capacity} ${capacityUnitLabel(tournament)}.`);
-    faq.push({ question: 'How big is a team?', answer: parts.join(' ') });
+    faq.push({ question: size > 1 ? 'How big is a team?' : 'How many can play?', answer: parts.join(' ') });
   }
 
   const methods: string[] = [];

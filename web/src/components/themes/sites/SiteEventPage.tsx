@@ -26,6 +26,7 @@ import {
 } from './SiteParts';
 import {
   feeItems,
+  holeSponsorNames,
   lineDateParts,
   siteActions,
   sitePhase,
@@ -52,7 +53,7 @@ export interface SiteOrg {
 const DARK_COVER: Record<ThemePackId, boolean> = {
   'default-clean': false,
   'charity-bright': true,
-  'memorial-formal': true,
+  'memorial-formal': false,
   'crest-classic': true,
 };
 
@@ -119,6 +120,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const statusText = siteStatusText(tournament, status, phase);
   const actions = siteActions(tournament, links, phase);
   const facts = on('key_stats_bar') ? buildEventFacts(tournament) : [];
+  const details = facts.length > 0 || on('event_details_card') ? buildEventFacts(tournament) : [];
   const nav = siteNav(tournament, links);
   const logo = siteLogo(pack.id, homepageConfig.logo_display === 'none' ? null : logoUrl, homepageConfig.logo_display === 'none' ? null : reversedLogoUrl);
   const mission = organization?.settings?.homepage_mission || organization?.description || null;
@@ -147,13 +149,13 @@ export function SiteEventPage(props: SiteEventPageProps) {
     showContact: on('contact_bar'),
   });
   const sponsorTitle = tournament.sponsor_wall_title?.trim() || 'Our sponsors';
-  const holeSponsors = new Map((tournament.sponsors || []).filter((sponsor) => sponsor.hole_number != null).map((sponsor) => [sponsor.hole_number!, sponsor.name]));
+  const holeSponsors = holeSponsorNames(tournament);
   const showTiers = sponsorOn && phase !== 'finished' && tiers.length > 0 && on('action_cards');
   const sponsorAction: SiteAction = { label: 'Choose a sponsorship', to: links.sponsor };
   const support = visibleWays.filter((way) => way.key === 'give' || way.key === 'raffle');
 
-  const wall = (ground: 'light' | 'tint' | 'dark') => sponsored && (
-    <SiteSection id="partners" title={sponsorTitle} ground={ground} className="st-partners"><SponsorWall tournament={tournament} /></SiteSection>
+  const wall = (ground: 'light' | 'tint' | 'dark', skipHoles = false) => sponsored && (!skipHoles || sponsorGroups(tournament).some((group) => group.key !== 'hole')) && (
+    <SiteSection id="partners" title={sponsorTitle} ground={ground} className="st-partners"><SponsorWall tournament={tournament} skipHoles={skipHoles} /></SiteSection>
   );
   const questions = (ground: 'light' | 'tint') => faq.length > 0 && (
     <SiteSection id="questions" title="Good to know" ground={ground} className="st-questions"><Questions items={faq} /></SiteSection>
@@ -219,11 +221,11 @@ export function SiteEventPage(props: SiteEventPageProps) {
             {schedule.length > 0 && <Schedule items={schedule} />}
           </SiteSection>
         )}
-        {(tournament.format_name || facts.length > 0) && (
+        {(tournament.format_name || details.length > 0) && (
           <SiteSection id="play" title="Details of play" ground="dark">
             <dl className="st-details">
               {tournament.format_name && <div><dt>Format</dt><dd>{tournament.format_name}</dd></div>}
-              {facts.filter((item) => item.label !== 'Date' && item.label !== 'Format').map((item) => (
+              {details.filter((item) => item.label !== 'Date' && item.label !== 'Format').map((item) => (
                 <div key={item.label}><dt>{item.label}</dt><dd>{[item.value, item.detail].filter(Boolean).join(' ')}</dd></div>
               ))}
               {included.length > 0 && <div><dt>Entry includes</dt><dd>{included.join(', ')}</dd></div>}
@@ -278,7 +280,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
-        {wall('tint')}
+        {wall('tint', holeSponsors.size > 0 && phase !== 'finished')}
         {support.length > 0 && <SiteSection id="support" title={support[0].key === 'give' ? "Can't play? Give." : 'Raffle'} ground="dark"><Ways ways={support} /></SiteSection>}
         {questions('light')}
       </>
@@ -306,7 +308,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
       <SiteFooter
         orgName={orgName}
         logoUrl={logo.url}
-        logoOnPlate={pack.id === 'default-clean' || logo.plate}
+        logoOnPlate={logo.plate}
         homeTo={links.hub}
         links={nav}
         contact={on('contact_bar') ? contact : null}
@@ -389,7 +391,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
       <SiteFooter
         orgName={orgName}
         logoUrl={logo.url}
-        logoOnPlate={pack.id === 'default-clean' || logo.plate}
+        logoOnPlate={logo.plate}
         homeTo={homeTo}
         links={nav}
         contact={{ phone: organization.contact_phone, email: organization.contact_email, website: organization.website_url }}

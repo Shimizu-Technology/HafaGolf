@@ -32,6 +32,8 @@ export function sitePhase(tournament: Tournament, status: TournamentPublicStatus
   return 'closed';
 }
 
+export const isEventDay = (tournament: Tournament) => tournament.status === 'in_progress';
+
 const hasLeaderboard = (tournament: Tournament) => Boolean(tournament.features?.live_scoring);
 const hasRaffle = (tournament: Tournament) => Boolean(tournament.raffle_enabled);
 
@@ -181,6 +183,12 @@ export function sponsorGroups(tournament: Tournament): SponsorGroup[] {
     group.sponsors.sort((a, b) => (a.hole_number ?? 0) - (b.hole_number ?? 0) || a.name.localeCompare(b.name));
   }
   return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key));
+}
+
+/** Sponsors with a hole of their own, by hole number. */
+export function holeSponsorNames(tournament: Tournament): Map<number, string> {
+  if (tournament.show_public_sponsors === false) return new Map();
+  return new Map((tournament.sponsors || []).filter((sponsor) => sponsor.hole_number != null).map((sponsor) => [sponsor.hole_number!, sponsor.name]));
 }
 
 /** How many tee boxes to mark as taken, from the hole tier's own counts. */

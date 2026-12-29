@@ -58,7 +58,7 @@
   background: rgb(var(--accent-400-rgb));
 }
 .sc figcaption {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 
 /* ------------------------------------------------ yardage book */
@@ -114,10 +114,9 @@
 .sc-flight {
   fill: none;
   stroke: #fff;
-  stroke-width: 2.5px;
-  vector-effect: non-scaling-stroke;
+  stroke-width: 0.6;
   stroke-linecap: round;
-  stroke-dasharray: 1;
+  stroke-dasharray: 1 1;
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.55));
 }
 .sc-ball,
@@ -183,7 +182,7 @@
 }
 .sc--yardage figcaption {
   position: absolute;
-  right: 0.75rem;
+  left: 0.9rem;
   bottom: 0.6rem;
   color: #fff;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
@@ -201,6 +200,7 @@
     padding: 2rem 0 3.5rem;
   }
   .sc--yardage .sc-title { font-size: clamp(3.2rem, 6cqw, 5.4rem) !important; }
+  .sc--yardage .sc-title[data-step='s'] { font-size: clamp(4rem, 8.2cqw, 7.4rem) !important; }
   .sc--yardage .sc-title[data-step='l'] { font-size: clamp(2.7rem, 5.1cqw, 4.6rem) !important; }
   .sc--yardage .sc-title[data-step='xl'] { font-size: clamp(2.2rem, 3.8cqw, 3.4rem) !important; }
   .sc--yardage :is(.sc-edition, .sc-when, .sc-lead) { font-size: 1.2rem; }
@@ -224,13 +224,10 @@
   color: #fff;
   font-family: 'Poster', 'Poster Fallback', Arial, sans-serif;
 }
-.sc--flag .sc-in {
-  min-height: 47rem;
-}
 .sc--flag .sc-text {
   display: grid;
-  gap: 0.8rem;
-  padding-top: 1.35rem;
+  gap: 0.7rem;
+  padding: calc(74cqw - 4.25rem) 0 2rem;
 }
 .sc--flag .sc-title {
   font-family: inherit;
@@ -261,23 +258,21 @@
 }
 .sc-sea-art {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  aspect-ratio: 900 / 1250;
-  background: url('../../../assets/course/cove-tall.webp') center bottom / 100% auto;
+  inset: 0 0 auto;
+  aspect-ratio: 900 / 800;
+  background: url('../../../assets/course/cove-tall.webp') 50% 31% / 100% auto;
 }
 .sc-sea-art::before {
   content: '';
   position: absolute;
   inset: -1px 0 0;
-  background: linear-gradient(var(--sea) 0%, rgb(var(--brand-600-rgb) / 0.9) 14%, rgb(var(--brand-600-rgb) / 0.35) 38%, rgb(var(--brand-600-rgb) / 0) 52%);
+  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 70%, var(--sea) 100%);
 }
 .sc-flag {
-  --u: 1cqw;
+  --u: 0.98cqw;
   position: absolute;
   left: var(--tx);
-  top: var(--ty);
+  top: 72%;
   width: 0;
   height: 0;
 }
@@ -286,7 +281,7 @@
   bottom: 0;
   left: -3px;
   width: 6px;
-  height: calc(60 * var(--u));
+  height: calc(45 * var(--u));
   border-radius: 3px;
   background: linear-gradient(90deg, #fff 45%, #c9d3dc);
 }
@@ -303,7 +298,7 @@
 }
 .sc-flag-cloth {
   position: absolute;
-  bottom: calc(29 * var(--u));
+  bottom: calc(14.5 * var(--u));
   right: 2px;
   width: calc(46 * var(--u));
   height: calc(30.5 * var(--u));
@@ -336,7 +331,9 @@
 .sc-flag-cloth strong { font-size: calc(19 * var(--u)); font-weight: 800; }
 @container cover (min-width: 760px) {
   .sc--flag .sc-in { min-height: clamp(38rem, 54cqw, 52rem); }
-  .sc--flag .sc-text { gap: 1.1rem; width: 50%; padding-top: clamp(2.5rem, 7cqw, 6rem); padding-bottom: 3rem; }
+  .sc--flag .sc-text { gap: 1.1rem; width: 50%; padding: clamp(2.5rem, 7cqw, 6rem) 0 3rem; }
+  .sc-flag-pole { height: calc(60 * var(--u)); }
+  .sc-flag-cloth { bottom: calc(29 * var(--u)); }
   .sc--flag .sc-title { font-size: clamp(4rem, 8.6cqw, 8rem) !important; }
   .sc--flag .sc-title[data-step='l'] { font-size: clamp(3.4rem, 6.2cqw, 6rem) !important; }
   .sc--flag .sc-title[data-step='xl'] { font-size: clamp(2.6rem, 4.4cqw, 4.2rem) !important; }
@@ -355,27 +352,27 @@
 
 /* ------------------------------------------------ the program */
 .sc--program {
-  background: rgb(var(--brand-950-rgb));
-  color: #fbf7ee;
+  background: #f0e3c8;
+  color: rgb(var(--brand-950-rgb));
   font-family: 'Program Text', 'Program Text Fallback', Georgia, serif;
   text-align: center;
 }
+/* Taller than the opening, so the horizon sits under the words and the light falls on the actions. */
 .sc-dawn {
   position: absolute;
-  inset: 0;
+  inset: 0 0 -28%;
   z-index: 0;
-  background: url('../../../assets/course/horizon-tall.webp') center / cover;
+  background: url('../../../assets/course/horizon-tall.webp') center top / cover;
 }
 .sc-dawn::after {
   content: '';
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(rgb(var(--brand-950-rgb) / 0.86), rgb(var(--brand-950-rgb) / 0.62) 34%, rgb(var(--brand-950-rgb) / 0.3) 56%, rgb(var(--brand-950-rgb) / 0.88) 92%);
+  background: linear-gradient(rgb(251 245 230 / 0.78), rgb(251 243 224 / 0.62) 38%, rgb(251 243 224 / 0.2) 56%, rgb(251 243 224 / 0) 66%);
 }
 .sc--program .sc-in {
   display: flex;
-  min-height: 44rem;
+  min-height: 43rem;
   flex-direction: column;
 }
 .sc--program .sc-text {
@@ -383,13 +380,11 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.85rem;
-  padding: 2rem 0 3rem;
+  gap: 0.8rem;
+  padding: 2.25rem 0 3rem;
 }
 .sc--program .sc-edition {
   font-size: 1.25rem;
-  color: rgb(var(--accent-300-rgb));
 }
 .sc--program .sc-title {
   font-family: inherit;
@@ -421,18 +416,20 @@
   width: 9rem;
   height: 5px;
   margin: 0.5rem 0 0.35rem;
-  border-block: 1px solid rgb(var(--accent-400-rgb));
+  border-block: 1px solid rgb(var(--accent-700-rgb));
 }
 .sc--program .sc-when { font-size: 1.4rem; line-height: 1.25; }
 .sc--program .sc-venue,
 .sc--program .sc-lead { font-size: 1.2rem; line-height: 1.4; max-width: 34ch; }
-.sc--program .sc-status { font-size: 1.125rem; font-weight: 500; color: rgb(var(--accent-300-rgb)); }
+.sc--program .sc-status { font-size: 1.2rem; font-weight: 600; }
 .sc--program .sc-status > span { display: none; }
-.sc--program .sc-actions { justify-content: center; margin-top: 0.6rem; }
-.sc--program .sc-progress { font-size: 1.05rem; }
+.sc--program .sc-actions { justify-content: center; margin-top: auto; padding-top: 2.5rem; }
+.sc--program .sc-progress { width: min(100%, 18rem); font-size: 1.1rem; }
+.sc--program .sc-progress span { background: rgb(var(--brand-800-rgb)); }
 @container cover (min-width: 760px) {
   .sc-dawn { background-image: url('../../../assets/course/horizon-wide.webp'); }
-  .sc--program .sc-in { min-height: clamp(40rem, 52cqw, 50rem); }
+  .sc--program .sc-in { min-height: clamp(43rem, 56cqw, 54rem); }
+  .sc--program .sc-text { padding: clamp(2rem, 3.4cqw, 3.5rem) 0 3.5rem; }
   .sc-honoree { font-size: clamp(3.6rem, 6.4cqw, 6rem); }
   [data-step='l'] > .sc-honoree { font-size: clamp(3rem, 5.2cqw, 4.9rem); }
   [data-step='xl'] > .sc-honoree { font-size: clamp(2.4rem, 3.8cqw, 3.6rem); }
@@ -533,7 +530,7 @@
   place-items: center;
   background: rgb(var(--accent-500-rgb));
   color: rgb(var(--brand-950-rgb));
-  font: 700 0.8125rem/1 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
+  font: 700 0.875rem/1 'Crest Display', 'Crest Display Fallback', 'Arial Narrow', sans-serif;
 }
 .sc--board figcaption {
   position: absolute;
@@ -569,17 +566,19 @@
 .sc-slats .sc-slat-detail { font: 500 0.9rem/1.35 'Line Text', 'Line Text Fallback', Arial, sans-serif; color: rgb(255 255 255 / 0.82); }
 @container cover (min-width: 760px) {
   .sc--board .sc-in { min-height: clamp(36rem, 49cqw, 47rem); }
-  .sc--board .sc-text { width: 46%; gap: 1.15rem; padding: clamp(2rem, 4cqw, 3.5rem) 0 3rem; }
+  .sc--board .sc-text { width: 44%; gap: 1.15rem; padding: clamp(2rem, 4cqw, 3.5rem) 0 3rem; }
   .sc-crest { width: 8rem; height: 8rem; }
   .sc--board .sc-title { font-size: clamp(4.4rem, 7.8cqw, 7rem) !important; }
   .sc--board .sc-title[data-step='l'] { font-size: clamp(3.8rem, 6.4cqw, 5.8rem) !important; }
   .sc--board .sc-title[data-step='xl'] { font-size: clamp(3rem, 4.6cqw, 4.4rem) !important; }
   .sc--board :is(.sc-when, .sc-lead) { font-size: 1.2rem; }
-  .sc-routing { position: absolute; top: 0; right: 0; width: 84%; margin-top: 0 !important; }
+  .sc-routing { position: absolute; top: 0; right: 0; width: 71%; margin-top: 0 !important; }
   .sc-routing-art { aspect-ratio: 2000 / 1200; }
   .sc-routing-image {
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 46%);
-    mask-image: linear-gradient(90deg, transparent, #000 46%);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 78%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 34%), linear-gradient(#000 78%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
   }
   .sc-routing-image::before { background-image: url('../../../assets/course/routing-wide.webp'); }
   .sc-routing-flags > span { left: var(--wx); top: var(--wy); height: 40px; margin-top: -40px; }
@@ -604,5 +603,5 @@
 @keyframes sc-flight { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes sc-land { from { opacity: 0; transform: scale(2); } }
 @keyframes sc-unfurl { from { opacity: 0.4; transform: scaleX(0.08) skewY(7deg); } 60% { transform: scaleX(1.04) skewY(-1.5deg); } }
-@keyframes sc-dawn { from { opacity: 0.12; } }
+@keyframes sc-dawn { from { opacity: 0.15; } }
 @keyframes sc-flags-up { from { opacity: 0; transform: scaleY(0); } }

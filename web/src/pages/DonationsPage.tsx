@@ -1,23 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronLeft,
-  DollarSign,
-  Heart,
   Loader2,
-  MessageSquareHeart,
-  ShieldCheck,
-  Users,
 } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
-import { PublicHero } from '../components/PublicHero';
 import { api, DonationSummaryResponse, Tournament } from '../services/api';
 import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
 import { formatDate, formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
@@ -160,16 +154,7 @@ export function DonationsPage() {
     }
   };
 
-  if (orgLoading || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-600 mx-auto" />
-          <p className="mt-4 text-sm text-neutral-500">Loading donations...</p>
-        </div>
-      </div>
-    );
-  }
+  if (orgLoading || loading) return <PublicMessage loading title="Loading donations" />;
 
   const backHref = tournament ? `/${tournament.slug}` : '/';
   const logo = siteLogo(pack.id, branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl), branding.reversedLogoUrl);
@@ -197,19 +182,9 @@ export function DonationsPage() {
 
   if (error || !tournament || !summary) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50 px-6">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-200 p-8 text-center shadow-sm">
-          <AlertCircle className="w-10 h-10 text-neutral-300 mx-auto mb-4" />
-          <h1 className="text-xl font-semibold text-neutral-900">Unable to Load Donations</h1>
-          <p className="mt-2 text-sm text-neutral-600">{error || 'Tournament not found.'}</p>
-          <Link
-            to="/"
-            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-brand-600 text-brand-foreground hover:bg-brand-700 transition-colors"
-          >
-            Back to Events
-          </Link>
-        </div>
-      </div>
+      <PublicMessage title="Unable to Load Donations" action={{ label: 'Back to events', to: withPreservedOrgParam('/', search) }}>
+        {error || 'Tournament not found.'}
+      </PublicMessage>
     );
   }
 
@@ -241,7 +216,7 @@ export function DonationsPage() {
         subtitle={`Make a direct donation to ${orgName}.`}
       />
 
-      <main className="line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+      <main className="line-on-paper st-in py-12 sm:py-16">
         {checkoutState === 'success' && (
           <div role="status" className="mb-10 flex items-start gap-3 border-l-2 border-[color:var(--line-brand)] pl-4">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--line-brand)]" aria-hidden="true" />
@@ -285,7 +260,7 @@ export function DonationsPage() {
 
             <fieldset className="mt-6 border-0 p-0">
               <legend className="line-label line-muted">Select an amount</legend>
-              <div className="mt-3 grid grid-cols-3 border-l border-t border-[color:var(--line-rule-strong)] sm:grid-cols-5">
+              <div className="mt-3 grid grid-cols-6 border-l border-t border-[color:var(--line-rule-strong)] sm:grid-cols-5">
                 {PRESET_AMOUNTS_CENTS.map((cents) => {
                   const active = selectedPresetCents === cents;
                   return (
@@ -297,7 +272,7 @@ export function DonationsPage() {
                         setSelectedPresetCents(cents);
                         setCustomDollars('');
                       }}
-                      className={`line-num min-h-[56px] border-b border-r border-[color:var(--line-rule-strong)] text-2xl transition-colors duration-150 ${
+                      className={`line-num col-span-2 min-h-[56px] [&:nth-child(n+4)]:col-span-3 sm:!col-span-1 border-b border-r border-[color:var(--line-rule-strong)] text-2xl transition-colors duration-150 ${
                         active
                           ? 'bg-[color:var(--line-brand)] text-white'
                           : 'bg-white/70 text-[color:var(--line-ink)] [@media(hover:hover)]:hover:bg-white'

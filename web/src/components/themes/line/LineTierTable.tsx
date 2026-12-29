@@ -23,7 +23,7 @@ function playerSpots(tier: PricedSponsorTier): string | null {
 /** Sponsor tiers as one ruled scorecard list instead of a stack of cards. */
 export function LineTierTable({ tiers, renderAction, showBenefits = true }: LineTierTableProps) {
   const cols = renderAction
-    ? 'lg:grid-cols-[minmax(0,1.6fr)_8rem_8rem_7rem_12rem]'
+    ? 'lg:grid-cols-[minmax(0,1.6fr)_8rem_8rem_7rem_13rem]'
     : 'lg:grid-cols-[minmax(0,1.6fr)_9rem_9rem_8rem]';
   return (
     <div data-scorecard="tiers" className="border-t-2 border-[color:var(--line-brand)]">
@@ -54,11 +54,11 @@ export function LineTierTable({ tiers, renderAction, showBenefits = true }: Line
               <p className="line-num m-0 self-start text-right text-3xl text-[color:var(--line-brand)] lg:order-4 lg:self-center">
                 {formatCurrencyCents(tier.price_cents)}
               </p>
-              <p className="col-span-2 m-0 text-sm lg:order-2 lg:col-span-1">
+              <p className={`col-span-2 m-0 text-sm lg:order-2 lg:col-span-1 ${spots ? '' : 'hidden lg:block'}`}>
                 <span className="line-label line-muted mr-2 lg:hidden">Players</span>
                 <span className="line-num text-lg">{spots ?? '—'}</span>
               </p>
-              <p className="col-span-2 -mt-2 m-0 text-sm lg:order-3 lg:col-span-1 lg:mt-0">
+              <p className="col-span-2 m-0 text-sm lg:order-3 lg:col-span-1 lg:mt-0">
                 <span className="line-label line-muted mr-2 lg:hidden">Available</span>
                 <span className={`line-num text-lg ${tier.sold_out ? 'line-muted' : ''}`}>{left ?? 'Open'}</span>
               </p>

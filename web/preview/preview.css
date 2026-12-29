@@ -1,0 +1,5 @@
+.pv { max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; font: 16px/1.5 system-ui, sans-serif; overflow-x: auto; }
+.pv h1 { font-size: 1.8rem; font-weight: 700; } .pv h2 { margin-top: 2rem; font-size: 1.2rem; font-weight: 700; }
+.pv a { display: inline-block; padding: 0.4rem 0.6rem 0.4rem 0; text-decoration: underline; } .pv th { text-align: left; padding-right: 1rem; font-weight: 500; white-space: nowrap; }
+.pv-note { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; justify-content: center; margin: 0; padding: 0.25rem 1rem; background: #fff7d6; color: #3b3000; font: 14px/1.4 system-ui, sans-serif; text-align: center; }
+.pv-note a { display: inline-flex; min-height: 44px; align-items: center; text-decoration: underline; }

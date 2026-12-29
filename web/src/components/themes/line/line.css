@@ -31,7 +31,7 @@ div:has(> [data-line-page]) > [data-public-shell-footer] a:hover { color: #fff; 
 .line-page-back:hover { text-decoration: underline; text-underline-offset: 0.3em; }
 .line-root .line-page-eyebrow { margin-top: 0.9rem; font-size: 1.125rem; font-weight: 600; }
 .line-root .line-page-subtitle { margin-top: 0.6rem; max-width: 38rem; font-size: 1.125rem; line-height: 1.5; }
-.st-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 1.75rem !important; background: rgb(255 255 255 / 0.32); border-block: 1px solid rgb(255 255 255 / 0.32); }
+.st-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 1.75rem; background: rgb(255 255 255 / 0.32); border-block: 1px solid rgb(255 255 255 / 0.32); }
 .st-facts > div { padding: 0.9rem 1rem 1rem; background: var(--line-deep); }
 .st-facts[data-count='3'] > :last-child, .st-facts[data-count='5'] > :last-child { grid-column: 1 / -1; }
 .st-facts dt { font-size: 0.95rem; color: var(--line-accent); }
@@ -52,11 +52,13 @@ div:has(> [data-line-page]) > [data-public-shell-footer] a:hover { color: #fff; 
 [data-line-skin='charity-bright'] .line-page-header { background: var(--line-brand); }
 [data-line-skin='charity-bright'] .line-page-art { background-image: linear-gradient(90deg, rgb(var(--brand-600-rgb)) 24%, rgb(var(--brand-600-rgb) / 0.55)), url('../../../assets/course/cove-wide.webp'); background-position: center, 0 0; }
 [data-line-skin='charity-bright'] .st-facts > div { background: rgb(var(--brand-700-rgb)); }
-[data-line-skin='memorial-formal'] .line-page-header { text-align: center; background: rgb(var(--brand-950-rgb)); }
+[data-line-skin='memorial-formal'] .line-page-header { text-align: center; background: #f0e3c8; color: rgb(var(--brand-950-rgb)); }
 [data-line-skin='memorial-formal'] .line-page-header h1 { margin-inline: auto; font-weight: 500; font-size: clamp(2.1rem, 5vw, 3.6rem); line-height: 1.1; }
 [data-line-skin='memorial-formal'] .line-page-header :is(.line-page-subtitle, .line-page-eyebrow) { margin-inline: auto; font-size: 1.3rem; font-weight: 400; }
-[data-line-skin='memorial-formal'] .line-page-art { background: linear-gradient(rgb(var(--brand-950-rgb) / 0.82), rgb(var(--brand-950-rgb) / 0.6)), url('../../../assets/course/horizon-wide.webp') center 60% / cover; }
-[data-line-skin='memorial-formal'] .st-facts > div { background: rgb(var(--brand-950-rgb)); }
+[data-line-skin='memorial-formal'] .line-page-art { background: linear-gradient(rgb(251 245 230 / 0.8), rgb(251 243 224 / 0.35)), url('../../../assets/course/horizon-wide.webp') center 42% / cover; }
+[data-line-skin='memorial-formal'] .st-facts { background: rgb(var(--brand-950-rgb) / 0.3); border-color: rgb(var(--brand-950-rgb) / 0.3); }
+[data-line-skin='memorial-formal'] .st-facts > div { background: #f7eed9; }
+[data-line-skin='memorial-formal'] .st-facts dt { color: inherit; }
 [data-line-skin='memorial-formal'] :is(.line-heading, .line-num) { font-weight: 500; letter-spacing: 0; }
 [data-line-skin='crest-classic'] .line-page-art { background: rgb(var(--brand-800-rgb)); }
 [data-line-skin='crest-classic'] .line-page-art::before,

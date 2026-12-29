@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useLocation, useNavigate, useParams, Link } from 'react-router-dom';
-import { Button, Card } from '../components/ui';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { LiabilityWaiver } from '../components/LiabilityWaiver';
-import { PublicHero } from '../components/PublicHero';
 import {
   Trophy,
   AlertCircle,
@@ -18,7 +16,6 @@ import {
   CheckCircle2,
   UserPlus,
   Trash2,
-  Users,
   Sparkles,
   Plus,
   Minus,
@@ -31,6 +28,7 @@ import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
 import { useApplyBranding, resolvePublicImageUrl } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
+import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { siteLogo } from '../components/themes/sites/siteLogo';
 import { LineButton, LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
 import { buildEventFacts, lineNavLinks, readableFee } from '../components/themes/line/lineContent';
@@ -69,48 +67,22 @@ import {
 
 function StepIndicator({ stepNames, currentStep }: { stepNames: string[]; currentStep: number }) {
   return (
-    <nav aria-label="Registration steps" className="mb-6 sm:mb-8">
-      <ol className="flex items-start justify-between">
+    <nav aria-label="Registration steps" className="st-steps">
+      <ol>
         {stepNames.map((stepName, index) => {
           const stepNumber = index + 1;
           const isComplete = currentStep > stepNumber;
-          const isCurrent = currentStep === stepNumber;
           return (
-            <React.Fragment key={stepName}>
-              <li
-                className="flex flex-col items-center min-w-0 max-w-[82px] sm:max-w-none"
-                aria-current={isCurrent ? 'step' : undefined}
-              >
-                <div
-                  className={`w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm shrink-0 ${
-                    isComplete
-                      ? 'bg-brand-600 text-brand-foreground'
-                      : isCurrent
-                        ? 'bg-accent-600 text-accent-foreground ring-4 ring-accent-600/15'
-                        : 'bg-neutral-200 text-neutral-500'
-                  }`}
-                >
-                  {isComplete ? <Check className="w-4 h-4" /> : stepNumber}
-                </div>
-                <span
-                  className={`text-[11px] sm:text-xs mt-1.5 text-center leading-tight ${
-                    isCurrent
-                      ? 'font-semibold text-neutral-900'
-                      : isComplete
-                        ? 'font-medium text-brand-700'
-                        : 'font-medium text-neutral-500'
-                  }`}
-                >
-                  {stepName}
-                </span>
-              </li>
-              {index < stepNames.length - 1 && (
-                <li
-                  aria-hidden="true"
-                  className={`flex-1 h-0.5 mx-1.5 sm:mx-2 mt-4 ${isComplete ? 'bg-brand-600' : 'bg-neutral-200'}`}
-                />
-              )}
-            </React.Fragment>
+            <li
+              key={stepName}
+              data-done={isComplete || undefined}
+              aria-current={currentStep === stepNumber ? 'step' : undefined}
+            >
+              <span>
+                {isComplete ? <Check className="h-4 w-4" aria-label="Done" /> : <b>{stepNumber}</b>}
+                <span>{stepName}</span>
+              </span>
+            </li>
           );
         })}
       </ol>
@@ -130,7 +102,7 @@ export const OrgRegistrationPage: React.FC = () => {
   const orgSlug = organization?.slug || (!orgLoading ? getDefaultOrgSlug() : '');
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [mobileSummaryExpanded, setMobileSummaryExpanded] = useState(true);
+  const [mobileSummaryExpanded, setMobileSummaryExpanded] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -530,35 +502,21 @@ export const OrgRegistrationPage: React.FC = () => {
     }
   };
 
-  // Collapse the mobile summary automatically after step 1 so form fields stay above the fold
+  // On phones the summary is one line (event and fee) until it is opened, so the form comes first.
   useEffect(() => {
-    setMobileSummaryExpanded(currentStep === 1);
+    setMobileSummaryExpanded(false);
   }, [currentStep]);
 
   const inputClass =
-    'w-full rounded-xl border border-neutral-200 px-4 py-3 text-base text-neutral-900 focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 transition-colors min-h-[44px]';
+    'line-input';
 
-  if (orgLoading || isLoading) {
-    return (
-      <div data-static-flow className="min-h-screen flex items-center justify-center bg-white">
-        <div className="text-center">
-          <Loader2 className="h-10 w-10 animate-spin mx-auto text-brand-600" />
-          <p className="mt-4 text-sm text-neutral-500 tracking-wide uppercase">Loading registration</p>
-        </div>
-      </div>
-    );
-  }
+  if (orgLoading || isLoading) return <PublicMessage loading title="Loading registration" />;
 
   if (!tournament) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-white">
-        <Card className="p-8 max-w-md text-center">
-          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-          <h1 className="text-xl font-bold text-neutral-900 mb-2">Tournament Not Found</h1>
-          <p className="text-neutral-600 mb-4">{submitError || 'The tournament you are looking for does not exist.'}</p>
-          <Button onClick={() => navigate('/')}>Back to Tournaments</Button>
-        </Card>
-      </div>
+      <PublicMessage title="Tournament Not Found" action={{ label: 'Back to tournaments', to: withPreservedOrgParam('/', lineSearch) }}>
+        {submitError || 'The tournament you are looking for does not exist.'}
+      </PublicMessage>
     );
   }
 
@@ -625,7 +583,7 @@ export const OrgRegistrationPage: React.FC = () => {
         >
           <ScorecardFacts facts={buildEventFacts(tournament)} className="mt-8" />
         </LinePageHeader>
-        <main className={`line-on-paper mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16 w-full`}>
+        <main className={`line-on-paper st-in py-12 sm:py-16 w-full`}>
           {!isPreOpen && !sponsorOn && !donateOn && (
             <div className="flex flex-wrap gap-4">
               <LineButton to={lineLinks.event} variant="brand">Back to Tournament</LineButton>
@@ -693,7 +651,6 @@ export const OrgRegistrationPage: React.FC = () => {
 
   const capacitySummary = getPublicFacingCapacitySummary(tournament);
   const displayTeamName = getDisplayTeamName(teamName, players);
-  const heroBannerUrl = branding.bannerUrl;
   const captain = players[0];
 
   return (
@@ -710,7 +667,7 @@ export const OrgRegistrationPage: React.FC = () => {
             eyebrow={[tournament.event_date ? formatEventDate(tournament.event_date) : null, tournament.location_name]
               .filter(Boolean)
               .join(' · ') || undefined}
-            title={`Register for ${tournament.name}`}
+            title="Register"
             subtitle={
               isIndividual
                 ? 'Individual (1 player)'
@@ -721,7 +678,7 @@ export const OrgRegistrationPage: React.FC = () => {
           />
       {anyAtCapacity && tournament.waitlist_enabled && (
         <div className="bg-amber-50 border-b border-amber-200">
-          <div className="max-w-6xl mx-auto px-6 py-3">
+          <div className="st-in py-3">
             <p className="text-sm text-amber-800 font-medium text-center">
               This event is at capacity. You will be placed on the waitlist and notified if a spot opens up.
             </p>
@@ -732,7 +689,7 @@ export const OrgRegistrationPage: React.FC = () => {
       {/* ================================================================= */}
       {/* TWO-COLUMN LAYOUT                                                 */}
       {/* ================================================================= */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div className="st-in py-8 sm:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* LEFT — Form */}
           <div className="lg:col-span-2 order-last lg:order-first">
@@ -748,9 +705,9 @@ export const OrgRegistrationPage: React.FC = () => {
               {/* ---- STEP 1: Player 1 / Team Captain ---- */}
               {currentStep === captainStep && captain && (
                 <div key="step-captain">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
-                    <div className="border-l-4 border-brand-600 pl-3 mb-6">
-                      <h2 className="text-lg font-semibold text-neutral-900">
+                  <div className="st-panel">
+                    <div className="st-panel-head mb-6">
+                      <h2>
                         {isIndividual ? 'Player Information' : 'Team Captain (Player 1)'}
                       </h2>
                       <p className="text-sm text-neutral-500">
@@ -981,10 +938,10 @@ export const OrgRegistrationPage: React.FC = () => {
               {/* ---- STEP 2: Teammates (for 2-player pairs or 4-player foursomes) ---- */}
               {currentStep === teammatesStep && !isIndividual && (
                 <div key="step-teammates" className="space-y-4">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
+                  <div className="st-panel">
                     <div className="flex items-start justify-between gap-4 mb-6">
-                      <div className="border-l-4 border-brand-600 pl-3">
-                        <h2 className="text-lg font-semibold text-neutral-900">
+                      <div className="st-panel-head">
+                        <h2>
                           {teamSize === 2 ? 'Playing Partner (Player 2)' : `Teammates (Players 2–${teamSize})`}
                         </h2>
                         <p className="text-sm text-neutral-500">
@@ -1195,9 +1152,9 @@ export const OrgRegistrationPage: React.FC = () => {
               {/* ---- STEP 3 (or 2 for individual): Waiver ---- */}
               {currentStep === waiverStep && (
                 <div key="step-waiver">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
-                    <div className="border-l-4 border-brand-600 pl-3 mb-6">
-                      <h2 className="text-lg font-semibold text-neutral-900">Liability Waiver</h2>
+                  <div className="st-panel">
+                    <div className="st-panel-head mb-6">
+                      <h2>Liability Waiver</h2>
                       <p className="text-sm text-neutral-500">
                         {players.length === 1
                           ? 'Please review and agree to continue'
@@ -1237,9 +1194,9 @@ export const OrgRegistrationPage: React.FC = () => {
               {/* ---- FINAL STEP: Review & Pay ---- */}
               {currentStep === reviewStep && (
                 <div key="step-review">
-                  <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8">
-                    <div className="border-l-4 border-brand-600 pl-3 mb-6">
-                      <h2 className="text-lg font-semibold text-neutral-900">
+                  <div className="st-panel">
+                    <div className="st-panel-head mb-6">
+                      <h2>
                         {isOfflineMode ? 'Review & Confirm' : 'Review & Pay'}
                       </h2>
                       <p className="text-sm text-neutral-500">
@@ -1372,7 +1329,7 @@ export const OrgRegistrationPage: React.FC = () => {
                                       onClick={() => updateAddOnQuantity(addOn, -1)}
                                       disabled={qty <= 0}
                                       aria-label={`Remove ${addOn.name}`}
-                                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
+                                      className="inline-flex items-center justify-center w-11 h-11 rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
                                     >
                                       <Minus className="w-4 h-4" />
                                     </button>
@@ -1384,7 +1341,7 @@ export const OrgRegistrationPage: React.FC = () => {
                                       onClick={() => updateAddOnQuantity(addOn, 1)}
                                       disabled={qty >= cap}
                                       aria-label={`Add ${addOn.name}`}
-                                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-brand-600 bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40"
+                                      className="inline-flex items-center justify-center w-11 h-11 rounded-lg border border-brand-600 bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40"
                                     >
                                       <Plus className="w-4 h-4" />
                                     </button>
@@ -1435,12 +1392,12 @@ export const OrgRegistrationPage: React.FC = () => {
             </div>
 
             {/* Navigation Buttons */}
-            <div className="flex items-center justify-between mt-6">
+            <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               {currentStep > 1 ? (
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="inline-flex items-center gap-1 border border-neutral-300 text-neutral-700 font-medium text-sm rounded-full px-6 py-3 hover:bg-neutral-50 transition-colors min-h-[44px] w-full sm:w-auto justify-center"
+                  className="line-btn line-btn--ghost w-full sm:w-auto"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   Back
@@ -1453,7 +1410,7 @@ export const OrgRegistrationPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="inline-flex items-center gap-1 bg-brand-600 hover:bg-brand-700 text-brand-foreground font-semibold text-sm rounded-full px-6 py-3 transition-colors min-h-[44px] w-full sm:w-auto justify-center"
+                  className="line-btn line-btn--brand w-full sm:w-auto"
                 >
                   Next
                   <ChevronRight className="w-4 h-4" />
@@ -1463,13 +1420,7 @@ export const OrgRegistrationPage: React.FC = () => {
                   type="button"
                   onClick={handleSubmit}
                   disabled={submitState !== 'idle'}
-                  className={`inline-flex items-center gap-2 ${
-                    anyAtCapacity && tournament.waitlist_enabled
-                      ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                      : 'bg-brand-600 hover:bg-brand-700 text-brand-foreground'
-                  } font-semibold text-sm rounded-full px-8 py-3 transition-colors min-h-[44px] w-full sm:w-auto justify-center ${
-                    submitState !== 'idle' ? 'opacity-75 cursor-not-allowed' : ''
-                  }`}
+                  className="line-btn line-btn--brand w-full sm:w-auto"
                 >
                   {submitState === 'idle' && (
                     <>
@@ -1513,10 +1464,10 @@ export const OrgRegistrationPage: React.FC = () => {
             </div>
           </div>
 
-          {/* RIGHT — Sticky Summary Card (folds automatically on phones after step 1) */}
+          {/* RIGHT: what you are signing up for (one line on phones until opened) */}
           <div className="order-first lg:order-last">
-            <div className="sticky top-8">
-              <div className="bg-white rounded-2xl shadow-lg border border-neutral-200 p-4 sm:p-6">
+            <div>
+              <div className="st-summary">
                 <button
                   type="button"
                   onClick={() => setMobileSummaryExpanded((open) => !open)}
@@ -1540,7 +1491,7 @@ export const OrgRegistrationPage: React.FC = () => {
                     }`}
                   />
                 </button>
-                <h3 className="hidden lg:block font-bold text-lg text-neutral-900 mb-4">Registration Summary</h3>
+                <h3 className="st-summary-title hidden lg:block">Registration Summary</h3>
 
                 <div
                   id="registration-summary-body"
@@ -1669,17 +1620,13 @@ export const OrgRegistrationPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Footer */}
-      <footer className="border-t border-neutral-200 mt-12">
-        <div className="max-w-6xl mx-auto px-6 py-8 flex items-center justify-between text-sm text-neutral-400">
-          <p>
-            Powered by <span className="font-medium text-neutral-600">Shimizu Technology</span>
-          </p>
-          <Link to="/admin" className="text-xs text-neutral-400 hover:text-neutral-600 transition-colors">
-            Admin
-          </Link>
-        </div>
-      </footer>
+      <LineFooter
+        orgName={lineOrgName}
+        logoUrl={lineLogoUrl}
+        logoOnPlate={lineLogoOnPlate}
+        homeTo={lineLinks.hub}
+        links={lineNavLinks(tournament, lineLinks)}
+      />
     </div>
   );
 };
