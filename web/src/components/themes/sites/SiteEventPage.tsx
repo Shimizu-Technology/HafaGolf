@@ -54,7 +54,7 @@ export interface SiteOrg {
   website_url?: string | null;
   primary_host?: string | null;
   payment_mode?: Tournament['payment_mode'] | null;
-  settings?: { homepage_mission?: string | null; homepage_tagline?: string | null } | null;
+  settings?: { homepage_mission?: string | null; homepage_tagline?: string | null; homepage_stats?: { value?: string | null; label?: string | null }[] | null } | null;
 }
 
 const DARK_COVER: Record<ThemePackId, boolean> = {
@@ -113,7 +113,7 @@ interface SiteEventPageProps {
 export function SiteEventPage(props: SiteEventPageProps) {
   const { tournament, organization, pack, status, logoUrl, reversedLogoUrl, photoUrl, lockupUrl, links, homepageConfig } = props;
   // An event photo set to fill the opening takes the drawing's place there, so it is not shown twice.
-  const coursePhotoUrl = tournament.banner_url_override && homepageConfig.artwork_display === 'full_bleed_bg' ? photoUrl : null;
+  const coursePhotoUrl = homepageConfig.artwork_display === 'full_bleed_bg' ? photoUrl : null;
   const albumPhotoUrl = coursePhotoUrl ? null : photoUrl;
   const sponsorOn = Boolean(tournament.features?.sponsor_checkout);
   const tiers = useSiteTiers(tournament.id, sponsorOn);
@@ -126,6 +126,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const facts = on('key_stats_bar') ? buildEventFacts(tournament) : [];
   const showCard = on('event_details_card');
   const details = facts.length > 0 || showCard ? buildEventFacts(tournament) : [];
+  const playFacts = details.filter((item) => item.label !== 'Date' && item.label !== 'Format');
   const formatName = facts.length > 0 || showCard ? tournament.format_name : null;
   const nav = siteNav(tournament, links);
   const logo = siteLogo(pack.id, homepageConfig.logo_display === 'none' ? null : logoUrl, homepageConfig.logo_display === 'none' ? null : reversedLogoUrl);
@@ -176,7 +177,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const readOn: SiteAction | null = actions.length > 0 || phase === 'finished' ? null
     : waiting && date ? { label: 'Save the date', to: '#not-yet' }
     : schedule.length > 0 ? { label: 'See the day', to: '#the-day' }
-      : pack.id === 'memorial-formal' && formatName ? { label: 'See the format', to: '#play' }
+      : pack.id === 'memorial-formal' ? (formatName ? { label: 'See the format', to: '#play' } : null)
         : explainer.length > 0 ? { label: 'See the format', to: '#the-day' }
           : null;
   const coverActions = readOn ? [readOn] : actions;
@@ -270,11 +271,11 @@ export function SiteEventPage(props: SiteEventPageProps) {
             {schedule.length > 0 && <Schedule items={schedule} />}
           </SiteSection>
         )}
-        {(formatName || details.length > 0) && (
+        {(formatName || playFacts.length > 0) && (
           <SiteSection id="play" title="Details of play" ground="dark">
             <dl className="st-details">
               {formatName && <div><dt>Format</dt><dd>{formatName}</dd></div>}
-              {details.filter((item) => item.label !== 'Date' && item.label !== 'Format').map((item) => (
+              {playFacts.map((item) => (
                 <div key={item.label}><dt>{item.label}</dt><dd>{[item.value, item.detail].filter(Boolean).join(item.label === 'Start' && !/\d/.test(item.value) && !/^\d+:/.test(item.detail || '') ? ' · ' : ' ')}</dd></div>
               ))}
               {included.length > 0 && <div><dt>Entry includes</dt><dd>{included.join(', ')}</dd></div>}
@@ -349,6 +350,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         today={phase === 'live'}
         date={date}
         venue={tournament.location_name}
+        address={tournament.location_address}
         terms={phase === 'finished' ? null : (phase === 'live' && dayTimes(tournament)) || termsLine(tournament)}
         facts={facts}
         progress={siteProgress(tournament)}
@@ -409,6 +411,10 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
   const howItPlays = only && !takePart ? formatExplainer(only) : [];
   const tagline = organization.settings?.homepage_tagline || null;
   const mission = organization.settings?.homepage_mission || organization.description || null;
+  // These two openings carry the organizer's own highlights, as they always have.
+  const saved = organization.settings?.homepage_stats;
+  const highlights = (pack.id === 'default-clean' || pack.id === 'memorial-formal') && Array.isArray(saved)
+    ? saved.filter((item) => item?.value?.trim() && item.label?.trim()).slice(0, 4) : [];
   const sponsored = featuredSponsors ? sponsorGroups(featuredSponsors).length > 0 : false;
   const homeTo = links?.hub || withPreservedOrgParam('/', search);
 
@@ -426,6 +432,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         today={status === 'live'}
         date={lineDateParts(next?.event_date)}
         venue={next?.location_name}
+        address={next?.location_address}
         terms={next && status !== 'finished' ? termsLine(next) : null}
         facts={next ? buildEventFacts(next) : []}
         progress={next ? siteProgress(next) : null}
@@ -456,6 +463,11 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
         </SiteSection>}
         {mission && (tagline || pack.id === 'charity-bright') && (
           <SiteSection id="mission" ground="dark" className="st-mission"><p className="st-big">{mission}</p></SiteSection>
+        )}
+        {highlights.length > 0 && (
+          <SiteSection id="highlights" ground="light">
+            <dl className="st-highlights">{highlights.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
+          </SiteSection>
         )}
         {bannerUrl && <SiteSection id="photos" ground="light" className="st-album"><StoryPhotos photos={[]} wideUrl={bannerUrl} /></SiteSection>}
         {sponsored && featuredSponsors && (

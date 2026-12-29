@@ -133,7 +133,7 @@ export function SiteRaffle({
           ))}
           <div className="st-board-bar">
             <p role={stale ? 'status' : undefined}>
-              {stale ? 'Could not refresh. Showing the last results.' : stats.prizes_remaining === 0 ? 'Every prize has been drawn.' : 'New winners show up here by themselves.'}
+              {stale ? 'Could not refresh. Showing the last results.' : stats.total_prizes > 0 && stats.prizes_remaining === 0 ? 'Every prize has been drawn.' : 'New winners show up here by themselves.'}
             </p>
             <button type="button" onClick={onRefresh}><RefreshCw className="h-4 w-4" aria-hidden="true" />Refresh</button>
           </div>

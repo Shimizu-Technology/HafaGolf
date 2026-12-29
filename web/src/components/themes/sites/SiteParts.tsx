@@ -7,7 +7,7 @@ import { withPreservedOrgParam } from '../../../utils/homepageConfig';
 import { safeExternalUrl } from '../../../utils/publicLinks';
 import type { ThemePackDefinition } from '../../../utils/themePacks';
 import { getTournamentPublicStatus } from '../../../utils/tournamentStatus';
-import { formatCurrencyCents, readableFee, type LineFaqItem } from '../line/lineContent';
+import { benefitsCountPlayers, formatCurrencyCents, readableFee, type LineFaqItem } from '../line/lineContent';
 import {
   holesTaken,
   lineDateParts,
@@ -125,8 +125,8 @@ export function Tiers({ tiers }: { tiers: PricedSponsorTier[] }) {
           <p className="st-price">{formatCurrencyCents(tier.price_cents)}</p>
           <p className="st-tier-more">
             {[
-              // Skipped when the organizer's own words already count the players.
-              tier.included_player_slots > 0 && !tier.benefits.some((benefit) => /\bplayers?\b/i.test(benefit)) ? `${tier.included_player_slots} player ${tier.included_player_slots === 1 ? 'spot' : 'spots'}` : null,
+              // Skipped when the organizer's own words already give the same count.
+              tier.included_player_slots > 0 && !benefitsCountPlayers(tier) ? `${tier.included_player_slots} player ${tier.included_player_slots === 1 ? 'spot' : 'spots'}` : null,
               ...tier.benefits,
             ].filter(Boolean).join(', ') || tier.description}
           </p>
@@ -255,16 +255,25 @@ export function Questions({ items }: { items: LineFaqItem[] }) {
   );
 }
 
+/** A caption can end with who took or gave the picture: "The first tee, 2026. Photo: Sample Club". */
+function splitCredit(caption?: string | null): { text: string; credit: string | null } {
+  const [, text, credit] = caption?.trim().match(/^(.*?)\s*(Photo: .+)?$/s) ?? [];
+  return { text: text || '', credit: credit || null };
+}
+
 export function StoryPhotos({ photos, wideUrl, wideAlt }: { photos: StoryPhoto[]; wideUrl?: string | null; wideAlt?: string }) {
   return (
     <div className="st-photos" data-count={photos.length + (wideUrl ? 1 : 0)}>
       {wideUrl && <figure className="st-photo-wide"><img src={wideUrl} alt={wideAlt || ''} loading="lazy" /></figure>}
-      {photos.map((photo) => (
-        <figure key={photo.url}>
-          <img src={photo.url} alt={photo.caption || ''} loading="lazy" />
-          {photo.caption && <figcaption>{photo.caption}</figcaption>}
-        </figure>
-      ))}
+      {photos.map((photo) => {
+        const { text, credit } = splitCredit(photo.caption);
+        return (
+          <figure key={photo.url}>
+            <img src={photo.url} alt={text} loading="lazy" />
+            {(text || credit) && <figcaption>{text}{credit && <small>{credit}</small>}</figcaption>}
+          </figure>
+        );
+      })}
     </div>
   );
 }

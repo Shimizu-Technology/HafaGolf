@@ -26,10 +26,10 @@ import { formatEventDate } from '../utils/dates';
 import { getTournamentPublicStatus } from '../utils/tournamentStatus';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity } from '../utils/capacity';
-import { useApplyBranding, resolvePublicImageUrl } from '../utils/branding';
+import { useApplyBranding } from '../utils/branding';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
-import { siteLogo } from '../components/themes/sites/siteLogo';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { siteLinks } from '../components/themes/sites/siteLinks';
 import { orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
 import { LineButton, LineFooter, LinePageHeader, LineTextLink } from '../components/themes/line/LinePrimitives';
@@ -529,11 +529,8 @@ export const OrgRegistrationPage: React.FC = () => {
   const publicFull = isPublicAtCapacity(tournament);
   const anyAtCapacity = totalAtCapacity || publicFull;
   const lineLinks = siteLinks(orgSlug, tournament.slug, lineSearch);
-  const { url: lineLogoUrl, plate: lineLogoOnPlate } = siteLogo(
-    branding.themePackId,
-    branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl),
-    branding.reversedLogoUrl
-  );
+  const logos = brandingLogos(branding);
+  const { url: lineLogoUrl, plate: lineLogoOnPlate } = siteLogo(branding.themePackId, logos.logoUrl, logos.reversedLogoUrl);
   const lineOrgName = organization?.name || tournament.name;
 
   if (!tournament.can_register) {
@@ -692,7 +689,7 @@ export const OrgRegistrationPage: React.FC = () => {
       {/* ================================================================= */}
       {/* TWO-COLUMN LAYOUT                                                 */}
       {/* ================================================================= */}
-      <div className="st-in py-8 sm:py-12">
+      <div id="content" tabIndex={-1} className="st-in py-8 sm:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* LEFT — Form */}
           <div className="lg:col-span-2 order-last lg:order-first">

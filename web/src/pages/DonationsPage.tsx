@@ -7,12 +7,12 @@ import {
 } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
 import { api, DonationSummaryResponse, Tournament } from '../services/api';
-import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
+import { useApplyBranding } from '../utils/branding';
 import { formatDate, formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
-import { siteLogo } from '../components/themes/sites/siteLogo';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { siteLinks } from '../components/themes/sites/siteLinks';
 import { orgContact, siteNav } from '../components/themes/sites/siteModel';
@@ -158,7 +158,8 @@ export function DonationsPage() {
   if (orgLoading || loading) return <PublicMessage loading title="Loading donations" />;
 
   const backHref = tournament ? `/${tournament.slug}` : '/';
-  const logo = siteLogo(pack.id, branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl), branding.reversedLogoUrl);
+  const logos = brandingLogos(branding);
+  const logo = siteLogo(pack.id, logos.logoUrl, logos.reversedLogoUrl);
 
   if (featureDisabled && tournament) {
     return (

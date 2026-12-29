@@ -12,7 +12,7 @@ const organization = vi.hoisted(() => ({
   show_homepage_sponsors: false,
   banner_url: '/fixture-banner.jpg',
   homepage_config: {} as { artwork_display?: 'showcase_split' },
-  settings: { homepage_mission: 'Supporting local families.' },
+  settings: { homepage_mission: 'Supporting local families.', homepage_stats: [{ value: '14', label: 'Events hosted' }, { value: '', label: '' }] },
 }));
 vi.mock('../components/OrganizationProvider', () => ({
   useOrganization: () => ({ organization, isLoading: false }),
@@ -64,6 +64,18 @@ it.each([
     expect(loadSponsors).toHaveBeenCalledTimes(enabled ? 1 : 0);
     expect(mount.textContent?.includes('Community Partners')).toBe(enabled);
     expect(mount.textContent?.includes('Fairway Supplies')).toBe(enabled);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it.each([['default-clean', true], ['memorial-formal', true], ['charity-bright', false]] as const)('shows saved homepage highlights on %s (%s)', async (theme, shown) => {
+  vi.spyOn(api, 'getOrganizationTournaments').mockResolvedValue([{ ...event, theme_preset: theme }]);
+  const mount = document.createElement('div');
+  const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MemoryRouter><OrganizationLandingPage /></MemoryRouter>));
+    expect([...mount.querySelectorAll('#highlights dl > div')].map((item) => item.textContent)).toEqual(shown ? ['Events hosted14'] : []);
   } finally {
     act(() => root.unmount());
   }

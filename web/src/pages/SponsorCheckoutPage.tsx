@@ -20,12 +20,12 @@ import {
   SponsorTiersListResponse,
   Tournament,
 } from '../services/api';
-import { resolvePublicImageUrl, useApplyBranding } from '../utils/branding';
+import { useApplyBranding } from '../utils/branding';
 import { formatEventDate } from '../utils/dates';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
-import { siteLogo } from '../components/themes/sites/siteLogo';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { LineClosedPage } from '../components/themes/line/LinePageState';
 import { siteLinks } from '../components/themes/sites/siteLinks';
 import { holeBoardNames, orgContact, siteNav, sitePhase } from '../components/themes/sites/siteModel';
@@ -221,13 +221,15 @@ export function SponsorCheckoutPage() {
   if (orgLoading || loading) return <PublicMessage loading title="Loading sponsor levels" />;
 
   const backHref = tournament ? `/${tournament.slug}` : '/';
-  const logo = siteLogo(pack.id, branding.organizationLogoUrl || resolvePublicImageUrl(branding.logoUrl), branding.reversedLogoUrl);
+  const logos = brandingLogos(branding);
+  const logo = siteLogo(pack.id, logos.logoUrl, logos.reversedLogoUrl);
 
   // Checkout switched off, or on with no level to choose: either way nothing can be sponsored here today.
   const nothingToSponsor = tiersData?.sponsor_tiers.length === 0 && !checkoutState && !generatedInvoice;
   // Once the event has been played there is no sign to put out and no spot to play.
-  const played = tournament && sitePhase(tournament) === 'finished' && !checkoutState && !generatedInvoice;
-  if ((featureDisabled || nothingToSponsor || played) && tournament) {
+  const played = Boolean(tournament) && sitePhase(tournament!) === 'finished';
+  // A payment or an invoice someone comes back to is still shown, without anything new to buy.
+  if ((featureDisabled || nothingToSponsor || (played && !checkoutState && !generatedInvoice)) && tournament) {
     return (
       <LineClosedPage
         skin={pack.line.skin}
@@ -284,8 +286,8 @@ export function SponsorCheckoutPage() {
           backTo={lineLinks.event}
           backLabel={tournament.name}
           eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
-          title="Become a Sponsor"
-          subtitle={sitePhase(tournament) === 'live'
+          title={played ? 'Your sponsorship' : 'Become a Sponsor'}
+          subtitle={played ? undefined : sitePhase(tournament) === 'live'
             ? `${tournament.name} is being played today. Ask the organizer before you pay for a sign or player spots.`
             : `Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
         />
@@ -496,13 +498,13 @@ export function SponsorCheckoutPage() {
               <div>
                 <p className="font-semibold">Checkout was cancelled</p>
                 <p className="mt-1 text-amber-800">
-                  No charge was made. Choose a sponsorship tier below whenever you are ready.
+                  No charge was made.{!played && ' Choose a sponsorship tier below whenever you are ready.'}
                 </p>
               </div>
             </div>
           )}
 
-          {isOfflineMode && !allowCheckInvoice && (
+          {isOfflineMode && !allowCheckInvoice && !played && (
             <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3 text-sm text-amber-900">
               <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
@@ -517,7 +519,9 @@ export function SponsorCheckoutPage() {
             </div>
           )}
 
-          {tiers.length > 0 ? (
+          {played ? (
+            <p className="line-on-paper text-lg line-muted">This event has been played, so online sponsorships are closed.</p>
+          ) : tiers.length > 0 ? (
             <div className="line-on-paper">
               <LineTierTable
                 tiers={tiers}

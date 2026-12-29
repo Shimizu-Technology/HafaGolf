@@ -1,4 +1,12 @@
 import type { ThemePackId } from '../../../utils/themePacks';
+import { resolvePublicImageUrl, type ResolvedTournamentBranding } from '../../../utils/branding';
+
+/** An event's own logo wins over the organization's, and the organization's reversed copy never stands in for it. */
+export function brandingLogos(branding: Pick<ResolvedTournamentBranding, 'logoUrl' | 'organizationLogoUrl' | 'reversedLogoUrl'>) {
+  const resolved = resolvePublicImageUrl(branding.logoUrl);
+  const eventOwn = Boolean(resolved && resolved !== branding.organizationLogoUrl);
+  return { logoUrl: resolved || branding.organizationLogoUrl, reversedLogoUrl: eventOwn ? null : branding.reversedLogoUrl };
+}
 
 /** Which logo the bar shows, and whether it needs a light plate to be read. */
 export function siteLogo(packId: ThemePackId, logoUrl: string | null, reversedLogoUrl: string | null) {

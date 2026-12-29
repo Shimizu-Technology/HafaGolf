@@ -6,7 +6,7 @@ import { LineButton, LineFooter, LinePageHeader } from '../components/themes/lin
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { orgContact, siteNav } from '../components/themes/sites/siteModel';
 import { siteLinks } from '../components/themes/sites/siteLinks';
-import { siteLogo } from '../components/themes/sites/siteLogo';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { isEventDay } from '../components/themes/sites/siteModel';
 import type { Tournament } from '../services/api';
 import { useApplyBranding } from '../utils/branding';
@@ -111,7 +111,8 @@ export function LeaderboardPage() {
   const { scoring_type: scoringType, leaderboard } = data;
   const team = scoringType === 'team';
   const pack = branding.themePack;
-  const logo = siteLogo(pack.id, branding.organizationLogoUrl, branding.reversedLogoUrl);
+  const logos = brandingLogos(branding);
+  const logo = siteLogo(pack.id, logos.logoUrl, logos.reversedLogoUrl);
   const orgName = organization?.name || tournament.name;
   const nav = siteNav(tournament, links);
   const positions = leaderboard.map((entry) => entry.position);

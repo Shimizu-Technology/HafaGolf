@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import type { Tournament } from '../services/api';
 import { siteLinks } from '../components/themes/sites/siteLinks';
-import { siteLogo } from '../components/themes/sites/siteLogo';
+import { brandingLogos, siteLogo } from '../components/themes/sites/siteLogo';
 import { orgContact, siteNav } from '../components/themes/sites/siteModel';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
 import { SiteRaffle } from '../components/themes/sites/SiteRaffle';
@@ -817,7 +817,8 @@ export const RaffleBoardPage: React.FC<{ fromAdminProjector?: boolean }> = ({ fr
   const line = raffleBranding.themePack.line;
   const homeTo = withPreservedOrgParam('/', searchParams.toString());
   const lineRaffle = !fromAdminProjector && !isOperator ? line : null;
-  const raffleLogo = siteLogo(raffleBranding.themePackId, raffleBranding.organizationLogoUrl, raffleBranding.reversedLogoUrl);
+  const raffleLogos = brandingLogos(raffleBranding);
+  const raffleLogo = siteLogo(raffleBranding.themePackId, raffleLogos.logoUrl, raffleLogos.reversedLogoUrl);
   return (
     <div
       className={lineRaffle ? 'line-root st-root st-raffle' : 'min-h-screen bg-neutral-100 text-neutral-900'}

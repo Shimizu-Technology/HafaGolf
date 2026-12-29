@@ -240,3 +240,9 @@ export function lineInitials(name?: string | null): string {
     .map((word) => word[0]?.toUpperCase() ?? '')
     .join('');
 }
+
+/** True when a benefit already says how many players are included, such as "2 teams (4 players)". */
+export function benefitsCountPlayers(tier: Pick<PricedSponsorTier, 'benefits' | 'included_player_slots'>): boolean {
+  const count = new RegExp(`\\b${tier.included_player_slots}[ -](player|golfer|playing)`, 'i');
+  return tier.benefits.some((benefit) => count.test(benefit));
+}

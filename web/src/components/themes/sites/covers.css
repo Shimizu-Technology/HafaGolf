@@ -246,7 +246,7 @@
   }
   .sc-callouts dd { font-size: 1.6rem; }
   /* The figures below the opening already carry these. */
-  :is(.sc--yardage, .sc--board) .sc-terms:not([data-today]) { display: none; }
+  .sc-terms[data-below] { display: none; }
 }
 /* On a tablet the hole is too narrow to pin labels to, so they sit under it. */
 @container cover (min-width: 760px) and (max-width: 1039px) {

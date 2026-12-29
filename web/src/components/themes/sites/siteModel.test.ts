@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PricedSponsorTier, Tournament } from '../../../services/api';
-import { lineDateParts } from '../line/lineContent';
-import { calendarLink, dayTimes, holeBoardNames, notOpenYet, siteActions, siteNav, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
+import { benefitsCountPlayers, lineDateParts } from '../line/lineContent';
+import { calendarLink, dayTimes, holeBoardNames, notOpenYet, orgContact, siteActions, siteNav, sitePhase, supportClosedCopy, titleStep, type SiteLinks } from './siteModel';
 
 const event = (over: Partial<Tournament>) => ({ name: 'Spring Open', status: 'closed', registration_open: false, can_register: false, event_date: '2099-05-15', ...over }) as Tournament;
 
@@ -93,4 +93,17 @@ it('puts only what is on file into the calendar', () => {
 it('gives the times that matter on the day', () => {
   expect(dayTimes(event({ check_in_time: '7:00 AM', start_time: '8:30 AM', shotgun_start: true }))).toBe('Check-in 7:00 AM, shotgun start 8:30 AM');
   expect(dayTimes(event({}))).toBeNull();
+});
+
+it('hides a website only when it is the site the reader is already on', () => {
+  expect(orgContact({ primary_host: 'club.org', website_url: 'https://club.org/' }).website).toBeNull();
+  expect(orgContact({ primary_host: 'club.org', website_url: 'https://club.org.au/' }).website).toBe('https://club.org.au/');
+  expect(orgContact({ primary_host: 'club.org', website_url: 'not a url' }).website).toBe('not a url');
+});
+
+it('drops the player count only when a benefit gives the same one', () => {
+  const says = (...benefits: string[]) => benefitsCountPlayers({ included_player_slots: 4, benefits });
+  expect(says('2 Two-Person Teams (4 players)')).toBe(true);
+  expect(says('Logo in every player gift bag')).toBe(false);
+  expect(says('14 player prizes')).toBe(false);
 });

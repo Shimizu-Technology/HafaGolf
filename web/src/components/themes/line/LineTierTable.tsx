@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { PricedSponsorTier } from '../../../services/api';
-import { formatCurrencyCents } from './lineContent';
+import { benefitsCountPlayers, formatCurrencyCents } from './lineContent';
 
 interface LineTierTableProps {
   tiers: PricedSponsorTier[];
@@ -38,8 +38,8 @@ export function LineTierTable({ tiers, renderAction, showBenefits = true }: Line
         {tiers.map((tier) => {
           const spots = playerSpots(tier);
           const left = availability(tier);
-          // On a phone the row is skipped when the organizer's own words already count the players.
-          const saidAbove = showBenefits && tier.benefits.some((benefit) => /\bplayers?\b/i.test(benefit));
+          // On a phone the row is skipped when the organizer's own words already give the same count.
+          const saidAbove = showBenefits && benefitsCountPlayers(tier);
           return (
             <li
               key={tier.id}

@@ -97,12 +97,19 @@ const template = (key: string, label: string, theme: string, organization: Parti
   tiers: sampleTiers(),
 });
 
+/**
+ * Tournament pictures the owner has cleared. They are never in this public repo: a preview built with
+ * VITE_PREVIEW_PHOTOS=1 expects them beside it under /photos, and on the real site they are uploaded to the event.
+ */
+const withPhotos = (photos: { url: string; caption: string }[]) => (import.meta.env.VITE_PREVIEW_PHOTOS
+  ? { story_photos: photos, homepage_config: { sections: [{ key: 'story_strip', enabled: true }] } } : {});
+
 const CLIENT_FEATURES = { ...features, donations: false, sponsor_checkout: false, live_scoring: false };
 
 export const TENANTS: Tenant[] = [
   template('clean', 'Yardage book (Default Clean)', 'default-clean',
-    { name: 'Banyan Cup', primary_color: '#14614A', accent_color: '#D9A441', settings: { homepage_tagline: 'One day, eighteen holes, every spring' } },
-    { name: 'Banyan Cup', slug: 'banyan-cup', edition: '12th year', event_date: '2027-04-10', location_name: 'Sample Hills Golf Club', format_name: '4-Person Scramble', team_size: 4, entry_fee: 60000, entry_fee_dollars: 600, current_fee: 60000, current_fee_dollars: 600, entry_fee_display: '$600/team', formatted_entry_fee_display: '$600/team', capacity_unit: 'teams', max_capacity: 36, fee_includes: 'Green fee, cart, breakfast, lunch' }),
+    { name: 'Banyan Cup', primary_color: '#14614A', accent_color: '#D9A441', settings: { homepage_tagline: 'One day, eighteen holes, every spring', homepage_stats: [{ value: '12', label: 'years played' }, { value: '36', label: 'teams in the field' }] } },
+    { name: 'Banyan Cup', slug: 'banyan-cup', edition: '12th year', event_date: '2027-04-10', location_name: 'Sample Hills Golf Club', location_address: '12 Sample Road', format_name: '4-Person Scramble', team_size: 4, entry_fee: 60000, entry_fee_dollars: 600, current_fee: 60000, current_fee_dollars: 600, entry_fee_display: '$600/team', formatted_entry_fee_display: '$600/team', capacity_unit: 'teams', max_capacity: 36, fee_includes: 'Green fee, cart, breakfast, lunch' }),
   template('charity', 'The flag (Charity Bright)', 'charity-bright',
     { name: 'Sample Swim Fund', primary_color: '#0A6FA8', accent_color: '#FFC533', description: 'Sample Swim Fund pays for swim lessons and boat safety for island kids.', settings: { homepage_tagline: 'Every kid should know how to swim', homepage_mission: 'Sample Swim Fund pays for swim lessons and boat safety for island kids.' } },
     { name: 'Swing for Swim Lessons', slug: 'swing-for-swim', edition: '3rd Annual', event_date: '2027-04-24', location_name: 'Sample Bay Resort', format_name: '2-Person Scramble', formatted_entry_fee_display: '$300/team', entry_fee_display: '$300/team', entry_fee: 30000, entry_fee_dollars: 300, current_fee: 30000, current_fee_dollars: 300, capacity_unit: 'teams', max_capacity: 72, fee_includes: 'Green fee, cart, lunch, one raffle ticket', raffle_description: '$5 a ticket, drawn at 2:30 PM' }),
@@ -145,6 +152,11 @@ export const TENANTS: Tenant[] = [
       name: 'Golf for Wishes 2026', slug: 'golf-for-wishes-2026', year: 2026, edition: '1st Annual', status: 'completed', event_date: '2026-05-02',
       location_name: 'LeoPalace Resort Country Club', format_name: 'Two-Person Scramble', formatted_entry_fee_display: '$300/team', entry_fee_display: '$300/team',
       capacity_unit: 'teams', max_capacity: 72, theme_preset: 'charity-bright', organization_slug: 'make-a-wish-guam', payment_mode: 'offline', features: CLIENT_FEATURES,
+      ...withPhotos([
+        { url: '/photos/maw/2026-pfc-team.jpg', caption: 'The PFC Finance team at Golf for Wishes, 2026. Photo: PFC Finance' },
+        { url: '/photos/maw/2024-hole-sign.jpg', caption: 'At the PFC Finance hole, Golf for Wishes 2024. Photo: PFC Finance' },
+        { url: '/photos/maw/2025-sponsorship.jpg', caption: 'A Golf for Wishes sponsorship from Guam Premier Outlets, 2025. Photo: Guam Premier Outlets' },
+      ]),
     }),
     tiers: [],
   },
@@ -159,6 +171,11 @@ export const TENANTS: Tenant[] = [
       name: 'Edward A.P. Muna II Memorial Golf Tournament', slug: 'giaa-2026-1', year: 2026, edition: '5th', status: 'completed', event_date: 'January 9, 2026',
       location_name: 'Country Club of the Pacific', format_name: 'Individual Callaway', tournament_format: 'custom', team_size: 1, formatted_entry_fee_display: '$125/player', entry_fee_display: '$125/player',
       theme_preset: 'memorial-formal', organization_slug: 'giaa', payment_mode: 'offline', raffle_enabled: false, features: { ...CLIENT_FEATURES, raffle: false, employee_pricing: true },
+      ...withPhotos([
+        { url: '/photos/giaa/2026-between-carts.jpg', caption: 'The fifth annual tournament, January 2026. Photo: GIAA' },
+        { url: '/photos/giaa/2025-at-the-flag.jpg', caption: 'The fourth annual, January 2025. Photo: GIAA' },
+        { url: '/photos/giaa/2023-banner.jpg', caption: 'The second annual, January 2023. Photo: GIAA' },
+      ]),
     }),
     tiers: [],
   },
@@ -225,7 +242,7 @@ export function buildScene(tenant: Tenant, state: State): Scene {
     case 'course-photo': event = withField(next, Math.round(max * 0.45), { banner_url_override: samplePhoto, homepage_config: { artwork_display: 'full_bleed_bg' } }); break;
     case 'words-only': event = withField(next, Math.round(max * 0.45), { homepage_config: { artwork_display: 'none' } }); break;
     case 'event-day': event = withField(next, max, { ...closed, status: 'in_progress' }); break;
-    case 'finished': if (tenant.real !== 'finished') event = withField(next, max, { ...closed, status: 'completed' }); break;
+    case 'finished': event = tenant.real === 'finished' ? { ...next, ...closed } : withField(next, max, { ...closed, status: 'completed' }); break;
     case 'long-names':
       organization = { ...organization, name: 'Inter-Island Intercollegiate Alumni & Friends Association' };
       event = withField(next, Math.round(max * 0.45), { name: tenant.tournament.theme_preset === 'memorial-formal' ? 'Captain Maximiliano Christopherson-Villagomez III Memorial Golf Tournament' : LONG, location_name: 'The Resort and Country Club at Northernmost Point' });
@@ -271,6 +288,11 @@ const PRIZES: [string, string, number, string | null][] = [
   ['Dinner for four', 'gold', 30000, 'Sample Kitchen'], ['A round for four', 'gold', 28000, null], ['Cooler and tumblers', 'silver', 15000, 'Placeholder Outfitters'],
   ['Car wash, ten visits', 'silver', 12000, 'Example Motors'], ['Coffee for a month', 'standard', 6000, 'Example Cafe'], ['Golf towel and balls', 'standard', 4000, null],
 ];
+
+/** Prizes, winners and scores are always made up here, so those pages say so on real tenants too. */
+export function showsSample(scene: Pick<Scene, 'sample'>, path: string): boolean {
+  return scene.sample || /\/(raffle|leaderboard)\/?$/.test(path);
+}
 
 export function raffleBoard(scene: Scene) {
   const event = scene.tournaments[0];

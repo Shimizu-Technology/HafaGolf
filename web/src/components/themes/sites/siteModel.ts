@@ -293,7 +293,8 @@ export function calendarLink(tournament: Tournament): string | null {
   const next = new Date(day);
   next.setDate(day.getDate() + 1);
   const query = new URLSearchParams({ action: 'TEMPLATE', text: tournament.name, dates: `${stamp(day)}/${stamp(next)}` });
-  if (tournament.location_name) query.set('location', tournament.location_name);
+  const place = [tournament.location_name, tournament.location_address].filter(Boolean).join(', ');
+  if (place) query.set('location', place);
   return `https://calendar.google.com/calendar/render?${query}`;
 }
 
@@ -304,9 +305,17 @@ export interface SiteContact {
   website?: string | null;
 }
 
+const hostOf = (url?: string | null) => {
+  try {
+    return url ? new URL(url).hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+};
+
 /** What an organization publishes about itself. Its own golf address is where the reader already is. */
 export function orgContact(organization?: { contact_phone?: string | null; contact_email?: string | null; website_url?: string | null; primary_host?: string | null } | null): SiteContact {
   const website = organization?.website_url;
-  const here = Boolean(organization?.primary_host && website?.includes(`//${organization.primary_host}`));
+  const here = Boolean(organization?.primary_host && hostOf(website) === organization.primary_host.toLowerCase());
   return { phone: organization?.contact_phone, email: organization?.contact_email, website: here ? null : website };
 }

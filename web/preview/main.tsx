@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import '../src/components/themes/line/fonts.css';
@@ -8,10 +8,18 @@ import '../src/components/themes/sites/covers.css';
 import '../src/components/themes/sites/site.css';
 import '../src/index.css';
 import { appRoutes } from '../src/appRoutes';
-import { buildScene, STATES, TENANTS, type State } from './fixtures';
+import { buildScene, showsSample, STATES, TENANTS, type Scene, type State } from './fixtures';
 import { installShim } from './shim';
 import { PreviewIndex } from './PreviewIndex';
 import './preview.css';
+
+type PreviewRouter = ReturnType<typeof createBrowserRouter>;
+
+function PreviewNote({ router, scene }: { router: PreviewRouter; scene: Scene }) {
+  const [path, setPath] = useState(router.state.location.pathname);
+  useEffect(() => router.subscribe((state) => setPath(state.location.pathname)), [router]);
+  return <p className="pv-note"><a href="/">All previews</a><span>{showsSample(scene, path) ? 'Preview with sample data. Nothing here is a real event, price or name.' : 'Preview. The facts come from the public site.'}</span></p>;
+}
 
 const root = createRoot(document.getElementById('root')!);
 const [, area, tenantKey, stateKey] = window.location.pathname.split('/');
@@ -27,7 +35,7 @@ if (area === 's') {
     root.render(
       <StrictMode>
         <RouterProvider router={router} />
-        <p className="pv-note"><a href="/">All previews</a><span>{scene.sample ? 'Preview with sample data. Nothing here is a real event, price or name.' : 'Preview. Shows only what the public site already says.'}</span></p>
+        <PreviewNote router={router} scene={scene} />
       </StrictMode>,
     );
   } else window.location.replace('/');

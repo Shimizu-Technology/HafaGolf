@@ -7,12 +7,15 @@ import { api, type Tournament } from '../services/api';
 import { OrgTournamentPage } from './OrgTournamentPage';
 import { HOMEPAGE_SECTION_KEYS } from '../utils/homepageConfig';
 
+const mocks = vi.hoisted(() => ({ homepageConfig: {} as { artwork_display?: 'full_bleed_bg' } }));
 vi.mock('../components/OrganizationProvider', () => ({
   useOrganization: () => ({
     organization: {
       name: 'Highland Golf Club',
       slug: 'highland',
       settings: { homepage_mission: 'A community day in support of local families.' },
+      homepage_config: mocks.homepageConfig,
+      banner_url: '/images/org-banner.jpg',
       logo_url: '/images/organizer.png',
       reversed_logo_url: '/images/reversed.png',
     },
@@ -204,6 +207,48 @@ describe('public theme pack layouts', () => {
       );
     });
     expect(mount.querySelector('[role="status"]')?.textContent).toContain('Loading tournament');
+  });
+
+  it('shows the event logo, not the organization logo, when the event has its own', async () => {
+    await renderTournament('default-clean', { use_org_branding: false, signature_image_url_override: null, logo_url_override: '/images/event-logo.png' });
+    expect(mount.querySelector('.st-bar img')?.getAttribute('src')).toBe('/images/event-logo.png');
+    expect(mount.querySelector('img[src="/images/organizer.png"]')).toBeNull();
+  });
+
+  it('fills the opening with the organization banner when the organizer chose that', async () => {
+    mocks.homepageConfig.artwork_display = 'full_bleed_bg';
+    try {
+      await renderTournament('default-clean', { banner_url_override: null });
+      expect(mount.querySelector('header[data-photo]')?.getAttribute('style')).toContain('/images/org-banner.jpg');
+      expect(mount.querySelector('#photos img[src="/images/org-banner.jpg"]')).toBeNull();
+    } finally {
+      delete mocks.homepageConfig.artwork_display;
+    }
+  });
+
+  it('gives the address with the venue, and keeps the terms when no figures repeat them', async () => {
+    const terms = { location_name: 'Example Links', location_address: '1 Fairway Road', format_name: '4-Person Scramble' };
+    await renderTournament('default-clean', terms);
+    expect(mount.querySelector('header .sc-when')?.textContent).toContain('1 Fairway Road');
+    expect(mount.querySelector('header .sc-terms')?.hasAttribute('data-below')).toBe(true);
+    await renderTournament('default-clean', { ...terms, slug: 'spring-open', homepage_config: { sections: [{ key: 'key_stats_bar', enabled: false }] } });
+    expect(mount.querySelector('header .sc-terms')?.textContent).toContain('4-Person Scramble');
+  });
+
+  it('sets a photo credit apart from its caption', async () => {
+    await renderTournament('charity-bright', { story_photos: [{ url: '/images/first.jpg', caption: 'The first tee, 2026. Photo: Sample Club' }, { url: '/images/second.jpg', caption: 'Photo: Sample Club' }] });
+    const [first, second] = mount.querySelectorAll('#photos figure:not(.st-photo-wide)');
+    expect(first.querySelector('img')?.alt).toBe('The first tee, 2026.');
+    expect(first.querySelector('small')?.textContent).toBe('Photo: Sample Club');
+    expect(second.querySelector('figcaption')?.textContent).toBe('Photo: Sample Club');
+  });
+
+  it('offers no link to a format section the memorial page does not have', async () => {
+    await renderTournament('memorial-formal', {
+      status: 'closed', registration_open: false, can_register: false, raffle_enabled: false, sponsors: [], event_date: null, format_name: null, tournament_format: 'scramble', team_size: 2,
+      tribute_title: null, tribute_subtitle: null, features: { ...tournament.features!, sponsor_checkout: false, donations: false },
+    });
+    for (const link of mount.querySelectorAll('header .sc-actions a[href^="#"]')) expect(mount.querySelector(link.getAttribute('href')!)).toBeTruthy();
   });
 
   it('honors all disabled sections in Crest homepage settings', async () => {
