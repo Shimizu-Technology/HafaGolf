@@ -123,6 +123,15 @@ describe('public theme pack layouts', () => {
     expect(page.querySelector('#photos')?.textContent).toContain('First story');
   });
 
+  it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('says the field is full beside a hole level that brings players (%s)', async (theme) => {
+    const hole = { id: 3, key: 'hole', label: 'Hole Sponsor', price_cents: 50000, benefits: [], included_player_slots: 2, max_quantity: 18, remaining_quantity: 9, sold_out: false };
+    await renderTournament(theme, { at_capacity: true }, [hole]);
+    await act(async () => { await Promise.resolve(); });
+    const notes = Array.from(mount.querySelectorAll('.st-tiers-note'));
+    expect(notes).toHaveLength(1);
+    expect(notes[0].closest('section')?.id).toBe(theme === 'crest-classic' ? 'holes' : 'sponsor');
+  });
+
   it('still offers the day for a calendar once registration closes', async () => {
     await renderTournament('crest-classic', { status: 'closed', can_register: false, registration_open: false });
     expect(mount.querySelector('#not-yet')?.textContent).toContain('Registration closed.');

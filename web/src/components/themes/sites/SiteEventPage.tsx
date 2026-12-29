@@ -181,7 +181,8 @@ export function SiteEventPage(props: SiteEventPageProps) {
   const showTiers = sponsorOn && phase !== 'finished' && phase !== 'live' && tiers.length > 0 && showActions;
   // The board already offers the holes on that page, so the list carries the rest.
   const otherTiers = holeOffer ? tiers.filter((tier) => tier !== holeOffer) : tiers;
-  const fullField = <FullFieldNote tournament={tournament} tiers={otherTiers} contact={shownContact} />;
+  // Asked of exactly the levels a section shows.
+  const fullField = (shown: PricedSponsorTier[]) => <FullFieldNote tournament={tournament} tiers={shown} contact={shownContact} />;
   const sponsorAction: SiteAction = { label: 'Choose a sponsorship', to: links.sponsor };
   const support = visibleWays.filter((way) => way.key === 'give' || way.key === 'raffle');
   const supportTitle = support[0]?.key !== 'give' ? (phase === 'finished' ? 'Prizes and winners' : 'Prizes to win') : phase === 'finished' ? 'Still want to give?' : "Can't play? Give.";
@@ -256,7 +257,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {album('light')}
         {showTiers && (
           <SiteSection id="sponsor" title="Sponsor the day" ground="tint">
-            <Tiers tiers={tiers} note={fullField} />
+            <Tiers tiers={tiers} note={fullField(tiers)} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
@@ -283,7 +284,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         )}
         {showTiers && (
           <SiteSection id="sponsor" title="Sponsor levels" ground="tint">
-            <Tiers tiers={tiers} note={fullField} />
+            <Tiers tiers={tiers} note={fullField(tiers)} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
@@ -320,7 +321,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {sponsored && <SiteSection id="partners" title={tournament.sponsor_wall_title?.trim() || 'With thanks to'} ground="light" className="st-partners"><SponsorWall tournament={tournament} /></SiteSection>}
         {showTiers && (
           <SiteSection id="sponsor" title="Sponsorship" ground="tint">
-            <Tiers tiers={tiers} note={fullField} />
+            <Tiers tiers={tiers} note={fullField(tiers)} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
@@ -339,6 +340,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
             intro={holeOffer && !holeOffer.sold_out ? `${holeOffer.label}: ${formatCurrencyCents(holeOffer.price_cents)}${holeOffer.benefits.length > 0 ? `. ${holeOffer.benefits.join(', ')}.` : ''}` : undefined}
             ground="light"
           >
+            {sponsorOn && holeOffer && fullField([holeOffer])}
             <HoleBoard tier={holeTier} totalHoles={tournament.total_holes} sponsors={holeSponsors} onSale={sponsorOn && Boolean(holeOffer)} />
             {sponsorOn && holeOffer && !holeOffer.sold_out && <div className="st-cta"><SiteButton action={{ label: 'Sponsor a hole', to: `${links.sponsor}#level-${holeOffer.key}` }} variant="brand" /></div>}
           </SiteSection>
@@ -355,7 +357,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
         {album('light')}
         {showTiers && otherTiers.length > 0 && (
           <SiteSection id="sponsor" title="Sponsor levels" ground="light">
-            <Tiers tiers={otherTiers} note={fullField} />
+            <Tiers tiers={otherTiers} note={fullField(otherTiers)} />
             <div className="st-cta"><SiteButton action={sponsorAction} variant="brand" /></div>
           </SiteSection>
         )}
