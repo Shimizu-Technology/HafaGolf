@@ -82,7 +82,10 @@
 @media (max-width: 59.99rem) {
   .ph-hero-phone .sc-flag { --u: 0.7cqw; top: 58%; }
   .ph-hero-phone .sc--flag .sc-text { padding-top: calc(49cqw - 4.25rem); }
-  .ph-hero-phone .sc--flag .sc-status, .ph-hero-phone .sc-actions { display: none; }
+  .ph-hero-phone .sc--flag :is(.sc-status, .sc-lead, .sc-when, .sc-progress, .sc-note), .ph-hero-phone .sc--board .sc-edition, .ph-hero-phone .sc-actions { display: none; }
+  .ph-hero-phone .sc--flag .sc-in { min-height: 30rem; }
+  .ph-hero-phone .sc--program .sc-title[data-step='xl'] { font-size: 1.7rem; }
+  .ph-hero-phone .sc--board .sc-title[data-step='m'] { font-size: 3.9rem; }
   /* The phone runs on past the fold, so it fades instead of cutting a line of type in half. */
   .ph-hero-phone { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); }
   .ph-hero-phone .sc--flag .sc-title[data-step='s'] { font-size: 3.55rem; }

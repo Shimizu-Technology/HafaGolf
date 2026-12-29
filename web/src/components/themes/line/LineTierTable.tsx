@@ -38,6 +38,8 @@ export function LineTierTable({ tiers, renderAction, showBenefits = true }: Line
         {tiers.map((tier) => {
           const spots = playerSpots(tier);
           const left = availability(tier);
+          // On a phone the row is skipped when the organizer's own words already count the players.
+          const saidAbove = showBenefits && tier.benefits.some((benefit) => /\bplayers?\b/i.test(benefit));
           return (
             <li
               key={tier.id}
@@ -55,7 +57,7 @@ export function LineTierTable({ tiers, renderAction, showBenefits = true }: Line
               <p className="line-num m-0 self-start text-right text-3xl text-[color:var(--line-brand)] lg:order-4 lg:self-center">
                 {formatCurrencyCents(tier.price_cents)}
               </p>
-              <p className={`col-span-2 m-0 text-sm lg:order-2 lg:col-span-1 ${spots ? '' : 'hidden lg:block'}`}>
+              <p className={`col-span-2 m-0 text-sm lg:order-2 lg:col-span-1 ${spots && !saidAbove ? '' : 'hidden lg:block'}`}>
                 <span className="line-label line-muted mr-2 lg:hidden">Players</span>
                 <span className="line-num text-lg">{spots ?? '—'}</span>
               </p>

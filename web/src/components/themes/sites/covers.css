@@ -311,7 +311,7 @@
   content: '';
   position: absolute;
   inset: -1px 0 -2px;
-  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.75) 0%, rgb(var(--brand-600-rgb) / 0) 26%, rgb(var(--brand-600-rgb) / 0) 52%, rgb(var(--brand-600-rgb) / 0.9) 70%, var(--sea) 92%);
+  background: linear-gradient(rgb(var(--brand-700-rgb) / 0.92) 4%, rgb(var(--brand-700-rgb) / 0.72) 11%, rgb(var(--brand-600-rgb) / 0) 28%, rgb(var(--brand-600-rgb) / 0) 52%, rgb(var(--brand-600-rgb) / 0.9) 70%, var(--sea) 92%);
 }
 .sc-flag {
   --u: 0.84cqw;
@@ -380,7 +380,7 @@
   .sc--flag .sc-text { gap: 1.1rem; width: 50%; padding: clamp(2.5rem, 7cqw, 6rem) 0 3rem; }
   .sc-flag-pole { height: calc(60 * var(--u)); }
   .sc-flag-cloth { bottom: calc(29 * var(--u)); }
-  .sc--flag .sc-title { font-size: clamp(4rem, 8.6cqw, 8rem) !important; }
+  .sc--flag .sc-title { font-size: clamp(4rem, 8.6cqw, 7.2rem) !important; }
   .sc--flag .sc-title[data-step='l'] { font-size: clamp(3.4rem, 6.2cqw, 6rem) !important; }
   .sc--flag .sc-title[data-step='xl'] { font-size: clamp(2.6rem, 4.4cqw, 4.2rem) !important; }
   .sc--flag :is(.sc-lead, .sc-when) { font-size: 1.25rem; }
@@ -391,9 +391,15 @@
     background: url('../../../assets/course/cove-wide.webp') center / 100% 100%;
   }
   .sc-sea-art::before {
-    background: linear-gradient(rgb(var(--brand-700-rgb) / 0.85), rgb(var(--brand-700-rgb) / 0) 15%), linear-gradient(98deg, var(--sea) 4%, rgb(var(--brand-600-rgb) / 0.86) 30%, rgb(var(--brand-600-rgb) / 0.3) 52%, rgb(var(--brand-600-rgb) / 0) 66%);
+    background: linear-gradient(rgb(var(--brand-700-rgb) / 0.95) 5%, rgb(var(--brand-700-rgb) / 0.78) 10%, rgb(var(--brand-700-rgb) / 0) 24%), linear-gradient(98deg, var(--sea) 12%, rgb(var(--brand-600-rgb) / 0.93) 38%, rgb(var(--brand-600-rgb) / 0.6) 50%, rgb(var(--brand-600-rgb) / 0) 68%);
   }
   .sc-flag { --u: 0.45cqw; left: var(--wx); top: var(--wy); }
+}
+/* Between a phone and a desktop the words run longer than the picture, so it melts into the sea. */
+@container cover (min-width: 760px) and (max-width: 1199px) {
+  .sc-sea-art::before {
+    background: linear-gradient(rgb(var(--brand-600-rgb) / 0) 62%, var(--sea) 98%), linear-gradient(rgb(var(--brand-700-rgb) / 0.95) 5%, rgb(var(--brand-700-rgb) / 0.78) 10%, rgb(var(--brand-700-rgb) / 0) 24%), linear-gradient(98deg, var(--sea) 12%, rgb(var(--brand-600-rgb) / 0.93) 38%, rgb(var(--brand-600-rgb) / 0.45) 54%, rgb(var(--brand-600-rgb) / 0) 68%);
+  }
 }
 
 /* ------------------------------------------------ the program */
@@ -650,15 +656,15 @@
   .sc-routing-image::before { background-image: url('../../../assets/course/routing-wide.webp'); }
   .sc-routing-flags > span { left: var(--wx); top: var(--wy); height: 40px; margin-top: -40px; }
   .sc-routing-flags i { min-width: 28px; height: 21px; font-size: 1rem; }
-  .sc-slats { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
-  .sc-slats > div { grid-column: auto !important; padding: 1.1rem 1.5rem 1.25rem; }
-  .sc-slats > div:first-child { padding-left: max(1.5rem, calc((100cqw - 76rem) / 2)); }
+  .sc-slats { display: flex; }
+  .sc-slats > div { flex: 1 1 0; padding: 1.1rem 1.5rem 1.25rem; }
+  .sc-slats > div:first-child { flex: 0 0 auto; padding-left: max(1.5rem, calc((100cqw - 76rem) / 2)); }
   .sc-slats dd { font-size: 2.5rem; }
 }
 @container cover (min-width: 760px) and (max-width: 1039px) {
   .sc--board .sc-title[data-step='m'] { font-size: 3.6rem !important; }
   .sc--board .sc-title[data-step='l'] { font-size: 3.3rem !important; }
-  .sc-slats { grid-template-columns: repeat(6, 1fr); }
+  .sc-slats { display: grid; grid-template-columns: repeat(6, 1fr); }
   .sc-slats > div { grid-column: span 2 !important; }
   .sc-slats[data-count='5'] > div:nth-child(n + 4),
   .sc-slats[data-count='4'] > div,
