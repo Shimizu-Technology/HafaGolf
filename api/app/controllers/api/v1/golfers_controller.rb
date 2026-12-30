@@ -471,8 +471,7 @@ module Api
       def mark_refunded
         golfer = Golfer.find(params[:id])
         reason = params[:reason]
-        refund_amount = nil
-        given_before = nil
+        given_now = nil
         old_group = nil
 
         golfer.with_entry_lock do
@@ -491,6 +490,7 @@ module Api
             refund_amount_cents: refund_amount,
             **golfer.refund_details(current_admin, reason)
           )
+          given_now = golfer.refund_amount_cents - given_before
         end
 
         # CRITICAL: Return success response FIRST
@@ -512,7 +512,7 @@ module Api
 
         # NON-CRITICAL: Send refund notification email
         begin
-          GolferMailer.refund_confirmation_email(golfer, amount_cents: golfer.refund_amount_cents - given_before, refunded_at: Time.current).deliver_later
+          GolferMailer.refund_confirmation_email(golfer, amount_cents: given_now, refunded_at: Time.current).deliver_later
         rescue StandardError => e
           Rails.logger.error("Failed to send refund email: #{e.message}")
         end
@@ -523,8 +523,8 @@ module Api
             admin: current_admin,
             action: 'golfer_refunded',
             target: golfer,
-            details: "Marked #{golfer.name} as refunded (manual) - $#{'%.2f' % (refund_amount.to_i / 100.0)}",
-            metadata: { reason: reason, amount_cents: refund_amount }
+            details: "Marked #{golfer.name} as refunded (manual) - $#{'%.2f' % (given_now / 100.0)} (total refunded: $#{'%.2f' % (golfer.refund_amount_cents / 100.0)})",
+            metadata: { reason: reason, amount_cents: given_now, cumulative_refund_cents: golfer.refund_amount_cents }
           )
         rescue StandardError => e
           Rails.logger.error("Failed to log manual refund activity: #{e.message}")

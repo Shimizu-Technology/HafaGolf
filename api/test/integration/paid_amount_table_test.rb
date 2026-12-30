@@ -1455,6 +1455,9 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
       assert_equal ["January 09, 2027"], cancelled.scan(/January \d\d, 2027/), name
       assert_equal [["January 10, 2027"], ["$150.00"]], [receipt.scan(/January \d\d, 2027/), receipt.scan(/\$[\d.]+/)], name
       assert_equal [20_000, Time.utc(2027, 1, 5, 2)], entry.reload.values_at(:refund_amount_cents, :refunded_at), name
+      log = ActivityLog.where(target_type: "Golfer", target_id: entry.id, action: "golfer_refunded").order(:id).last
+      assert_equal "Marked Sample Player as refunded (manual) - $150.00 (total refunded: $200.00)", log.details, name
+      assert_equal [15_000, 20_000], log.metadata.values_at("amount_cents", "cumulative_refund_cents"), name
 
       # An email the old release queued names only the golfer. It says what the entry says.
       old = GolferMailer.refund_confirmation_email(entry).body.decoded
