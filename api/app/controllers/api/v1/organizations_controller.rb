@@ -562,12 +562,15 @@ module Api
         tournament_ids = loaded.map(&:id)
         golfer_rows = Golfer.where(tournament_id: tournament_ids).pluck(:tournament_id, :id, :registration_status, :payment_status, :payment_type, :payment_method, :payment_amount_cents)
         bridged_golfer_ids_by_tournament = golfer_rows.group_by(&:first).transform_values { |rows| rows.to_set(&:second) }
-        paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, entered, paid)| entered == "confirmed" && paid == "paid" }.group_by(&:first)
+        # Money that came in counts until it is given back, also when the entry was cancelled since. The event page
+        # and every report count it the same way.
+        paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, _, paid)| paid == "paid" }.group_by(&:first)
         filled_in = Golfer.where(tournament_id: tournament_ids, payment_status: "paid", payment_amount_cents: Golfer::OLD_WINDOW_CENTS)
                           .includes({ tournament: :organization }, :golfer_add_ons).to_a
         Golfer.preload_payment_log(filled_in)
         to_confirm = filled_in.select(&:filled_in_amount?).to_set(&:id)
-        reg_rows_by_tournament = Registration.where(tournament_id: tournament_ids, registration_status: "confirmed")
+        reg_rows_by_tournament = Registration.where(tournament_id: tournament_ids)
+                                             .where("registrations.registration_status = 'confirmed' OR registrations.payment_status = 'paid'")
                                              .pluck(:tournament_id, :golfer_id, :payment_status, :payment_type, :payment_method, :payment_amount_cents)
                                              .group_by(&:first)
 
