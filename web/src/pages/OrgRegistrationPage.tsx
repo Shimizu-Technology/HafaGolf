@@ -98,6 +98,11 @@ function StepIndicator({ stepNames, currentStep }: { stepNames: string[]; curren
 // Main component
 // ---------------------------------------------------------------------------
 
+const CLOSED_BEFORE_SENT = 'Registration closed before this was sent. Nothing was saved or charged.';
+
+/** The form would show the date or the price as settled. The closed page says they are tentative. */
+const closedAndTentative = (event: Tournament) => !event.can_register && Boolean(event.tentative_date || event.tentative_price);
+
 export const OrgRegistrationPage: React.FC = () => {
   const navigate = useNavigate();
   const { search: lineSearch } = useLocation();
@@ -512,7 +517,7 @@ export const OrgRegistrationPage: React.FC = () => {
     if (!latest) return null;
     // The server says no to this event although there is room: it has closed.
     if (!latest.can_register && registrationFit(latest, 1) !== 'none') setRefused('closed');
-    setTournament({ ...latest, can_register: true });
+    setTournament({ ...latest, can_register: !closedAndTentative(latest) });
     return latest;
   };
 
@@ -525,7 +530,7 @@ export const OrgRegistrationPage: React.FC = () => {
       setPlacesNote('We still couldn’t check. Your answers are safe here. Try again in a moment.');
       return;
     }
-    setSubmitError(null);
+    setSubmitError(closedAndTentative(latest) ? CLOSED_BEFORE_SENT : null);
     if (latest.can_register && registrationFit(latest, players.length) === 'field') {
       setPlacesNote(players.length === 1 ? 'There is a place for you now.' : 'There is room for your team now.');
     }
@@ -535,13 +540,14 @@ export const OrgRegistrationPage: React.FC = () => {
   const showConflict = async (conflict: RegistrationConflict) => {
     const shownTotal = grandTotalCents;
     const latest = await api.getOrganizationTournament(orgSlug, tournamentSlug!, { fresh: true }).catch(() => null);
-    setTournament((current) => ({ ...(latest ?? current!), can_register: true, capacity_summary: conflict.capacity_summary }));
+    setTournament((current) => ({ ...(latest ?? current!), can_register: !(latest && closedAndTentative(latest)), capacity_summary: conflict.capacity_summary }));
     const addOns = availableAddOns.length > 0 ? await api.getTournamentAddOns(tournament!.id, false).catch(() => null) : { add_ons: [] };
     if (addOns) setAvailableAddOns(addOns.add_ons.filter((item) => item.active && !item.sold_out));
     // The event was just read again, so its employee rate is newer than the one from checking the number.
     if (latest) setEmployeeValidation((current) => ({ ...current, employeeEntryFeeCents: undefined }));
     setPricesUnread(!latest || !addOns);
     setQuote({ ...conflict.quote, entry: entryKey });
+    if (latest && closedAndTentative(latest)) setSubmitError(CLOSED_BEFORE_SENT);
     const total = conflict.quote.total_cents !== shownTotal ? ` The total is now ${formatUsdFromCents(conflict.quote.total_cents)}.` : '';
     setPlacesNote({
       spot_available: `A spot has opened, so this is no longer a waitlist entry.${total} Nothing is saved or charged yet. Check the details, then send it if you want the spot.`,
@@ -725,7 +731,7 @@ export const OrgRegistrationPage: React.FC = () => {
         await readPlacesAgain();
         setSubmitError(reason === 'full'
           ? 'There isn’t room for this entry right now. Nothing was saved or charged, and your answers are still here.'
-          : 'Registration closed before this was sent. Nothing was saved or charged.');
+          : CLOSED_BEFORE_SENT);
       } else {
         setSubmitError(message);
       }
@@ -850,6 +856,7 @@ export const OrgRegistrationPage: React.FC = () => {
         </LinePageHeader>
         <main id="content" tabIndex={-1} className="line-on-paper st-in py-12 sm:py-16">
           {entryNote && <p role="status" className="mb-8 text-lg">{entryNote}</p>}
+          {submitError && <p role="status" className="mb-8 text-lg">{submitError}</p>}
           {played && Boolean(tournament.features?.live_scoring) && (
             <div className="mb-10"><LineButton to={lineLinks.leaderboard} variant="brand">{phase === 'finished' ? 'See the results' : 'Live leaderboard'}</LineButton></div>
           )}

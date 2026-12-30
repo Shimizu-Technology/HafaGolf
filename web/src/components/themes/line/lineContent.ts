@@ -30,6 +30,8 @@ export interface LineDateParts {
   year: string;
   short: string;
   long: string;
+  /** The organizer has not confirmed it. Don't show it without saying so. */
+  tentative?: boolean;
 }
 
 export function lineDateParts(dateStr?: string | null): LineDateParts | null {
@@ -48,7 +50,7 @@ export function lineDateParts(dateStr?: string | null): LineDateParts | null {
 /** The event's own day, with "(tentative)" after it until the organizer confirms it. */
 export function eventDateParts(tournament: Tournament): LineDateParts | null {
   const date = lineDateParts(tournament.event_date);
-  return date && isDateTentative(tournament) ? { ...date, long: `${date.long} (tentative)` } : date;
+  return date && isDateTentative(tournament) ? { ...date, long: `${date.long} (tentative)`, tentative: true } : date;
 }
 
 export function formatCurrencyCents(cents: number): string {

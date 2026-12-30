@@ -5,6 +5,7 @@ module Api
       skip_around_action :with_tenant_rls_context, only: [:current]
       before_action :set_tournament, only: [:show, :update, :destroy, :archive, :clone, :copy, :open, :close, :complete]
       before_action :authorize_tournament_access!, only: [:show, :update, :destroy, :archive, :clone, :copy, :open, :close, :complete]
+      around_action :lock_tournament, only: [:update, :open]
 
       # GET /api/v1/tournaments
       # List all tournaments (for admin dropdown)
@@ -62,7 +63,7 @@ module Api
           opens = tournament_params[:registration_opens_at].to_s.strip.presence
           attrs[:config] = (attrs[:config] || {}).merge('registration_opens_at' => opens) if opens
         end
-        tentative = tentative_params
+        tentative = Tournament.tentative_flags(tournament_params)
         attrs[:config] = (attrs[:config] || {}).merge(tentative) if tentative.any?
         if params[:tournament]&.key?(:team_categories)
           attrs[:config] = (attrs[:config] || {}).merge(
@@ -130,7 +131,7 @@ module Api
           end
         end
 
-        merged_config.merge!(tentative_params)
+        merged_config.merge!(Tournament.tentative_flags(tournament_params))
 
         if params[:tournament]&.key?(:team_categories)
           merged_config['team_categories'] = Array(tournament_params[:team_categories]).map { |c| c.to_s.strip }.reject(&:blank?).uniq
@@ -339,6 +340,10 @@ module Api
         @tournament = Tournament.find(params[:id])
       end
 
+      # Reads the event again under its lock, so an old copy can't undo what someone else just saved,
+      # or open an event that was just marked tentative.
+      def lock_tournament(&action) = @tournament.with_lock(&action)
+
       def authorize_tournament_access!
         require_tournament_admin!(@tournament)
       end
@@ -403,12 +408,6 @@ module Api
             options[key] = permitted[key] if permitted.key?(key)
           end
         end
-      end
-
-      # Only the switches that were sent, as true or false.
-      def tentative_params
-        tournament_params.slice(*Tournament::TENTATIVE_DETAILS).to_h
-                         .transform_values { |value| ActiveModel::Type::Boolean.new.cast(value) == true }
       end
 
       def tournament_params

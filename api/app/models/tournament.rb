@@ -384,6 +384,11 @@ class Tournament < ApplicationRecord
   # and online registration stays closed until both are confirmed.
   TENTATIVE_DETAILS = %w[tentative_date tentative_price].freeze
 
+  # Only the switches that were sent, as true or false.
+  def self.tentative_flags(sent)
+    sent.slice(*TENTATIVE_DETAILS).to_h.transform_values { |value| ActiveModel::Type::Boolean.new.cast(value) == true }
+  end
+
   def tentative_date
     config&.dig('tentative_date') == true
   end

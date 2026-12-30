@@ -124,6 +124,7 @@ module Api
         return ["completed", false] if tournament.completed?
         return ["coming_soon", false] if tournament.pre_open?
         return ["closed", false] unless tournament.open? && tournament.registration_open? && !tournament.registration_deadline_passed?
+        return ["closed", false] if tournament.tentative_details?
 
         # Compute capacity_summary at most once per open tournament card.
         summary = tournament.capacity_summary

@@ -131,12 +131,15 @@ describe('public theme pack layouts', () => {
     expect(header.textContent).toContain('May 15, 2099 (tentative)');
     expect(header.textContent).toContain('$150 per player (tentative)');
     expect(mount.querySelector('#not-yet')?.textContent).toContain('The date is tentative and may change.');
+    const flag = mount.querySelector('.sc-flag-cloth');
+    if (theme === 'charity-bright') expect(flag?.textContent).toBe('Golf day');
     expect(mount.querySelector('a[href*="/register"]')).toBeNull();
   });
 
   it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('says nothing about it once they are confirmed (%s)', async (theme) => {
     await renderTournament(theme, { status: 'closed', registration_open: false, can_register: false, confirmed_count: 0, event_date: '2099-05-15', entry_fee: 15000, tentative_date: false, tentative_price: false });
     expect(mount.textContent).toContain('May 15, 2099');
+    if (theme === 'charity-bright') expect(mount.querySelector('.sc-flag-cloth')?.textContent).toBe('May15');
     expect(mount.textContent).not.toMatch(/tentative/i);
   });
 
