@@ -32,8 +32,8 @@ it('keeps private pages out without hiding an event whose name starts the same w
     const rule = line.slice(10).replace(/[.?+()[\]{}|^\\]/g, '\\$&').replace(/\*/g, '.*');
     return new RegExp(`^${rule}`).test(path);
   });
-  for (const path of ['/admin', '/admin/events', '/sponsor-portal?token=x', '/score/verify', '/golfer/dashboard', '/payment/success', '/spring-open/success?id=1']) expect(blocked(path), path).toBe(true);
-  for (const path of ['/', '/spring-open', '/spring-open/register', '/score-day-2027', '/admin-cup']) expect(blocked(path), path).toBe(false);
+  for (const path of ['/admin', '/admin/events', '/sponsor-portal?token=x', '/score/verify', '/golfer/dashboard', '/payment/success', '/pay/sample-token', '/pay/sample-token/success', '/spring-open/success?id=1']) expect(blocked(path), path).toBe(true);
+  for (const path of ['/', '/spring-open', '/spring-open/register', '/score-day-2027', '/admin-cup', '/payday-open']) expect(blocked(path), path).toBe(false);
 });
 
 it('keeps previews out of search', async () => {

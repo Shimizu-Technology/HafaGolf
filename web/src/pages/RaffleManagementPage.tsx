@@ -1325,6 +1325,56 @@ export const RaffleManagementPage: React.FC = () => {
     }
   };
 
+  // Tickets asked for at sign-up wait here until someone takes the money for them.
+  const handleTakePayment = async (ticket: RaffleTicket) => {
+    if (!tournament) return;
+    const price = `$${((ticket.price_cents || 0) / 100).toFixed(2)}`;
+    let method = 'cash';
+    if (!await requestConfirmation({
+      title: `Take ${price} for ticket #${ticket.ticket_number}?`,
+      description: `${ticket.purchaser_name} asked for this ticket at sign-up. It isn't part of the entry's payment, and it joins the drawing once it is paid.`,
+      confirmLabel: `Mark ${price} paid`,
+      children: (
+        <label className="mt-4 block text-base font-medium text-slate-800">
+          Paid by
+          <select
+            defaultValue={method}
+            onChange={(event) => { method = event.target.value; }}
+            className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-normal"
+          >
+            <option value="cash">Cash</option>
+            <option value="check">Check</option>
+            <option value="swipesimple">SwipeSimple</option>
+          </select>
+        </label>
+      ),
+    })) return;
+
+    setActionLoading(`pay-${ticket.id}`);
+    try {
+      const token = await getToken();
+      const res = await fetch(
+        `${import.meta.env.VITE_API_URL}/api/v1/tournaments/${tournament.id}/raffle/tickets/${ticket.id}/mark_paid`,
+        {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ payment_method: method }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok) toast.success(`Ticket #${ticket.ticket_number} is paid`);
+      else toast.error(data?.error || 'The ticket was not marked paid. Try again.');
+      // 409: another desk got to it first, so the row shows what it is now.
+      if (!res.ok && res.status !== 409) return;
+      const request = currentTicketRequest.current;
+      if (request?.scope === raffleScope && request.tournamentId === tournament.id) await request.fetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The ticket was not marked paid. Try again.');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleVoidTicket = async (ticket: RaffleTicket) => {
     if (!tournament) return;
     let reason = '';
@@ -2171,9 +2221,11 @@ export const RaffleManagementPage: React.FC = () => {
                           <span className={`px-2 py-1 rounded-full text-xs ${
                             isComplimentary
                               ? 'bg-brand-50 text-brand-700'
+                              : ticket.payment_status === 'pending'
+                              ? 'bg-amber-100 text-amber-800'
                               : 'bg-emerald-100 text-emerald-700'
                           }`}>
-                            {isComplimentary ? 'Included' : `$${((ticket.price_cents || 0) / 100).toFixed(0)}`}
+                            {isComplimentary ? 'Included' : `$${((ticket.price_cents || 0) / 100).toFixed(0)}${ticket.payment_status === 'pending' ? ' not paid' : ''}`}
                           </span>
                         )}
                       </td>
@@ -2195,6 +2247,19 @@ export const RaffleManagementPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="inline-flex items-center justify-end gap-1">
+                          {ticket.payment_status === 'pending' && !canManagePrizes && (
+                            <span className="text-xs text-slate-600">Not paid. Ask a raffle manager.</span>
+                          )}
+                          {ticket.payment_status === 'pending' && canManagePrizes && (
+                            <button
+                              type="button"
+                              onClick={() => handleTakePayment(ticket)}
+                              disabled={actionLoading === `pay-${ticket.id}`}
+                              className="inline-flex items-center rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand-700 transition-colors whitespace-nowrap disabled:opacity-60"
+                            >
+                              Take payment
+                            </button>
+                          )}
                           {!isVoided && (
                             <button
                               type="button"

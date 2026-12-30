@@ -2,6 +2,7 @@
 
 class Registration < ApplicationRecord
   include PaidAmount
+  include PayableEntry
 
   SOURCES = %w[public admin sponsor walk_in].freeze
   STATUSES = %w[confirmed waitlist pending cancelled].freeze
@@ -35,6 +36,8 @@ class Registration < ApplicationRecord
   scope :cancelled, -> { where(registration_status: "cancelled") }
   scope :paid, -> { where(payment_status: "paid") }
   scope :unpaid, -> { where.not(payment_status: "paid") }
+  # Teams from the sign-up form. An imported team is also a golfer, and every report counts that one.
+  scope :without_golfer, -> { where(golfer_id: nil) }
   scope :for_tournament, ->(tournament_id) { where(tournament_id: tournament_id) }
 
   # Callbacks
@@ -158,14 +161,16 @@ class Registration < ApplicationRecord
 
   # What this entry owes: the price it was saved at, add-ons included, until it is paid or cancelled.
   # A later change to the event's fee never changes it.
-  # Nil when nothing says what is owed: a payment was recorded over that price and then undone. Unless it was the full price.
-  def amount_due_cents
+  # Nil when nothing says what is owed: a payment was recorded over that price and then undone, before agreed prices
+  # were kept. Unless it was the full price.
+  def price_owed(saved_cents)
     full_price = -> { expected_entry_fee_cents + add_ons_total_cents }
-    return payment_amount_cents || full_price.() unless payment_status_in_database.in?(PaidAmount::NOT_PAID)
-    return if card_charged?
-    return payment_amount_cents || full_price.() unless set_back?
+    return saved_cents || full_price.() unless payment_status_in_database.in?(PaidAmount::NOT_PAID)
+    return if paid_by_card?
+    return agreed_amount_cents if owes_agreed_price?
+    return saved_cents || full_price.() unless set_back?
 
-    full_price.().then { |cents| cents if payment_amount_cents.nil? || payment_amount_cents == cents }
+    full_price.().then { |cents| cents if saved_cents.nil? || saved_cents == cents }
   end
 
   def amount_lines
@@ -206,12 +211,13 @@ class Registration < ApplicationRecord
       .map { |item| item.as_summary_json(include_prices: include_prices) }
   end
 
-  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil)
+  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil, receipt_number: nil)
     accept_payment!(
       typed_cents: amount_cents,
       shown_cents: shown_cents,
       paid_at: paid_at || Time.current,
       payment_method: method.presence || payment_method,
+      receipt_number: receipt_number || self.receipt_number,
       payment_notes: notes.presence || payment_notes,
       payment_verified_by_id: admin&.id,
       payment_verified_by_name: admin&.name || admin&.email,
@@ -220,7 +226,7 @@ class Registration < ApplicationRecord
   end
 
   def cancel!(admin: nil, reason: nil)
-    ActiveRecord::Base.transaction(requires_new: true) do
+    with_entry_lock do
       update!(
         group_id: nil,
         registration_status: "cancelled",
@@ -230,6 +236,12 @@ class Registration < ApplicationRecord
       )
       release_claimed_employee_numbers!
     end
+  end
+
+  # A cancelled team holds no starting position and no employee numbers.
+  def leave_place!
+    update_columns(group_id: nil)
+    release_claimed_employee_numbers!
   end
 
   def release_claimed_employee_numbers!

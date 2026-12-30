@@ -243,7 +243,7 @@ class Api::V1::RegistrationsControllerTest < ActionDispatch::IntegrationTest
     # 1) Volunteer verifies payment
     authenticate_as(@volunteer_a)
     post "/api/v1/registrations/#{reg_a.id}/verify_payment",
-         params: { payment_method: "swipe_simple_confirmed", notes: "Verified at desk" },
+         params: { payment_method: "swipe_simple_confirmed", payment_notes: "Verified at desk" },
          headers: auth_headers,
          as: :json
     assert_response :success

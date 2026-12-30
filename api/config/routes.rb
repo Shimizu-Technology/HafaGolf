@@ -161,6 +161,7 @@ Rails.application.routes.draw do
       resources :registrations, only: [:show, :update] do
         member do
           post :verify_payment
+          post :update_payment_status
           post :assign_group
           post :sync_raffle_tickets
           post :refund
@@ -220,6 +221,12 @@ Rails.application.routes.draw do
         post 'raffle/sync_tickets' => 'raffle#sync_tickets'
         post 'raffle/sell' => 'raffle#sell_tickets'
         get 'payment_report' => 'payment_reports#show'
+
+        # Payments the organizer has to check before anyone is asked to pay again
+        get 'payment_attempts' => 'payment_attempts#index'
+        post 'payment_attempts/check' => 'payment_attempts#check'
+        post 'payment_attempts/release' => 'payment_attempts#release'
+        post 'payment_attempts/:id/reviewed' => 'payment_attempts#reviewed'
 
         # Payout Settlements & Disbursements
         get 'settlement' => 'settlements#show'

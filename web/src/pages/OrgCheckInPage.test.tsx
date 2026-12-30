@@ -163,6 +163,17 @@ describe('admin check-in organization and refresh', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it('shows comps on their own line even when no money came in', async () => {
+    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/registrations?')
+      ? Response.json({ registrations: [] })
+      : Response.json({ tournament: { id: 21, name: 'Spring Open' }, golfers: [], stats: { revenue: 0, comp: 2 } }))));
+    await render();
+    const line = [...mount.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Revenue'))!;
+    expect(line.textContent).toContain('+ 2 comps, no money');
+    expect(line.className).not.toContain('truncate');
+  });
+
   it('hides Back to Admin link in station mode and keeps Check In action button visible on mobile', async () => {
     vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
@@ -303,7 +314,7 @@ describe('admin check-in organization and refresh', () => {
           if (answer.ok) row.payment_status = 'paid';
           return answer;
         }
-        return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [{ ...row }, { ...row, id: 2, name: 'Player Zed', partner_name: null, payment_status: 'unpaid' } as Golfer]);
+        return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [{ ...row }, { ...row, id: 2, name: 'Player Zed', partner_name: null, payment_status: 'unpaid' } as Golfer, { ...row, id: 3, name: 'Waiting Player', partner_name: null, registration_status: 'waitlist', payment_status: 'unpaid' } as Golfer]);
       }));
       await render();
       await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
@@ -361,9 +372,15 @@ describe('admin check-in organization and refresh', () => {
       for (const element of [named('Cancel')[form], ...closers, ...named('Verify Payment'), otherRow]) await act(async () => element.click());
       expect(headings()).toEqual(opened);
       expect(box().value).toBe('80.00');
+      const tab = (label: RegExp) => act(async () => [...mount.querySelectorAll('button')].find((b) => label.test(b.textContent ?? ''))!.click());
+      await tab(/^waitlist/i);
+      const promote = [...mount.querySelectorAll('button')].filter((b) => /promote/i.test(b.textContent ?? ''));
+      expect(promote.length).toBeGreaterThan(0);
+      expect(promote.every((b) => b.disabled)).toBe(true);
       await act(async () => refuse());
       expect(box().value).toBe('90.00');
-      await act(async () => otherRow.click());
+      await tab(/^ready/i);
+      await act(async () => [...mount.querySelectorAll<HTMLElement>('.cursor-pointer')].find((el) => el.textContent?.includes('Player Zed'))!.click());
       expect(headings()).toEqual(['Player Zed', 'Player Zed']);
     });
 
@@ -381,6 +398,27 @@ describe('admin check-in organization and refresh', () => {
       expect(headings.map((h) => h.textContent)).toEqual(['Player Zed', 'Player Zed']);
       await act(async () => [...mount.querySelectorAll('button')].reverse().find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
       expect([...mount.querySelectorAll('label')].filter((l) => l.textContent?.startsWith('Amount paid'))[form].closest('fieldset')!.disabled).toBe(false);
+    });
+
+    it('forgets the method and notes of a cancelled form', async () => {
+      const { sent, confirm } = await openForm(8_000, [() => Response.json({ id: 1, name: 'Player Renamed', payment_status: 'paid' })]);
+      const fields = () => [
+        [...mount.querySelectorAll<HTMLSelectElement>('select[aria-label="Payment method"]')][form],
+        [...mount.querySelectorAll<HTMLTextAreaElement>('textarea[placeholder="Optional notes..."]')][form],
+      ] as const;
+      await act(async () => {
+        const [method, notes] = fields();
+        method.value = 'cash';
+        method.dispatchEvent(new Event('change', { bubbles: true }));
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(notes, 'Two twenties');
+        notes.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(fields().map((field) => field.value)).toEqual(['cash', 'Two twenties']);
+      await act(async () => [...mount.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Cancel')[form].click());
+      await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
+      await confirm();
+      expect(sent).toEqual([{ payment_method: 'swipe_simple_confirmed', notes: '', shown_amount_cents: 8_000 }]);
+      expect(toast.success).toHaveBeenCalledWith('Payment verified for Player Renamed');
     });
 
     it('asks again when the server refuses the amount shown', async () => {
@@ -435,6 +473,7 @@ describe('admin check-in organization and refresh', () => {
         paid,
       ]);
       expect(sent).toHaveLength(0);
+      expect(mount.querySelector('[aria-label="Payment method"]')!.className).toContain('min-h-[44px]');
       expect(box()!.value).toBe('80.00');
       await press('Confirm');
       expect(sent[0]).toMatchObject({ shown_amount_cents: 8_000 });
@@ -444,6 +483,23 @@ describe('admin check-in organization and refresh', () => {
       expect(sent[1]).toMatchObject({ shown_amount_cents: 10_000 });
       expect(toast.success).toHaveBeenCalledWith('Payment verified for Team One');
       expect(box()).toBeUndefined();
+    });
+
+    it('records the method picked for this team, never one left in another form', async () => {
+      const { sent, press } = await openTeam(8_000, [paid]);
+      const method = () => mount.querySelector<HTMLSelectElement>('select[aria-label="Payment method"]')!;
+      expect([method().value, method().selectedOptions[0].textContent]).toEqual(['swipe_simple_confirmed', 'SwipeSimple Confirmed']);
+      const pick = (value: string) => act(async () => {
+        method().value = value;
+        method().dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await pick('check');
+      await press('Cancel');
+      await press('Verify Payment');
+      expect(method().value).toBe('swipe_simple_confirmed');
+      await pick('cash');
+      await press('Confirm');
+      expect(sent).toEqual([{ payment_method: 'cash', shown_amount_cents: 8_000 }]);
     });
 
     it('asks staff to type the amount when nothing says what it owes', async () => {

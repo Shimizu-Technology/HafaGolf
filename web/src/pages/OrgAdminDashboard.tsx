@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -21,7 +21,7 @@ import { useTournament, useAdmin } from '../contexts';
 import { useAuthToken } from '../hooks/useAuthToken';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatShortDate } from '../utils/dates';
-import { amountShown, amountToSend, changedAmount, refusalReason, type TypedAmount } from '../utils/paidAmount';
+import { amountShown, amountToSend, changedAmount, compsText, refusalReason, type TypedAmount } from '../utils/paidAmount';
 
 interface TournamentSummary {
   id: string;
@@ -32,9 +32,12 @@ interface TournamentSummary {
   registration_count: number;
   capacity: number | null;
   revenue: number;
+  comp_count?: number;
   walkin_fee?: number;
   /** What a walk-in pays today. An older API doesn't send it. */
   walk_in_price_cents?: number;
+  /** An older API doesn't send it. The waiver is asked for then. */
+  waiver_enabled?: boolean;
   walkin_swipe_simple_url?: string;
   entry_fee_display?: string;
   sponsor_reserved_teams?: number;
@@ -45,6 +48,7 @@ interface OrgStats {
   active_tournaments: number;
   total_registrations: number;
   total_revenue: number;
+  total_comps?: number;
 }
 
 export const WalkInModal: React.FC<{
@@ -58,6 +62,8 @@ export const WalkInModal: React.FC<{
   const [amount, setAmount] = useState<TypedAmount>(null);
   const [price, setPrice] = useState(tournament.walk_in_price_cents);
 
+  const waiverNeeded = tournament.waiver_enabled !== false;
+
   const [form, setForm] = useState({
     captainName: '',
     captainEmail: '',
@@ -65,6 +71,8 @@ export const WalkInModal: React.FC<{
     partnerName: '',
     partnerEmail: '',
     partnerPhone: '',
+    teamCategory: '',
+    waiverSigned: false,
     paymentMethod: 'cash' as 'cash' | 'check' | 'swipesimple',
   });
 
@@ -72,6 +80,14 @@ export const WalkInModal: React.FC<{
     event.preventDefault();
     if (!form.captainName || !form.captainEmail || !form.captainPhone) {
       toast.error('Captain name, email, and phone are required');
+      return;
+    }
+    if (!form.teamCategory) {
+      toast.error('Choose the team category');
+      return;
+    }
+    if (waiverNeeded && !form.waiverSigned) {
+      toast.error('Have the golfer sign the waiver, then tick the box');
       return;
     }
     const { sent, problem } = amountToSend(amount, price);
@@ -101,11 +117,12 @@ export const WalkInModal: React.FC<{
               partner_name: form.partnerName || undefined,
               partner_email: form.partnerEmail || undefined,
               partner_phone: form.partnerPhone || undefined,
+              team_category: form.teamCategory,
+              waiver_accepted_at: waiverNeeded ? new Date().toISOString() : undefined,
               payment_type: 'walk_in',
               payment_status: 'paid',
               payment_method: form.paymentMethod,
             },
-            waiver_accepted: true,
             ...payment,
           }),
         }
@@ -146,12 +163,15 @@ export const WalkInModal: React.FC<{
     }
   };
 
+  // It stays open until the answer is in, so a slow save can't clear the next golfer's form.
+  const dismiss = () => { if (!saving) onClose(); };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={dismiss}>
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white shadow-xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-neutral-200 px-6 py-4">
           <h3 className="text-lg font-semibold text-neutral-900">Walk-in registration</h3>
-          <button onClick={onClose} className="rounded-xl p-1 transition hover:bg-neutral-100">
+          <button onClick={dismiss} disabled={saving} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-xl transition hover:bg-neutral-100 disabled:opacity-40">
             <X className="h-5 w-5 text-neutral-500" />
           </button>
         </div>
@@ -177,6 +197,22 @@ export const WalkInModal: React.FC<{
             </div>
           ))}
 
+          <div>
+            <label htmlFor="walk-in-category" className="mb-1 block text-sm font-medium text-neutral-700">Team category</label>
+            <select
+              id="walk-in-category"
+              value={form.teamCategory}
+              onChange={(event) => setForm({ ...form, teamCategory: event.target.value })}
+              required
+              className="min-h-[44px] w-full rounded-2xl border border-neutral-200 px-3 py-2.5 text-base text-neutral-900 outline-none transition focus:border-brand-400"
+            >
+              <option value="">Choose one</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Co-Ed">Co-Ed</option>
+            </select>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium text-neutral-700">Payment method</label>
@@ -185,7 +221,7 @@ export const WalkInModal: React.FC<{
                 onChange={(event) =>
                   setForm({ ...form, paymentMethod: event.target.value as 'cash' | 'check' | 'swipesimple' })
                 }
-                className="w-full rounded-2xl border border-neutral-200 px-3 py-2.5 text-base text-neutral-900 outline-none transition focus:border-brand-400"
+                className="min-h-[44px] w-full rounded-2xl border border-neutral-200 px-3 py-2.5 text-base text-neutral-900 outline-none transition focus:border-brand-400"
               >
                 <option value="cash">Cash</option>
                 <option value="check">Check</option>
@@ -206,8 +242,22 @@ export const WalkInModal: React.FC<{
             </div>
           </div>
 
+          {waiverNeeded && (
+            <label className="flex min-h-[44px] items-start gap-3 text-sm text-neutral-700">
+              <input
+                id="walk-in-waiver"
+                type="checkbox"
+                checked={form.waiverSigned}
+                onChange={(event) => setForm({ ...form, waiverSigned: event.target.checked })}
+                required
+                className="mt-0.5 h-5 w-5 flex-shrink-0 rounded border-neutral-300 text-brand-600"
+              />
+              <span>{form.captainName || 'The captain'} has signed the event waiver.</span>
+            </label>
+          )}
+
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 rounded-2xl border border-neutral-200 px-4 py-3 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50">
+            <button type="button" onClick={dismiss} disabled={saving} className="flex-1 rounded-2xl border border-neutral-200 px-4 py-3 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-60">
               Cancel
             </button>
             <button type="submit" disabled={saving} className="flex-1 rounded-2xl bg-brand-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-brand-700 disabled:opacity-60">
@@ -233,34 +283,35 @@ export const OrgAdminDashboard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showWalkIn, setShowWalkIn] = useState<TournamentSummary | null>(null);
 
-  useEffect(() => {
+  const fetchData = useCallback(async ({ again = false } = {}) => {
     if (!organization) return;
 
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const token = await getToken();
-        if (!token) throw new Error('Not authenticated');
+    try {
+      if (!again) setLoading(true);
+      const token = await getToken();
+      if (!token) throw new Error('Not authenticated');
 
-        const response = await fetch(
-          `${import.meta.env.VITE_API_URL}/api/v1/admin/organizations/${organization.slug}/tournaments`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL}/api/v1/admin/organizations/${organization.slug}/tournaments`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
 
-        if (!response.ok) throw new Error('Failed to fetch dashboard data');
+      if (!response.ok) throw new Error('Failed to fetch dashboard data');
 
-        const data = await response.json();
-        setTournaments(data.tournaments || []);
-        setStats(data.stats || null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'An error occurred');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
+      const data = await response.json();
+      setTournaments(data.tournaments || []);
+      setStats(data.stats || null);
+    } catch (err) {
+      if (again) toast.error('The dashboard couldn’t be refreshed. Reload the page to see the latest numbers.');
+      else setError(err instanceof Error ? err.message : 'An error occurred');
+    } finally {
+      if (!again) setLoading(false);
+    }
   }, [getToken, organization]);
+
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
 
   const activeTournaments = useMemo(
     () => tournaments.filter((tournament) => tournament.status !== 'archived'),
@@ -348,7 +399,7 @@ export const OrgAdminDashboard: React.FC = () => {
             { label: 'Active now', value: stats.active_tournaments, icon: Calendar, tone: 'bg-emerald-50 text-emerald-700' },
             { label: 'Confirmed', value: stats.total_registrations, icon: Users, tone: 'bg-violet-50 text-violet-700' },
             ...(canViewFinances && typeof stats.total_revenue === 'number'
-              ? [{ label: 'Revenue', value: formatCurrency(stats.total_revenue), icon: CreditCard, tone: 'bg-amber-50 text-amber-700' }]
+              ? [{ label: 'Revenue', value: formatCurrency(stats.total_revenue), note: compsText(stats.total_comps), icon: CreditCard, tone: 'bg-amber-50 text-amber-700' }]
               : []),
           ].map((item) => {
             const Icon = item.icon;
@@ -361,6 +412,7 @@ export const OrgAdminDashboard: React.FC = () => {
                   <div className="min-w-0">
                     <p className="text-xs sm:text-sm text-neutral-500">{item.label}</p>
                     <p className="mt-0.5 sm:mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-neutral-900 truncate">{item.value}</p>
+                    {'note' in item && item.note && <p className="text-xs text-neutral-500">{item.note}</p>}
                   </div>
                 </div>
               </div>
@@ -405,7 +457,7 @@ export const OrgAdminDashboard: React.FC = () => {
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <CreditCard className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                        {formatCurrency(nextTournament.revenue)}
+                        {formatCurrency(nextTournament.revenue)} {compsText(nextTournament.comp_count)}
                       </span>
                     </div>
                     {nextTournament.capacity && nextTournament.capacity > 0 && (
@@ -534,7 +586,7 @@ export const OrgAdminDashboard: React.FC = () => {
           organizationSlug={organization.slug}
           getToken={getToken}
           onClose={() => setShowWalkIn(null)}
-          onSuccess={() => window.location.reload()}
+          onSuccess={() => void fetchData({ again: true })}
         />
       )}
     </div>

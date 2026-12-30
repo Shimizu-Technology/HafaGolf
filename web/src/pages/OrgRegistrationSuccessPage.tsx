@@ -16,7 +16,7 @@ export function OrgRegistrationSuccessPage() {
   const location = useLocation();
   const navigate = useNavigate();
   
-  const { golfer, registration, tournament, paymentPending, paymentComplete, swipeSimpleRedirect, waitlisted } = location.state || {};
+  const { golfer, registration, tournament, paymentPending, paymentComplete, swipeSimpleRedirect, nothingToPay, waitlisted } = location.state || {};
   useApplyBranding(organization, tournament);
 
   const externalPaymentUrl: string | undefined = tournament?.swipe_simple_url;
@@ -214,7 +214,12 @@ export function OrgRegistrationSuccessPage() {
                 <div className="flex-1">
                   <h3 className="font-bold mb-2 text-neutral-900">Payment Status</h3>
                   
-                  {swipeSimpleRedirect ? (
+                  {nothingToPay ? (
+                    <div className="bg-green-50 text-green-800 p-3 rounded-lg">
+                      <p className="font-medium flex items-center gap-1"><Check className="w-4 h-4" /> Nothing to pay</p>
+                      <p className="text-sm">The total for this entry is $0.00.</p>
+                    </div>
+                  ) : swipeSimpleRedirect ? (
                     <div className="bg-brand-600/5 text-neutral-700 p-3 rounded-lg">
                       <p className="font-medium">Registration submitted! Complete your payment using the checkout link.</p>
                       {externalPaymentUrl && (

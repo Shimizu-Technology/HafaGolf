@@ -35,7 +35,7 @@ import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
 import { isFeatureEnabled } from '../utils/features';
-import { alreadyPaidMessage, amountShown, amountToSend, changedAmount, paidMessage, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, changedAmount, compsText, paidMessage, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 import {
   ALPHA_LANES,
   type AlphaLane,
@@ -78,6 +78,15 @@ function keepSignedWaivers(golfer: ApiGolfer, current?: ApiGolfer): ApiGolfer {
   };
 }
 
+const VerifyMethodSelect: React.FC<{ value: string; onChange: (method: string) => void; className: string }> = ({ value, onChange, className }) => (
+  <select aria-label="Payment method" value={value} onChange={(e) => onChange(e.target.value)} className={`min-h-[44px] ${className}`}>
+    <option value="swipe_simple_confirmed">SwipeSimple Confirmed</option>
+    <option value="cash">Cash</option>
+    <option value="check">Check</option>
+    <option value="credit">Credit Card</option>
+  </select>
+);
+
 export const OrgCheckInPage: React.FC = () => {
   const { requestConfirmation, confirmationDialog } = useConfirmDialog();
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
@@ -99,11 +108,12 @@ export const OrgCheckInPage: React.FC = () => {
   const [verifyingPayment, setVerifyingPayment] = useState(false);
   // While a payment is being saved, its form stays open and no other entry can be picked.
   const [savingPayment, setSavingPayment] = useState(false);
-  const [verifyingTeam, setVerifyingTeam] = useState<{ id: number; typed: TypedAmount } | null>(null);
+  const [verifyingTeam, setVerifyingTeam] = useState<{ id: number; typed: TypedAmount; method: string } | null>(null);
   const [verifyMethod, setVerifyMethod] = useState('swipe_simple_confirmed');
   const [verifyNotes, setVerifyNotes] = useState('');
   const [verifyAmount, setVerifyAmount] = useState<TypedAmount>(null);
   const [revenue, setRevenue] = useState<number>(0);
+  const [comps, setComps] = useState(0);
   const [confirmingCheckIn, setConfirmingCheckIn] = useState<ApiGolfer | null>(null);
 
   // Atomic Promote + Pay + Check-In modal state
@@ -115,8 +125,13 @@ export const OrgCheckInPage: React.FC = () => {
   const [promoteNotes, setPromoteNotes] = useState('');
   const [submittingPromote, setSubmittingPromote] = useState(false);
 
-  // An amount typed for one player is never sent for the next.
-  useEffect(() => setVerifyAmount(null), [selectedGolfer?.id]);
+  // What was filled in for one player is never sent for the next.
+  const clearVerifyForm = useCallback(() => {
+    setVerifyMethod('swipe_simple_confirmed');
+    setVerifyNotes('');
+    setVerifyAmount(null);
+  }, []);
+  useEffect(clearVerifyForm, [clearVerifyForm, selectedGolfer?.id]);
 
   const waiverEnabled = tournament?.waiver_enabled !== false;
   const eventFeatures = tournament?.features ?? organization?.features;
@@ -184,6 +199,7 @@ export const OrgCheckInPage: React.FC = () => {
       
       if (data.stats?.revenue != null) {
         setRevenue(data.stats.revenue);
+        setComps(data.stats.comp ?? 0);
       }
 
       const active: ApiGolfer[] = (data.golfers || []).filter(
@@ -461,12 +477,12 @@ export const OrgCheckInPage: React.FC = () => {
       const answer = await response.json().catch(() => null);
       toast.success(
         shouldRecordPayment
-          ? `${paidMessage(promotingGolfer.name, answer)}. Promoted and checked in.`
-          : `${promotingGolfer.name} promoted and checked in!`,
+          ? `${paidMessage(answer?.name ?? promotingGolfer.name, answer)}. Promoted and checked in.`
+          : `${answer?.name ?? promotingGolfer.name} promoted and checked in!`,
         { duration: 2500 }
       );
       setPromotingGolfer(null);
-      setSelectedGolfer(null);
+      setSelectedGolfer((open) => (open?.id === promotingGolfer.id ? null : open));
       setGolfers((prev) => withSaved(prev, answer));
       void fetchData();
     } catch (err) {
@@ -582,7 +598,7 @@ export const OrgCheckInPage: React.FC = () => {
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ payment_method: verifyMethod, notes: verifyNotes, ...sent }),
+          body: JSON.stringify({ payment_method: verifyingTeam?.method, ...sent }),
         }
       );
 
@@ -601,7 +617,7 @@ export const OrgCheckInPage: React.FC = () => {
       }
       setVerifyingTeam(null);
       if (data.already_paid) toast.error(alreadyPaidMessage(data.registration ?? {}, registration.display_team_name), { duration: 10_000 });
-      else toast.success(`Payment verified for ${registration.display_team_name}`);
+      else toast.success(`Payment verified for ${data.registration?.display_team_name ?? registration.display_team_name}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
     } finally {
@@ -712,15 +728,13 @@ export const OrgCheckInPage: React.FC = () => {
 
       const answer = await response.json().catch(() => null);
       if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
-      else toast.success(`Payment verified for ${golfer.name}`);
+      else toast.success(`Payment verified for ${answer?.name ?? golfer.name}`);
       // The payment is saved. A slow reload must not hold up the desk.
       setGolfers((prev) => withSaved(prev, answer));
       setSelectedGolfer((current) => current && withSaved([current], answer)[0]);
       void fetchData();
       setVerifyingPayment(false);
-      setVerifyMethod('swipe_simple_confirmed');
-      setVerifyNotes('');
-      setVerifyAmount(null);
+      clearVerifyForm();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed');
     } finally {
@@ -767,14 +781,10 @@ export const OrgCheckInPage: React.FC = () => {
                 <h1 className="text-base sm:text-xl font-bold text-white truncate">
                   {tournamentName || 'Check-In Station'}
                 </h1>
-                <p className="text-xs text-white/80 truncate">
-                  Check-In Station
-                  {revenue > 0 && !isStationOnly && (
-                    <span className="ml-1.5 text-white/90 font-medium">
-                      · Revenue: {formatCurrency(revenue)}
-                    </span>
-                  )}
-                </p>
+                <p className="text-xs text-white/80 truncate">Check-In Station</p>
+                {(revenue > 0 || comps > 0) && !isStationOnly && (
+                  <p className="text-xs font-medium text-white/90">Revenue: {formatCurrency(revenue)} {compsText(comps)}</p>
+                )}
               </div>
             </div>
             <button
@@ -980,7 +990,7 @@ export const OrgCheckInPage: React.FC = () => {
                   {reg.payment_status !== 'paid' && verifyingTeam?.id !== reg.id && (
                     <button
                       type="button"
-                      onClick={() => setVerifyingTeam({ id: reg.id, typed: null })}
+                      onClick={() => setVerifyingTeam({ id: reg.id, typed: null, method: 'swipe_simple_confirmed' })}
                       disabled={savingPayment}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shrink-0"
                     >
@@ -992,7 +1002,12 @@ export const OrgCheckInPage: React.FC = () => {
 
                 {verifyingTeam?.id === reg.id && reg.payment_status !== 'paid' && (
                   <fieldset disabled={savingPayment} className="mb-3 min-w-0 space-y-3">
-                    <AmountPaidField owed={reg.amount_due_cents} typed={verifyingTeam.typed} onType={(typed) => setVerifyingTeam({ id: reg.id, typed })} />
+                    <VerifyMethodSelect
+                      value={verifyingTeam.method}
+                      onChange={(method) => setVerifyingTeam({ ...verifyingTeam, method })}
+                      className="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-xl text-gray-900 text-base focus:ring-2 focus:ring-brand-500"
+                    />
+                    <AmountPaidField owed={reg.amount_due_cents} typed={verifyingTeam.typed} onType={(typed) => setVerifyingTeam({ ...verifyingTeam, typed })} />
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -1190,6 +1205,7 @@ export const OrgCheckInPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); openPromoteModal(golfer); }}
+                      disabled={savingPayment}
                       className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-sm transition-colors flex-shrink-0"
                     >
                       <UserPlus className="w-4 h-4" />
@@ -1345,6 +1361,7 @@ export const OrgCheckInPage: React.FC = () => {
                 {selectedGolfer.registration_status === 'waitlist' && (
                   <button
                     onClick={() => openPromoteModal(selectedGolfer)}
+                    disabled={savingPayment}
                     className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-500 font-semibold"
                   >
                     <UserPlus className="w-5 h-5" />
@@ -1356,16 +1373,7 @@ export const OrgCheckInPage: React.FC = () => {
                   <>
                     {verifyingPayment ? (
                       <fieldset disabled={savingPayment} className="min-w-0 space-y-3">
-                        <select
-                          value={verifyMethod}
-                          onChange={(e) => setVerifyMethod(e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-gray-900 text-sm focus:ring-2 focus:ring-brand-500"
-                        >
-                          <option value="swipe_simple_confirmed">SwipeSimple Confirmed</option>
-                          <option value="cash">Cash</option>
-                          <option value="check">Check</option>
-                          <option value="credit">Credit Card</option>
-                        </select>
+                        <VerifyMethodSelect value={verifyMethod} onChange={setVerifyMethod} className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-gray-900 text-sm focus:ring-2 focus:ring-brand-500" />
                         <AmountPaidField owed={selectedGolfer.amount_due_cents} typed={verifyAmount} onType={setVerifyAmount} />
                         <textarea
                           value={verifyNotes}
@@ -1376,7 +1384,7 @@ export const OrgCheckInPage: React.FC = () => {
                         />
                         <div className="flex gap-2">
                           <button
-                            onClick={() => { setVerifyingPayment(false); setVerifyAmount(null); }}
+                            onClick={() => { setVerifyingPayment(false); clearVerifyForm(); }}
                             className="flex-1 px-4 py-2 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm disabled:opacity-50"
                           >
                             Cancel
@@ -1622,16 +1630,7 @@ export const OrgCheckInPage: React.FC = () => {
             {verifyingPayment && selectedGolfer.payment_status !== 'paid' && (
               <fieldset disabled={savingPayment} className="min-w-0 bg-amber-50 rounded-xl p-4 border border-amber-200 space-y-3">
                 <h4 className="font-semibold text-amber-900 text-sm">Verify Payment</h4>
-                <select
-                  value={verifyMethod}
-                  onChange={(e) => setVerifyMethod(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-xl text-gray-900 text-base focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="swipe_simple_confirmed">SwipeSimple Confirmed</option>
-                  <option value="cash">Cash</option>
-                  <option value="check">Check</option>
-                  <option value="credit">Credit Card</option>
-                </select>
+                <VerifyMethodSelect value={verifyMethod} onChange={setVerifyMethod} className="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-xl text-gray-900 text-base focus:ring-2 focus:ring-brand-500" />
                 <AmountPaidField owed={selectedGolfer.amount_due_cents} typed={verifyAmount} onType={setVerifyAmount} />
                 <textarea
                   value={verifyNotes}
@@ -1642,7 +1641,7 @@ export const OrgCheckInPage: React.FC = () => {
                 />
                 <div className="flex gap-2">
                   <button
-                    onClick={() => { setVerifyingPayment(false); setVerifyAmount(null); }}
+                    onClick={() => { setVerifyingPayment(false); clearVerifyForm(); }}
                     className="flex-1 px-4 py-2.5 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm font-medium disabled:opacity-50"
                   >
                     Cancel
@@ -1664,6 +1663,7 @@ export const OrgCheckInPage: React.FC = () => {
             {selectedGolfer.registration_status === 'waitlist' && (
               <button
                 onClick={() => openPromoteModal(selectedGolfer)}
+                disabled={savingPayment}
                 className="w-full flex items-center justify-center gap-2 px-4 py-3.5 bg-purple-600 text-white rounded-xl font-semibold text-base"
               >
                 <UserPlus className="w-5 h-5" />

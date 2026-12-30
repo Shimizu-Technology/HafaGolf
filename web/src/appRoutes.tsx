@@ -53,6 +53,9 @@ const ScorecardPage = lazyPage('ScorecardPage', () =>
 const PaymentSuccessPage = lazyPage('PaymentSuccessPage', () =>
   import('./pages/PaymentSuccessPage').then((module) => ({ default: module.PaymentSuccessPage }))
 );
+const PaymentLinkPage = lazyPage('PaymentLinkPage', () =>
+  import('./pages/PaymentLinkPage').then((module) => ({ default: module.PaymentLinkPage }))
+);
 const PaymentCancelPage = lazyPage('PaymentCancelPage', () =>
   import('./pages/PaymentCancelPage').then((module) => ({ default: module.PaymentCancelPage }))
 );
@@ -315,6 +318,9 @@ export const appRoutes = createRoutesFromElements(
 
     <Route path="/payment/success" element={<PublicPageSuspense><PaymentSuccessPage /></PublicPageSuspense>} />
     <Route path="/payment/cancel" element={<PublicPageSuspense><PaymentCancelPage /></PublicPageSuspense>} />
+
+    <Route path="/pay/:token" element={<DeferredPublicPage><PaymentLinkPage /></DeferredPublicPage>} />
+    <Route path="/pay/:token/success" element={<PublicPageSuspense><PaymentSuccessPage /></PublicPageSuspense>} />
 
     <Route path="/score" element={<GolferAuthProvider><PublicPageSuspense><GolferLoginPage /></PublicPageSuspense></GolferAuthProvider>} />
     <Route path="/score/verify" element={<GolferAuthProvider><PublicPageSuspense><GolferVerifyPage /></PublicPageSuspense></GolferAuthProvider>} />

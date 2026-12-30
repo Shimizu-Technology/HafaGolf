@@ -1,7 +1,6 @@
 class Golfer < ApplicationRecord
   include PaidAmount
-
-  attr_accessor :historical_import
+  include PayableEntry
 
   belongs_to :tournament
   belongs_to :group, optional: true
@@ -60,7 +59,9 @@ class Golfer < ApplicationRecord
   private
 
   def email_unique_for_active_registration
-    return if email.blank? || tournament_id.blank?
+    # A cancelled golfer holds no place, so their payment can still be put right after someone else, or they
+    # themselves, signed up again with that email. Bringing them back runs the check.
+    return if cancelled? || email.blank? || tournament_id.blank?
     return if registration_source == "admin"
 
     existing = Golfer.where(tournament_id: tournament_id, email: email)
@@ -214,13 +215,14 @@ class Golfer < ApplicationRecord
     save!(validate: false)
   end
 
-  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil)
+  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil, receipt_number: nil)
     accept_payment!(
       typed_cents: amount_cents,
       shown_cents: shown_cents,
       validate: false,
       paid_at: Time.current,
       payment_method: method,
+      receipt_number: receipt_number || self.receipt_number,
       payment_notes: notes,
       payment_verified_by_id: admin.id,
       payment_verified_by_name: admin.name || admin.email,
@@ -231,7 +233,8 @@ class Golfer < ApplicationRecord
   # A refund given by hand. Call it in the lock.
   def check_manual_refund!(seen_updated_at)
     raise PaidAmount::Invalid, "This golfer has already been refunded" if refunded?
-    raise PaidAmount::Invalid, "This golfer paid via Stripe. Use the refund action to process through Stripe." if payment_type == "stripe" && payment_status == "paid"
+    raise PaidAmount::Invalid, "This golfer paid via Stripe. Use the refund action to process through Stripe." if card_charged? && payment_status == "paid"
+    raise PaidAmount::Invalid, PaidAmount::COMP_HAS_NO_REFUND if paid_comp?
 
     check_page!(seen_updated_at)
     raise PaidAmount::Invalid, "This golfer hasn't paid, so there is nothing to refund" unless payment_status == "paid"
@@ -287,11 +290,12 @@ class Golfer < ApplicationRecord
   # What this golfer owes: the price saved with the entry, add-ons included. A saved $0 is $0; older records may have none.
   # An imported entry is also a team registration, and that is the one organizers edit, so it decides.
   # Nil when nothing says what is owed. Then nobody is charged, and staff type the amount.
-  def amount_due_cents
+  def price_owed(saved_cents)
     return if card_charged? && payment_status_in_database.in?(PaidAmount::NOT_PAID)
     return registration.amount_due_cents if registration
+    return agreed_amount_cents if owes_agreed_price?
 
-    (payment_amount_cents unless set_back? || set_back_in_log?) || full_price_cents
+    (saved_cents unless payment_undone?) || full_price_cents
   end
 
   # What the event charges for this entry today.
@@ -306,7 +310,7 @@ class Golfer < ApplicationRecord
   # Until someone confirms what was paid, this counts like a payment without an amount.
   def filled_in_amount?
     return false unless payment_amount_cents == OLD_WINDOW_CENTS && payment_status.in?(PaidAmount::CHARGED) && !card_charged?
-    return false if payment_type == "sponsor"
+    return false if payment_type == "sponsor" || comp?
     return false if (payment_type == "walk_in" ? tournament&.walk_in_price_cents : full_price_cents) == OLD_WINDOW_CENTS
 
     latest = payment_log.reverse.find { |action, metadata| action != "payment_updated" || metadata.key?("payment_amount_cents") }
@@ -336,6 +340,8 @@ class Golfer < ApplicationRecord
     @payment_log ||= self.class.payment_logs([id]).fetch(id, [])
   end
 
+  def payment_undone? = set_back? || set_back_in_log?
+
   # An older version could clear every date when it set a golfer back to unpaid. Its log still says so.
   def set_back_in_log?
     return false if payment_amount_cents.nil? || !persisted? || !payment_status_in_database.in?(PaidAmount::NOT_PAID)
@@ -349,6 +355,12 @@ class Golfer < ApplicationRecord
     return registration.amount_lines if registration
 
     PriceLines.for(self)
+  end
+
+  # A cancelled golfer holds no starting position and no employee number.
+  def leave_place!
+    clear_group_assignment!
+    release_employee_number!
   end
 
   def release_employee_number!
@@ -413,6 +425,8 @@ class Golfer < ApplicationRecord
     end
   end
 
+  # The raffle tickets asked for at sign-up. They aren't part of what the entry owes or its receipt says,
+  # so they wait as unpaid until someone takes the money for them on the raffle page.
   def create_purchased_raffle_tickets!
     return unless tournament&.raffle_enabled?
     return unless raffle_tickets_requested.to_i > 0
@@ -438,8 +452,7 @@ class Golfer < ApplicationRecord
           purchaser_email: email,
           purchaser_phone: buyer_phone,
           price_cents: per_ticket_cents,
-          payment_status: 'paid',
-          purchased_at: Time.current
+          payment_status: 'pending'
         )
       end
     end
@@ -453,7 +466,7 @@ class Golfer < ApplicationRecord
 
   # Cancel a golfer's registration (without refund - for unpaid or non-Stripe payments)
   def cancel!(admin: nil, reason: nil)
-    ActiveRecord::Base.transaction(requires_new: true) do
+    with_entry_lock do
       release_employee_number!
       assign_attributes(
         registration_status: "cancelled",
@@ -474,10 +487,12 @@ class Golfer < ApplicationRecord
     org_id = tournament&.organization_id
     organization = nil
     payment_config = nil
+    gross = nil
     if org_id.present?
       TenantContext.with_organization(org_id) do
         organization = tournament.organization
         payment_config = organization&.effective_payment_config
+        gross = charged_cents || booked_amount_cents
       end
     else
       organization = tournament&.organization
@@ -499,7 +514,7 @@ class Golfer < ApplicationRecord
             "Refund in the original Stripe dashboard and use Mark Refunded."
     end
 
-    gross = booked_amount_cents
+    gross ||= booked_amount_cents
     remaining = gross.positive? ? [gross - refund_amount_cents.to_i, 0].max : nil
 
     # Process the refund through Stripe OUTSIDE any DB transaction using per-request api_key
@@ -560,21 +575,10 @@ class Golfer < ApplicationRecord
     end
   end
 
-  # Get the payment link URL
-  # Prefer SwipeSimple URL for the tournament; fall back to Stripe payment page
+  # The link opens our own page, also when the organizer takes payment on an outside one. The page shows the
+  # amount first, and pressing Pay there is how we know a payment was started.
   def payment_link_url
-    t = tournament
-    if t&.swipe_simple_url.present?
-      if t.registration_open?
-        t.swipe_simple_url
-      elsif t.walkin_registration_open? && t.walkin_swipe_simple_url.present?
-        t.walkin_swipe_simple_url
-      else
-        t.swipe_simple_url
-      end
-    elsif payment_token.present?
-      OrgUrlBuilder.payment_link_url(self)
-    end
+    payment_token.present? ? OrgUrlBuilder.payment_link_url(self) : tournament&.swipe_simple_url.presence
   end
 
   # Check if payment link can be sent

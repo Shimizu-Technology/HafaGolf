@@ -44,6 +44,7 @@ module Payments
         refunds_list = extract_refunds_list(charge)
         # Never use `charge.created` (the original payment date) as `refunded_at`.
         event_time = latest_refund_timestamp(refunds_list) || Time.current
+        return [] if extra_payment?(payment_intent_id, scope_organization_id, refunded_cents: amount_refunded)
 
         records = find_matching_records(
           payment_intent_id: payment_intent_id,
@@ -103,7 +104,8 @@ module Payments
         refund_reason = fetch_field(refund, :reason).to_s.strip.presence
         event_time = timestamp_from(fetch_field(refund, :created)) || Time.current
 
-        return [] if refund_id.blank?
+        failed_refund_id = refund_id if refund_status.in?(REVERSED_REFUND_STATUSES)
+        return [] if refund_id.blank? || extra_payment?(payment_intent_id, scope_organization_id, failed_refund_id: failed_refund_id)
 
         records = find_matching_records(
           payment_intent_id: payment_intent_id,
@@ -167,6 +169,7 @@ module Payments
         dispute_amount = fetch_field(dispute, :amount).to_i
         event_time = timestamp_from(fetch_field(dispute, :created)) || Time.current
         resolved_won = event_type == "charge.dispute.closed" && WON_DISPUTE_STATUSES.include?(dispute_status)
+        return [] if extra_payment?(payment_intent_id, scope_organization_id)
 
         records = find_matching_records(
           payment_intent_id: payment_intent_id,
@@ -1235,6 +1238,27 @@ module Payments
         end
       end
 
+      # A second payment for an entry is kept on its own attempt. Refunding or disputing it must not
+      # touch the entry, which was paid some other way.
+      def extra_payment?(payment_intent_id, scope_organization_id, refunded_cents: nil, failed_refund_id: nil)
+        return false if payment_intent_id.blank?
+
+        extra = PaymentAttempt.where(payment_intent_id: payment_intent_id, review_reason: %w[second_payment entry_removed])
+        extra = extra.where(organization_id: scope_organization_id) if scope_organization_id.present?
+        return false unless extra.exists?
+
+        # A refund that failed left the money with the organizer, so the payment goes back on their list. Notices can
+        # arrive late and out of order, so after that only the organizer takes it off.
+        if failed_refund_id
+          failure = "Stripe refund #{failed_refund_id} failed"
+          extra.where("problem IS DISTINCT FROM ?", failure)
+               .update_all(refunded_cents: 0, reviewed_at: nil, problem: failure, problem_at: Time.current, updated_at: Time.current)
+        elsif refunded_cents
+          extra.where(problem: nil).update_all(refunded_cents: refunded_cents, updated_at: Time.current)
+        end
+        true
+      end
+
       def find_matching_records(payment_intent_id:, metadata:, scope_organization_id:)
         matches = []
         seen = Set.new
@@ -1411,13 +1435,13 @@ module Payments
           val = record.amount_cents.to_i
           val.positive? ? val : fallback.to_i
         when Golfer
-          val = record.payment_amount_cents.to_i
+          val = record.charged_cents.to_i
           return val if val.positive?
           return fallback.to_i if fallback.to_i.positive?
 
           record.tournament&.entry_fee.to_i
         when Registration
-          val = record.payment_amount_cents.to_i
+          val = record.charged_cents.to_i
           return val if val.positive?
           return fallback.to_i if fallback.to_i.positive?
 

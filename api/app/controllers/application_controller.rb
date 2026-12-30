@@ -53,21 +53,51 @@ class ApplicationController < ActionController::API
     false
   end
 
-  # The payment page lists the entry and each extra, so the total explains itself.
-  def stripe_line_items(lines, tournament:, payer_name:)
-    lines.map do |line|
-      entry = line.kind == "entry"
-      {
-        price_data: {
-          currency: "usd",
-          product_data: {
-            name: entry ? "#{tournament&.name || 'Golf Tournament'} Entry Fee" : line.name,
-            description: entry ? "Golf Tournament Registration - #{payer_name}" : line.description || "Tournament Add-On"
-          },
-          unit_amount: line.unit_price_cents
-        },
-        quantity: line.quantity
-      }
+  # Finds a golfer or team registration by its own payment token. Tokens are random, so this may look
+  # across organizations; callers check the tenant next. A linked pair has one token, and the golfer comes first.
+  def find_by_payment_token(token)
+    token = token.to_s.strip
+    return if token.blank?
+
+    TenantContext.with_platform_access do
+      Golfer.includes(tournament: :organization).find_by(payment_token: token) ||
+        Registration.includes(:team_members, tournament: :organization).find_by(payment_token: token)
+    end
+  end
+
+  # One set of answers for every way to start a payment.
+  PAYMENT_ANSWERS = {
+    paid: [:unprocessable_entity, "already_paid", "Registration has already been paid"],
+    refunded: [:unprocessable_entity, "payment_closed", "This entry's payment was refunded or is disputed. Please ask the organizer."],
+    not_payable: [:unprocessable_entity, "not_payable", "Cancelled or waitlisted registrations cannot be paid online."],
+    online_off: [:unprocessable_entity, "online_off", "Online card checkout is not enabled for this organization."],
+    outside_off: [:unprocessable_entity, "outside_off", "External checkout URL is not configured for this event."],
+    not_configured: [:service_unavailable, "not_configured", "Card payment isn't set up yet. Please ask the organizer."],
+    amount_unknown: [:conflict, "amount_to_check", "The organizer has to confirm the amount for this entry before it can be paid online. Nothing was charged."],
+    amount_changed: [:conflict, "total_changed", "The amount for this entry has changed. Nothing was charged."],
+    checking: [:conflict, "payment_checking", "An earlier payment for this entry was started, and we can't tell yet if it went through. We haven't opened another one. Please ask the organizer before you pay again."],
+    processing: [:conflict, "payment_checking", "Your earlier payment is still being processed. Please don't pay again."],
+    retry: [:service_unavailable, "payment_retry", "We couldn't open the payment page. Nothing was charged. Please try again in a moment."],
+    rejected: [:unprocessable_entity, "payment_rejected", "The payment page couldn't be opened. Nothing was charged. Please ask the organizer."]
+  }.freeze
+
+  def render_payment_answer(answer, record)
+    who = { (record.is_a?(Registration) ? :registration_id : :golfer_id) => record.id }
+    case answer.code
+    when :checkout
+      attempt = answer.attempt
+      if attempt.nil? || attempt.external?
+        render json: { redirect_url: answer.url, amount_due_cents: answer.amount_due_cents, **who }
+      else
+        render json: { checkout_url: answer.url, session_id: attempt.checkout_session_id, test_mode: attempt.simulated?, **who }
+      end
+    when :settled
+      render json: { settled: true, message: "There is nothing to pay. This entry is confirmed.", **who }
+    else
+      status, code, message = PAYMENT_ANSWERS.fetch(answer.code)
+      body = { error: message, code: code }
+      body[:amount_due_cents] = answer.amount_due_cents if answer.code == :amount_changed
+      render json: body, status: status
     end
   end
 

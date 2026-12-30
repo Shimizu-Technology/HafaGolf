@@ -41,7 +41,7 @@ class GolferMailer < ApplicationMailer
     tournament_name = @tournament&.name || "the event"
     mail(
       to: golfer.email,
-      subject: "#{tournament_name} — Payment Confirmed!"
+      subject: "#{tournament_name} — #{golfer.comp? ? 'Entry' : 'Payment'} Confirmed!"
     )
   end
 
@@ -53,7 +53,7 @@ class GolferMailer < ApplicationMailer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
     @is_employee = golfer.is_employee
-    @entry_fee = (golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
+    @entry_fee = (params[:accepted_cents] || golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
     set_org_branding
 
     subject = @is_confirmed ?

@@ -589,6 +589,10 @@ export async function installE2eApi(page: Page, state: E2eState): Promise<void> 
       });
     }
 
+    if (pathname.endsWith('/payment_attempts') && method === 'GET') {
+      return json({ payments: [] });
+    }
+
     // Check-in & golfer lists
     if (pathname.endsWith('/registrations') && method === 'GET') {
       return json({ registrations: state.registrations, meta: { total: state.registrations.length } });

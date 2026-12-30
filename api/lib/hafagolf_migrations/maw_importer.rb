@@ -425,6 +425,7 @@ module HafagolfMigrations
     end
 
     def sync_real_team_bridge!(reg, org, tournament, golfer, row, token)
+      reg.historical_import = true
       assign_backfill(reg,
         organization: org,
         tournament: tournament,

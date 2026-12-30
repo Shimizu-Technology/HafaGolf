@@ -8,6 +8,9 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :user
   attribute :tournament
   attribute :amount_views # See EntryAmounts.
+  # Set when an organizer records a payment by hand and the golfer's open checkout could not be closed.
+  # The money is in their hand, so it is saved anyway and the open checkout is listed for them.
+  attribute :open_checkout_allowed
 
   def organization=(org)
     super

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason } from './paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, isCountedComp, paidMessage, refusalReason } from './paidAmount';
 
 describe('the amount a window sends when an entry is marked paid', () => {
   it.each([
@@ -47,6 +47,18 @@ describe('what a paid entry counts for', () => {
   ])('%o', (row, cents) => {
     expect(bookedCents(row, 30_000)).toBe(cents);
   });
+});
+
+describe('which comps count', () => {
+  const comp = { payment_method: 'comp', payment_status: 'paid', registration_status: 'confirmed' };
+  it.each([
+    [true, 'marked paid', comp],
+    [true, 'on the waitlist', { ...comp, registration_status: 'waitlist' }],
+    [false, 'cancelled', { ...comp, registration_status: 'cancelled' }],
+    [false, 'not marked paid yet', { ...comp, payment_status: 'unpaid' }],
+    [false, 'refunded by an older version', { ...comp, payment_status: 'refunded' }],
+    [false, 'a sponsor’s', { ...comp, payment_type: 'sponsor' }],
+  ])('%s: %s', (counts, _what, row) => expect(isCountedComp(row)).toBe(counts));
 });
 
 describe('what the organizer is told', () => {

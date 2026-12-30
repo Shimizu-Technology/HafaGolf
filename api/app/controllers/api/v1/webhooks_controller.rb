@@ -29,8 +29,13 @@ module Api
         )
         return unless event
 
-        TenantContext.with_platform_access do
-          dispatch_stripe_event(event, scope_organization_id: nil, expected_mode: "platform_collect")
+        if entry_payment?(event)
+          record_entry_payment(event.data.object, scope_organization_id: nil, expected_mode: "platform_collect",
+                               account_origin: resolved_account_origin(event, expected_mode: "platform_collect", account_origin: nil))
+        else
+          TenantContext.with_platform_access do
+            dispatch_stripe_event(event, scope_organization_id: nil, expected_mode: "platform_collect")
+          end
         end
 
         head :ok
@@ -77,13 +82,18 @@ module Api
 
         # Execute strictly inside this organization's RLS boundary so a client webhook
         # can NEVER read or mutate another organization's golfers.
-        TenantContext.with_organization(payment_config.organization_id) do
-          dispatch_stripe_event(
-            event,
-            scope_organization_id: payment_config.organization_id,
-            expected_mode: "client_processor",
-            account_origin: adapter.account_origin
-          )
+        if entry_payment?(event)
+          record_entry_payment(event.data.object, scope_organization_id: payment_config.organization_id,
+                               expected_mode: "client_processor", account_origin: adapter.account_origin)
+        else
+          TenantContext.with_organization(payment_config.organization_id) do
+            dispatch_stripe_event(
+              event,
+              scope_organization_id: payment_config.organization_id,
+              expected_mode: "client_processor",
+              account_origin: adapter.account_origin
+            )
+          end
         end
 
         head :ok
@@ -236,185 +246,73 @@ module Api
             account_origin: account_origin
           )
         end
+      end
 
-        metadata_registration_id = metadata_value(session.metadata, :registration_id)
-        if metadata_registration_id.present?
-          reg_scope = scoped_registration_relation(scope_organization_id)
-          registration = reg_scope.find_by(stripe_checkout_session_id: session.id) ||
-                         reg_scope.find_by(id: metadata_registration_id)
-          if registration
-            return handle_registration_checkout_completed(
-              registration,
-              session: session,
-              expected_mode: expected_mode,
-              account_origin: account_origin
-            )
-          end
+      # A paid checkout for a golfer or team. It is recorded outside this controller's own transaction,
+      # because closing another checkout for the same entry means asking Stripe.
+      def entry_payment?(event)
+        event.type == "checkout.session.completed" &&
+          !metadata_value(event.data.object.metadata, :item_type).to_s.in?(%w[sponsorship donation])
+      end
 
-          Rails.logger.error("Registration #{metadata_registration_id} not found for session: #{session.id}")
+      # Stripe signed this notice, so the payment is in. It is recorded even if the checkout was made before
+      # attempts were kept, or the organization has changed how it takes payment since.
+      def record_entry_payment(session, scope_organization_id:, expected_mode:, account_origin:)
+        unless session.respond_to?(:payment_status) && session.payment_status == "paid"
+          Rails.logger.info("Ignoring checkout.session.completed #{session.id}: not paid")
           return
         end
 
-        scope = scoped_golfer_relation(scope_organization_id)
-        golfer = scope.find_by(stripe_checkout_session_id: session.id)
+        organization_id = entry_organization_id(session, scope_organization_id: scope_organization_id, expected_mode: expected_mode, account_origin: account_origin)
+        return unless organization_id
 
-        if golfer.nil?
-          golfer_id = metadata_value(session.metadata, :golfer_id)
-          golfer = scope.find_by(id: golfer_id) if golfer_id.present?
-        end
+        receipt = Payments::PaymentNotice.record(session, organization_id: organization_id, origin: account_origin || "platform_live")
+        Rails.logger.info("Checkout #{session.id}: #{receipt.code}")
+        Rails.logger.error("No entry found for paid checkout #{session.id} in organization #{organization_id}") if receipt.code == :unknown
+        return unless receipt.record.is_a?(Golfer)
 
-        unless golfer
-          reg_scope = scoped_registration_relation(scope_organization_id)
-          registration = reg_scope.find_by(stripe_checkout_session_id: session.id)
-
-          if registration
-            return handle_registration_checkout_completed(
-              registration,
-              session: session,
-              expected_mode: expected_mode,
-              account_origin: account_origin
-            )
+        # Let a passing database error through, so Stripe sends the notice again until the tickets exist.
+        TenantContext.with_organization(organization_id) do
+          golfer = receipt.record.reload
+          if golfer.payment_status == "paid"
+            golfer.create_raffle_tickets!
+            golfer.create_purchased_raffle_tickets!
           end
-
-          Rails.logger.error("Golfer or Registration not found for session: #{session.id}")
-          return
-        end
-
-        org = golfer.tournament.organization
-        metadata_org_id = metadata_value(session.metadata, :organization_id)
-        if metadata_org_id.present? && metadata_org_id.to_s != org.id.to_s
-          Rails.logger.warn("Stripe webhook org metadata mismatch for golfer #{golfer.id}; ignoring")
-          return
-        end
-
-        payment_config = org.effective_payment_config
-        if expected_mode.present? && payment_config.payment_mode != expected_mode
-          Rails.logger.warn("Stripe webhook mode mismatch for org #{org.id} (expected #{expected_mode}, got #{payment_config.payment_mode}); ignoring")
-          return
-        end
-
-        origin_tag = account_origin || payment_config.expected_stripe_account_origin || "platform_live"
-        updated = false
-
-        ActiveRecord::Base.transaction(requires_new: true) do
-          golfer.lock!
-          if golfer.payment_status.in?(%w[refunded disputed])
-            backfill = {}
-            backfill[:stripe_payment_intent_id] = session.payment_intent if golfer.stripe_payment_intent_id.blank? && session.payment_intent.present?
-            backfill[:stripe_account_origin] = origin_tag if golfer.stripe_account_origin.blank?
-            backfill[:paid_at] = Time.current if golfer.paid_at.blank?
-            backfill[:payment_amount_cents] = session.amount_total if golfer.payment_amount_cents.to_i <= 0 && session.respond_to?(:amount_total) && session.amount_total.present?
-            golfer.update!(backfill) if backfill.any?
-            next
-          end
-          next if golfer.payment_status == "paid" && golfer.paid_at.present?
-
-          attrs = {
-            payment_status: "paid",
-            stripe_payment_intent_id: session.payment_intent,
-            stripe_account_origin: origin_tag,
-            payment_method: "stripe",
-            payment_notes: "Paid via Stripe on #{Time.current.strftime('%Y-%m-%d %H:%M:%S')} (webhook confirmed)",
-            paid_at: golfer.paid_at || Time.current
-          }
-          attrs[:payment_amount_cents] = session.amount_total if session.respond_to?(:amount_total) && session.amount_total.present?
-          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : golfer.payment_amount_cents.to_i
-          if final_amount.positive? && golfer.refund_amount_cents.to_i >= final_amount
-            attrs[:payment_status] = "refunded"
-          end
-
-          golfer.update!(golfer.paid_registration_attributes(attrs))
-          updated = true
-        end
-
-        if golfer.payment_status == "paid"
-          # Let transient DB/fulfillment errors propagate so Stripe retries until tickets are created.
-          golfer.create_raffle_tickets!
-          golfer.create_purchased_raffle_tickets!
-        end
-
-        return unless updated
-
-        Rails.logger.info("Golfer #{golfer.id} marked as paid via webhook (#{origin_tag})")
-
-        GolferMailer.payment_confirmation_email(golfer).deliver_later
-        AdminMailer.notify_payment_received(golfer).deliver_later(wait: 2.seconds)
-
-        begin
-          GolfersChannel.announce(golfer.tournament_id,
-            action: "payment_confirmed",
-            golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
-        rescue StandardError => e
-          Rails.logger.error("Failed to broadcast payment confirmation (webhook): #{e.message}")
         end
       end
 
-      def handle_registration_checkout_completed(registration, session:, expected_mode:, account_origin:)
-        org = registration.tournament.organization
-        metadata_org_id = metadata_value(session.metadata, :organization_id)
-        if metadata_org_id.present? && metadata_org_id.to_s != org.id.to_s
-          Rails.logger.warn("Stripe webhook org metadata mismatch for registration #{registration.id}; ignoring")
-          return
+      # Whose payment this is. Nil means it is not one this notice may touch.
+      def entry_organization_id(session, scope_organization_id:, expected_mode:, account_origin:)
+        said = metadata_value(session.metadata, :organization_id).presence
+        owner, made_with, linked = TenantContext.with_platform_access do
+          attempt = PaymentAttempt.find_by(checkout_session_id: session.id)
+          saved = attempt || Registration.find_by(stripe_checkout_session_id: session.id) ||
+                  Golfer.includes(:tournament).find_by(stripe_checkout_session_id: session.id)
+          named = Registration.find_by(id: metadata_value(session.metadata, :registration_id)) ||
+                  Golfer.includes(:tournament).find_by(id: metadata_value(session.metadata, :golfer_id)) unless saved
+          record = saved || named
+          id = record.is_a?(Golfer) ? record.tournament.organization_id : record&.organization_id
+          [id || said, attempt&.account_origin, saved.present?]
         end
 
-        payment_config = org.effective_payment_config
-        if expected_mode.present? && payment_config.payment_mode != expected_mode
-          Rails.logger.warn("Stripe webhook mode mismatch for registration #{registration.id} org #{org.id}; ignoring")
-          return
-        end
-
-        origin_tag = account_origin || payment_config.expected_stripe_account_origin || "platform_live"
-        updated = false
-
-        ActiveRecord::Base.transaction(requires_new: true) do
-          registration.lock!
-          if registration.payment_status.in?(%w[refunded disputed])
-            backfill = {}
-            backfill[:stripe_payment_intent_id] = session.payment_intent if registration.stripe_payment_intent_id.blank? && session.payment_intent.present?
-            backfill[:stripe_account_origin] = origin_tag if registration.stripe_account_origin.blank?
-            backfill[:paid_at] = Time.current if registration.paid_at.blank?
-            backfill[:payment_amount_cents] = session.amount_total if registration.payment_amount_cents.to_i <= 0 && session.respond_to?(:amount_total) && session.amount_total.present?
-            registration.update!(backfill) if backfill.any?
-            next
+        problem =
+          if owner.blank? then "nothing says whose it is"
+          elsif said && said.to_s != owner.to_s then "it was made for another organization"
+          elsif scope_organization_id && scope_organization_id.to_s != owner.to_s then "it belongs to another organization"
+          elsif made_with && account_origin && made_with != account_origin then "it was made with another account"
+          # An organization can change how it takes payment while a checkout is open. The payment still counts,
+          # as long as we know which account signed for it and something ties it to this organization.
+          elsif made_with.nil? && !(account_origin && (linked || said)) && !mode_matches?(owner, expected_mode) then "nothing ties that account to this organization"
           end
-          next if registration.payment_status == "paid" && registration.paid_at.present?
+        return owner unless problem
 
-          attrs = {
-            payment_status: "paid",
-            payment_type: "stripe",
-            stripe_payment_intent_id: session.payment_intent,
-            stripe_account_origin: origin_tag,
-            payment_method: "stripe",
-            payment_notes: "Paid via Stripe on #{Time.current.strftime('%Y-%m-%d %H:%M:%S')} (webhook confirmed)",
-            paid_at: registration.paid_at || Time.current
-          }
-          attrs[:registration_status] = "confirmed" if registration.registration_status == "pending"
-          attrs[:payment_amount_cents] = session.amount_total if session.respond_to?(:amount_total) && session.amount_total.present?
-          final_amount = attrs[:payment_amount_cents].to_i.positive? ? attrs[:payment_amount_cents].to_i : registration.payment_amount_cents.to_i
-          if final_amount.positive? && registration.refund_amount_cents.to_i >= final_amount
-            attrs[:payment_status] = "refunded"
-          end
+        Rails.logger.warn("Stripe checkout notice #{session.id} ignored: #{problem}")
+        nil
+      end
 
-          registration.update!(attrs)
-          updated = true
-        end
-
-        return unless updated
-
-        Rails.logger.info("Registration #{registration.id} marked as paid via webhook (#{origin_tag})")
-
-        begin
-          registration.create_raffle_tickets!
-        rescue StandardError => e
-          Rails.logger.warn("Failed to create raffle tickets for registration #{registration.id} (webhook): #{e.message}")
-        end
-
-        begin
-          GolfersChannel.announce(registration.tournament_id,
-            action: "registration_payment_confirmed",
-            registration: RegistrationSerializer.new(registration.reload, amounts: :all).as_json)
-        rescue StandardError => e
-          Rails.logger.error("Failed to broadcast registration payment confirmation (webhook): #{e.message}")
+      def mode_matches?(organization_id, expected_mode)
+        TenantContext.with_organization(organization_id) do
+          Organization.find(organization_id).effective_payment_config.payment_mode == expected_mode
         end
       end
 
@@ -566,6 +464,10 @@ module Api
 
       def handle_checkout_session_expired(session, scope_organization_id:)
         Rails.logger.info("Checkout session expired: #{session.id}")
+
+        attempts = PaymentAttempt.open.where(checkout_session_id: session.id)
+        attempts = attempts.where(organization_id: scope_organization_id) if scope_organization_id.present?
+        attempts.update_all(status: "closed", closed_reason: "expired", closed_at: Time.current, problem: nil, problem_at: nil, updated_at: Time.current)
 
         golfer = scoped_golfer_relation(scope_organization_id).find_by(stripe_checkout_session_id: session.id)
         if golfer

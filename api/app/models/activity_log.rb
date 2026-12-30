@@ -77,6 +77,9 @@ class ActivityLog < ApplicationRecord
     raffle_ticket_refunded
     payment_disputed
     payment_dispute_resolved
+    payment_reopened
+    payment_needs_review
+    payment_reviewed
     sponsor_portal_link_copied
     sponsor_portal_invite_sent
     sponsor_check_reserved

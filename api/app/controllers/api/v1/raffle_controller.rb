@@ -649,13 +649,17 @@ module Api
       # Admin - mark ticket as paid
       def mark_ticket_paid
         ticket = @tournament.raffle_tickets.find(params[:id])
-        previous_status = ticket.payment_status
-        ticket.mark_paid!(
-          nil,
-          method: params[:payment_method],
-          receipt_number: params[:receipt_number],
-          notes: params[:payment_notes]
-        )
+        # Someone at another desk may have taken the money or voided it since this page was opened.
+        previous_status = ticket.with_lock do
+          ticket.payment_status.tap do |status|
+            next unless status == "pending"
+
+            ticket.mark_paid!(nil, method: params[:payment_method], receipt_number: params[:receipt_number], notes: params[:payment_notes])
+          end
+        end
+        unless previous_status == "pending"
+          return render json: { error: "Ticket ##{ticket.display_number} is already #{previous_status}, so nothing was saved.", code: "ticket_changed" }, status: :conflict
+        end
         ActivityLog.log(
           admin: current_user, action: 'raffle_ticket_marked_paid', target: ticket,
           details: "Marked raffle ticket #{ticket.display_number} paid (#{ticket.purchaser_display})",

@@ -1,7 +1,7 @@
 import { isPlatformHost, normalizeHostname } from './tenantMetaHtml.ts';
 
 /** Pages that belong to one person or to the organizers. Whole paths, so an event named "score-day" is still found. */
-const PRIVATE_PATHS = ['/admin', '/sponsor-portal', '/score', '/golfer', '/payment'];
+const PRIVATE_PATHS = ['/admin', '/sponsor-portal', '/score', '/golfer', '/payment', '/pay'];
 
 /** Previews and Netlify's own addresses are copies of the real site. */
 const isCopy = (host: string) => !host || host.endsWith('.netlify.app') || host.endsWith('.netlify.live');

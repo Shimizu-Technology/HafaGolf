@@ -12,8 +12,17 @@ describe('PostHogProvider URL sanitization', () => {
     expect(isSensitiveAnalyticsRoute('/SPONSOR-PORTAL/login', '')).toBe(true);
     expect(isSensitiveAnalyticsRoute('/sponsor-portal/login', '')).toBe(true);
     expect(isSensitiveAnalyticsRoute('/score/verify', '?token=abc')).toBe(true);
+    expect(isSensitiveAnalyticsRoute('/pay/secret123', '')).toBe(true);
+    expect(isSensitiveAnalyticsRoute('/payment/success', '')).toBe(false);
     expect(isSensitiveAnalyticsRoute('/summer-open', '?token=abc')).toBe(true);
     expect(isSensitiveAnalyticsRoute('/summer-open', '?org=highland')).toBe(false);
+  });
+
+  it('drops the token from a payment link, which other pages get as their referrer', () => {
+    expect(sanitizePostHogProperties({ $referrer: 'https://club.example.com/pay/secret123?org=highland' }))
+      .toEqual({ $referrer: 'https://club.example.com/pay?org=highland' });
+    expect(sanitizeUrlForAnalytics('/pay/secret123')).toBe('/pay');
+    expect(sanitizeUrlForAnalytics('https://club.example.com/payment/success')).toBe('https://club.example.com/payment/success');
   });
 
   it('strips token parameters while keeping safe query parameters', () => {

@@ -16,8 +16,46 @@ module Api
       rescue_from PaidAmount::Changed, with: :amount_changed
       rescue_from PaidAmount::Unknown, with: :amount_to_check
       rescue_from PaidAmount::EntryChanged, with: :entry_changed
+      rescue_from Payments::OpenCheckoutError, with: :close_checkout_and_run_again
 
       private
+
+      # An action tried to change an entry while someone can still pay for it as it was. Everything the action
+      # did has been rolled back and its transaction is over, so the checkout can be closed here, and then the
+      # action runs again from the start. If it can't be closed, nothing changes and the organizer is told why.
+      def close_checkout_and_run_again(error)
+        @closed_checkouts ||= Set.new
+        first_try = @closed_checkouts.add?(error.record_key)
+        answer = if first_try
+                   Payments::EntryPayments.new(error.record_class, error.record_id, error.organization_id).close_open(reason: error.reason.to_s)
+                 else
+                   Payments::EntryPayments::Answer.new(code: :checking)
+                 end
+
+        if answer.code == :closed
+          process_action(action_name)
+        elsif answer.code != :paid && error.paid_by_hand?
+          # The organizer has the money, so it is saved. The page we couldn't close is listed for them.
+          Current.open_checkout_allowed = true
+          process_action(action_name)
+        else
+          render json: { error: open_checkout_message(answer), code: answer.code == :paid ? "just_paid_online" : "payment_open" }, status: :conflict
+        end
+      end
+
+      def open_checkout_message(answer)
+        if answer.code == :paid
+          "This entry was just paid online with Stripe, so nothing was changed. Reload to see the payment. If you still want to change or cancel the entry, refund it first."
+        elsif answer.problem == :outside
+          "This golfer was sent to your outside payment page and may have paid there, so nothing was changed. Check that payment account. " \
+            "Then, under \"Payments to check\", mark the entry paid or press \"Not paid. Let them pay again\". If you don't see that list, refresh the page."
+        elsif answer.code == :processing
+          "Stripe is still processing a payment for this entry, so nothing was changed. Try again in a few minutes."
+        else
+          "This golfer has a Stripe payment page open and it couldn't be closed, so nothing was changed. #{"#{answer.problem}. " if answer.problem}" \
+            "Try again in a minute. If it keeps happening, look under \"Payments to check\". If you don't see that list, refresh the page."
+        end
+      end
 
       # Standardized error response format
       def render_error(message, status: :bad_request, code: nil, details: nil)
@@ -88,7 +126,7 @@ module Api
       end
 
       # What an organizer is told after setting a paid golfer back to unpaid. Nil if this save didn't do that.
-      # The price agreed before the payment isn't kept, so it names the figure, if there is one, and asks them to check.
+      # Payments recorded before agreed prices were kept have none. Then it names the figure, if there is one, and asks them to check.
       def owes_again_message(golfer)
         return unless golfer.saved_change_to_payment_status? && golfer.payment_status == "unpaid" && golfer.payment_status_before_last_save == "paid"
 
@@ -99,9 +137,13 @@ module Api
         undone = " The #{dollars.(taken)} recorded before no longer counts." if taken && taken != due
         return "#{golfer.name} is unpaid again.#{undone} Check the amount: what it owes isn't known, so it can't be paid online. To record it, #{by_hand}" if due.nil?
 
-        why = golfer.registration ? "the price saved with its team registration" : "what the event charges today"
+        known = golfer.agreed_amount_cents.present? || golfer.registration.present?
+        why = if golfer.agreed_amount_cents then "the price it had before"
+              elsif golfer.registration then "the price saved with its team registration"
+              else "what the event charges today"
+              end
         message = "#{golfer.name} is unpaid again and owes #{dollars.(due)}, #{why}.#{undone}"
-        return message if golfer.registration || undone.nil?
+        return message if known || undone.nil?
 
         "#{message} If another price was agreed, don't send a payment link: #{by_hand}"
       end
