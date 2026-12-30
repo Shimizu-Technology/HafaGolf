@@ -35,7 +35,7 @@ import { SignUpTeams, type SignUpTeam } from '../components/SignUpTeams';
 import type { ActivityLog, Golfer as ApiGolfer } from '../services/api';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatDateTime, formatShortDate } from '../utils/dates';
-import { alreadyPaidMessage, amountToSend, changedAmount, compsText, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountToSend, changedAmount, compsText, hasMoneyOnRecord, PAID_BY_CARD, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 type Golfer = ApiGolfer;
 
@@ -388,79 +388,51 @@ export const OrgTournamentAdmin: React.FC = () => {
     }
   };
 
-  const handleCancelRegistration = async (golfer: Golfer) => {
-    if (!await requestConfirmation({
+  /** Cancel and Refund, for a golfer or a sign-up team. The server saves nothing if the entry isn't the one seen here any more. */
+  const leaveEvent = async (step: 'cancel' | 'refund', entry: Golfer | SignUpTeam, path: string) => {
+    const cancelling = step === 'cancel';
+    if (!await requestConfirmation(cancelling ? {
       title: 'Cancel registration?',
-      description: `Cancel ${golfer.name}’s registration. This cannot be undone.`,
+      description: `Cancel ${entry.name}’s registration. This cannot be undone.`,
       confirmLabel: 'Cancel registration',
       tone: 'danger',
-    })) return;
-
-    setActionLoading(`cancel-${golfer.id}`);
-    try {
-      const token = await getToken();
-      if (!token) throw new Error('Not authenticated');
-      
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/v1/admin/organizations/${organization?.slug}/tournaments/${tournamentSlug}/golfers/${golfer.id}/cancel`,
-        {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        }
-      );
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to cancel registration');
-      }
-
-      toast.success(`${golfer.name}'s registration cancelled`);
-      setSelectedGolfer(null);
-      fetchData();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to cancel registration');
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const handleRefund = async (golfer: Golfer) => {
-    if (!await requestConfirmation({
+    } : {
       title: 'Refund registration?',
-      description: `This will mark ${golfer.name}’s payment as refunded and cancel the registration.`,
+      description: entry.registration_status === 'cancelled'
+        ? `This will mark ${entry.name}’s payment as refunded. The registration stays cancelled.`
+        : `This will mark ${entry.name}’s payment as refunded and cancel the registration.`,
       confirmLabel: 'Refund registration',
       tone: 'danger',
     })) return;
 
-    setActionLoading(`refund-${golfer.id}`);
+    const failed = cancelling ? 'Failed to cancel registration' : 'Failed to process refund';
+    setActionLoading(`${step}-${path}`);
     try {
       const token = await getToken();
       if (!token) throw new Error('Not authenticated');
-      
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/v1/admin/organizations/${organization?.slug}/tournaments/${tournamentSlug}/golfers/${golfer.id}/refund`,
-        {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          // The server refunds only the payment seen here.
-          body: JSON.stringify({ seen_updated_at: golfer.updated_at }),
-        }
-      );
 
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to process refund');
-      }
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/${path}/${step}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seen_updated_at: entry.updated_at }),
+      });
+      const answer = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(refusalReason(answer, failed));
 
-      toast.success(`Refund recorded for ${golfer.name}`);
+      // The saved version, so the next step works before the list has loaded again.
+      setGolfers((rows) => withSaved(rows, answer?.golfer));
+      setTeams((rows) => withSaved(rows, answer?.registration));
+      toast.success(cancelling ? `${entry.name}'s registration cancelled` : `Refund recorded for ${entry.name}`);
       setSelectedGolfer(null);
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to process refund');
+      toast.error(err instanceof Error ? err.message : failed);
     } finally {
       setActionLoading(null);
     }
   };
+
+  const golferPath = (golfer: Golfer) => `admin/organizations/${organization?.slug}/tournaments/${tournamentSlug}/golfers/${golfer.id}`;
 
   const exportCSV = () => {
     const headers = ['Name', 'Email', 'Phone', 'Company', 'Partner Name', 'Category', 'Starting Position', 'Source', 'Status', 'Payment', 'Payment Method', 'Checked In', 'Registered'];
@@ -757,7 +729,8 @@ export const OrgTournamentAdmin: React.FC = () => {
           </div>
         )}
 
-        {tournament && <SignUpTeams teams={teams} paymentsPath={adminEventPath(tournament.slug, 'payments')} />}
+        {tournament && <SignUpTeams teams={teams} paymentsPath={adminEventPath(tournament.slug, 'payments')} busy={actionLoading}
+          onLeave={(step, team) => leaveEvent(step, team, `registrations/${team.id}`)} />}
 
         {/* Filters & Actions */}
         <div className="bg-white rounded-xl shadow-sm mb-6">
@@ -1354,24 +1327,30 @@ export const OrgTournamentAdmin: React.FC = () => {
                 )}
 
                 {/* Danger Actions */}
-                {selectedGolfer.registration_status !== 'cancelled' && (
+                {(selectedGolfer.registration_status !== 'cancelled' || hasMoneyOnRecord(selectedGolfer)) && (
                   <div className="flex gap-3 pt-3 border-t border-gray-200">
-                    {selectedGolfer.payment_status === 'paid' && (
+                    {hasMoneyOnRecord(selectedGolfer) && (
+                      selectedGolfer.registration_status === 'cancelled' && selectedGolfer.card_charged ? (
+                        <p className="text-sm text-gray-600">{PAID_BY_CARD}</p>
+                      ) : (
+                        <button
+                          onClick={() => leaveEvent('refund', selectedGolfer, golferPath(selectedGolfer))}
+                          disabled={actionLoading !== null}
+                          className="flex-1 px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50"
+                        >
+                          {actionLoading === `refund-${golferPath(selectedGolfer)}` ? 'Processing...' : 'Refund'}
+                        </button>
+                      )
+                    )}
+                    {selectedGolfer.registration_status !== 'cancelled' && (
                       <button
-                        onClick={() => handleRefund(selectedGolfer)}
-                        disabled={actionLoading === `refund-${selectedGolfer.id}`}
-                        className="flex-1 px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50"
+                        onClick={() => leaveEvent('cancel', selectedGolfer, golferPath(selectedGolfer))}
+                        disabled={actionLoading !== null}
+                        className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
                       >
-                        {actionLoading === `refund-${selectedGolfer.id}` ? 'Processing...' : 'Refund'}
+                        {actionLoading === `cancel-${golferPath(selectedGolfer)}` ? 'Cancelling...' : 'Cancel Registration'}
                       </button>
                     )}
-                    <button
-                      onClick={() => handleCancelRegistration(selectedGolfer)}
-                      disabled={actionLoading === `cancel-${selectedGolfer.id}`}
-                      className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
-                    >
-                      {actionLoading === `cancel-${selectedGolfer.id}` ? 'Cancelling...' : 'Cancel Registration'}
-                    </button>
                   </div>
                 )}
               </div>

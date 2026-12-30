@@ -525,6 +525,8 @@ export interface Golfer {
   /** What the entry owes, extras included. Null when it is paid and the reader can't see finances. An older API doesn't send it. */
   amount_due_cents?: number | null;
   /** What every report counts for a paid entry. */
+  /** Paid by card online. Only the event page's list says so. */
+  card_charged?: boolean;
   booked_amount_cents?: number;
   // Payment link
   payment_token: string | null;

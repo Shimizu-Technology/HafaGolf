@@ -45,7 +45,7 @@ describe('payments on the event page', () => {
     vi.unstubAllGlobals();
   });
 
-  async function open(row: object | object[], answer: (nth: number) => Response | Promise<Response>) {
+  async function open(row: object | object[], answer: (nth: number) => Response | Promise<Response>, teams: object[] = []) {
     const sent: Array<[string, Record<string, unknown>]> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
@@ -54,7 +54,7 @@ describe('payments on the event page', () => {
       }
       return Response.json(url.includes('/golfers/') || url.includes('activity')
         ? { activity_logs: [] }
-        : { tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: [row].flat(), stats: {} });
+        : { tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: [row].flat(), teams, stats: {} });
     }));
     const router = createMemoryRouter([{
       path: '/admin/events/:tournamentSlug',
@@ -141,10 +141,54 @@ describe('payments on the event page', () => {
   });
 
   it('refunds only the payment that was on the screen', async () => {
-    const sent = await open({ ...golfer, payment_status: 'paid', payment_method: 'cash' }, () => Response.json({}));
+    const sent = await open({ ...golfer, payment_status: 'paid', payment_method: 'cash', booked_amount_cents: 15_000 }, () => Response.json({}));
     await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
     await press(/^\s*refund\s*$/i);
     await press(/refund registration/i);
     expect(sent).toEqual([[expect.stringMatching(/golfers\/7\/refund$/), { seen_updated_at: golfer.updated_at }]]);
+  });
+
+  it('cancels a paid team and then refunds it, each time as the page showed it', async () => {
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    const team = { id: 7, name: 'Sample Team', players: [], contact_email: null, registration_status: 'confirmed', payment_status: 'paid', booked_amount_cents: 20_000, card_charged: false, updated_at: golfer.updated_at };
+    const later = '2027-01-02T04:00:00.000Z';
+    const sent = await open([], (nth) => Response.json({ registration: { id: 7, registration_status: 'cancelled', payment_status: nth === 1 ? 'paid' : 'refunded', updated_at: later } }), [team]);
+    // The list never loads again here, so what the page shows is what the server answered.
+    const normally = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => (init?.method === 'POST' ? normally(url, init) : new Promise<Response>(() => {})));
+    const list = () => mount.querySelector('[aria-labelledby="sign-up-teams"]')!;
+    const pressTeam = (label: string) => act(async () => list().querySelector<HTMLElement>(`[aria-label="${label}: Sample Team"]`)!.click());
+
+    await pressTeam('Cancel registration');
+    await press(/^cancel registration$/i);
+    expect(list().textContent).toContain('Not refunded');
+    await pressTeam('Refund');
+    expect(document.body.textContent).toContain('The registration stays cancelled.');
+    await press(/refund registration/i);
+    expect(sent).toEqual([['/registrations/7/cancel', { seen_updated_at: golfer.updated_at }], ['/registrations/7/refund', { seen_updated_at: later }]]);
+    expect(list().textContent).toContain('Refunded');
+    expect(list().querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('says to reload when the entry changed, and keeps its buttons', async () => {
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    await open({ ...golfer, payment_status: 'paid', booked_amount_cents: 15_000 }, () => Response.json({ error: 'This entry changed. Reload the page.', code: 'page_outdated' }, { status: 409 }));
+    await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
+    await press(/^cancel registration$/i);
+    await press(/^cancel registration$/i);
+    expect(failed).toHaveBeenCalledWith('This entry changed. Reload the page.');
+    expect([...mount.querySelectorAll('button')].some((b) => b.textContent === 'Refund' && !b.disabled)).toBe(true);
+  });
+
+  it.each([
+    ['cash', false, true],
+    ['card', true, false],
+  ])('a cancelled golfer whose %s payment is on record', async (_, card_charged, canRefund) => {
+    await open({ ...golfer, registration_status: 'cancelled', payment_status: 'paid', booked_amount_cents: 15_000, card_charged }, () => Response.json({}));
+    await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
+    const buttons = [...mount.querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttons.includes('Refund')).toBe(canRefund);
+    expect(buttons).not.toContain('Cancel Registration');
+    expect(mount.textContent?.includes('Refund it in Stripe')).toBe(!canRefund);
   });
 });

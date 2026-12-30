@@ -228,9 +228,10 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
   ENDINGS = {
     "a team's price" => [:team, ->(t, e) { t.edit_team(e, payment_amount_cents: 7_000) }],
     "cancelling a team" => [:team, ->(t, e) { t.edit_team(e, registration_status: "cancelled") }],
+    "cancelling a team on the event page" => [:team, ->(t, e) { t.admin_post "/api/v1/registrations/#{e.id}/cancel", seen_updated_at: t.seen(e) }],
     "moving a team to the waitlist" => [:team, ->(t, e) { t.edit_team(e, registration_status: "waitlist") }],
     "cancelling a golfer" => [:golfer, ->(t, e) { t.admin_post "/api/v1/golfers/#{e.id}/cancel" }],
-    "cancelling on the event page" => [:golfer, ->(t, e) { t.admin_post "#{t.event_golfer_path(e)}/cancel" }],
+    "cancelling on the event page" => [:golfer, ->(t, e) { t.admin_post "#{t.event_golfer_path(e)}/cancel", seen_updated_at: t.seen(e) }],
     "editing a golfer to cancelled" => [:golfer, ->(t, e) { t.admin_patch "/api/v1/golfers/#{e.id}", golfer: { registration_status: "cancelled" } }],
     "editing on the event page" => [:golfer, ->(t, e) { t.admin_patch t.event_golfer_path(e), golfer: { registration_status: "cancelled" } }],
     "moving a golfer to the waitlist" => [:golfer, ->(t, e) { t.admin_post "/api/v1/golfers/#{e.id}/demote" }],

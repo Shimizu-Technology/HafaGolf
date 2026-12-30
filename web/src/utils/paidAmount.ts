@@ -64,6 +64,11 @@ export function bookedCents(row: PaidRow, entryFeeCents = 0): number {
   return row.booked_amount_cents ?? row.payment_amount_cents ?? entryFeeCents;
 }
 
+/** Money came in for this entry and is still on record, so it can be given back. A comp or a sponsored entry has none. */
+export const hasMoneyOnRecord = (row: PaidRow & { payment_status?: string | null }) => row.payment_status === 'paid' && bookedCents(row) > 0;
+
+export const PAID_BY_CARD = 'Paid by card. Refund it in Stripe.';
+
 interface PaymentOnRecord extends PaidRow {
   /** A golfer has a name, a team a team name. */
   name?: string;
