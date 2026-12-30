@@ -6,6 +6,11 @@
   ignore = "bash ../scripts/netlify-ignore-build.sh"
 
 [[redirects]]
+  from = "/assets/*"
+  to = "/missing-file.txt"
+  status = 404
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

@@ -1,8 +1,9 @@
-import { lazy, StrictMode, Suspense } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { initializeMonitoring } from './monitoring';
 import { isPlatformHomeUrl } from './utils/adminHost';
+import { lazyPage } from './utils/pageFiles';
 // Match LinePrimitives' stylesheet order ahead of Tailwind without loading tenant code.
 import './components/themes/line/fonts.css';
 import './components/themes/line/line.css';
@@ -17,17 +18,13 @@ const { hostname, pathname, search } = window.location;
 const platformHome = isPlatformHomeUrl(hostname, pathname, search);
 
 // The marketing home has no router or tenant providers to initialize.
-const Page = lazy(async () => {
-  try {
-    if (platformHome) {
-      const { PlatformHomeEntry } = await import('./components/platform/PlatformHomeEntry');
-      return { default: PlatformHomeEntry };
-    }
-    const { ServiceCheck } = await import('./ServiceCheck');
-    return { default: ServiceCheck };
-  } catch (cause) {
-    throw new PageChunkLoadError(cause);
+const Page = lazyPage('site', async () => {
+  if (platformHome) {
+    const { PlatformHomeEntry } = await import('./components/platform/PlatformHomeEntry');
+    return { default: PlatformHomeEntry };
   }
+  const { ServiceCheck } = await import('./ServiceCheck');
+  return { default: ServiceCheck };
 });
 
 createRoot(document.getElementById('root')!).render(

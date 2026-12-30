@@ -1,8 +1,8 @@
-import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { createRoutesFromElements, matchPath, Navigate, Outlet, Route, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { ExternalLink } from 'lucide-react';
-import { ErrorBoundary, PageChunkLoadError } from './components/ErrorBoundary';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { OrganizationProvider } from './components/OrganizationProvider';
 import { GolferAuthProvider } from './contexts/GolferAuthContext';
 import { ScrollToTop } from './components/ScrollToTop';
@@ -16,72 +16,67 @@ import {
   isPlatformHomeUrl,
   shouldRenderPlatformHome,
 } from './utils/adminHost';
+import { lazyPage } from './utils/pageFiles';
 
 // Import public pages directly (NOT via ./pages barrel) so admin pages and @clerk/react
 // are completely excluded from the public client domain bundle.
 import { OrgTournamentPage } from './pages/OrgTournamentPage';
 import { OrganizationLandingPage } from './pages/OrganizationLandingPage';
 
-function lazyPublicPage(load: () => Promise<{ default: ComponentType }>) {
-  return lazy(() => load().catch((cause: unknown) => {
-    throw new PageChunkLoadError(cause);
-  }));
-}
-
 // Keep secondary public flows off the tournament's initial route bundle.
-const OrgRegistrationPage = lazyPublicPage(() =>
+const OrgRegistrationPage = lazyPage('OrgRegistrationPage', () =>
   import('./pages/OrgRegistrationPage').then((module) => ({ default: module.OrgRegistrationPage }))
 );
-const SponsorCheckoutPage = lazyPublicPage(() =>
+const SponsorCheckoutPage = lazyPage('SponsorCheckoutPage', () =>
   import('./pages/SponsorCheckoutPage').then((module) => ({ default: module.SponsorCheckoutPage }))
 );
-const DonationsPage = lazyPublicPage(() =>
+const DonationsPage = lazyPage('DonationsPage', () =>
   import('./pages/DonationsPage').then((module) => ({ default: module.DonationsPage }))
 );
 
-const RaffleBoardPage = lazyPublicPage(() =>
+const RaffleBoardPage = lazyPage('RaffleBoardPage', () =>
   import('./pages/RaffleBoardPage').then((module) => ({ default: module.RaffleBoardPage }))
 );
 
-const SponsorPortalPage = lazyPublicPage(() =>
+const SponsorPortalPage = lazyPage('SponsorPortalPage', () =>
   import('./pages/SponsorPortalPage').then((module) => ({ default: module.SponsorPortalPage }))
 );
-const OrgRegistrationSuccessPage = lazyPublicPage(() =>
+const OrgRegistrationSuccessPage = lazyPage('OrgRegistrationSuccessPage', () =>
   import('./pages/OrgRegistrationSuccessPage').then((module) => ({ default: module.OrgRegistrationSuccessPage }))
 );
-const GolferDashboardPage = lazyPublicPage(() =>
+const GolferDashboardPage = lazyPage('GolferDashboardPage', () =>
   import('./pages/GolferDashboardPage').then((module) => ({ default: module.GolferDashboardPage }))
 );
-const ScorecardPage = lazyPublicPage(() =>
+const ScorecardPage = lazyPage('ScorecardPage', () =>
   import('./pages/ScorecardPage').then((module) => ({ default: module.ScorecardPage }))
 );
-const PaymentSuccessPage = lazyPublicPage(() =>
+const PaymentSuccessPage = lazyPage('PaymentSuccessPage', () =>
   import('./pages/PaymentSuccessPage').then((module) => ({ default: module.PaymentSuccessPage }))
 );
-const PaymentCancelPage = lazyPublicPage(() =>
+const PaymentCancelPage = lazyPage('PaymentCancelPage', () =>
   import('./pages/PaymentCancelPage').then((module) => ({ default: module.PaymentCancelPage }))
 );
-const GolferLoginPage = lazyPublicPage(() =>
+const GolferLoginPage = lazyPage('GolferLoginPage', () =>
   import('./pages/GolferLoginPage').then((module) => ({ default: module.GolferLoginPage }))
 );
-const GolferVerifyPage = lazyPublicPage(() =>
+const GolferVerifyPage = lazyPage('GolferVerifyPage', () =>
   import('./pages/GolferVerifyPage').then((module) => ({ default: module.GolferVerifyPage }))
 );
-const LazyAdminRoutesApp = lazy(() => import('./admin/AdminRoutesApp'));
-const LazyLeaderboardPage = lazy(() =>
+const LazyAdminRoutesApp = lazyPage('admin', () => import('./admin/AdminRoutesApp'));
+const LazyLeaderboardPage = lazyPage('LeaderboardPage', () =>
   import('./pages/LeaderboardPage').then((module) => ({ default: module.LeaderboardPage }))
 );
 // The platform homepage (and its editorial motion) loads only where it renders, so tenant sites never fetch it.
-const LazyPlatformHomePage = lazyPublicPage(() =>
+const LazyPlatformHomePage = lazyPage('PlatformHomePage', () =>
   import('./pages/PlatformHomePage').then((module) => ({ default: module.PlatformHomePage }))
 );
-const LazyPrivacyPolicyPage = lazyPublicPage(() =>
+const LazyPrivacyPolicyPage = lazyPage('PrivacyPolicyPage', () =>
   import('./pages/PrivacyPolicyPage').then((module) => ({ default: module.PrivacyPolicyPage }))
 );
-const LazyTermsOfServicePage = lazyPublicPage(() =>
+const LazyTermsOfServicePage = lazyPage('TermsOfServicePage', () =>
   import('./pages/TermsOfServicePage').then((module) => ({ default: module.TermsOfServicePage }))
 );
-const LazyContactPage = lazyPublicPage(() =>
+const LazyContactPage = lazyPage('ContactPage', () =>
   import('./pages/ContactPage').then((module) => ({ default: module.ContactPage }))
 );
 

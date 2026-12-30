@@ -15,14 +15,31 @@ const deferredRoutes = [
 ];
 
 for (const { name, url, chunk, ready } of deferredRoutes) {
-  test(`reloads the current URL and recovers from a failed ${name} chunk`, async ({ page }) => {
+  test(`reloads by itself once when the ${name} file fails, then opens it`, async ({ page }) => {
     await installE2eHarness(page, createInitialE2eState());
     await page.route(chunk, (route) => route.abort(), { times: 1 });
 
     await page.goto(url);
-    await expect(page.getByRole('heading', { name: 'This page couldn’t load' })).toBeVisible();
-    await page.getByRole('button', { name: 'Reload page' }).click();
+    await expect(page.locator(ready)).toBeVisible();
+    await expect(page).toHaveURL(url);
+  });
 
+  test(`stops after one reload when the ${name} file keeps failing, and the button opens it`, async ({ page }) => {
+    await installE2eHarness(page, createInitialE2eState());
+    let requests = 0;
+    let gone = true;
+    await page.route(chunk, (route) => {
+      requests += 1;
+      return gone ? route.abort() : route.fallback();
+    });
+
+    await page.goto(url);
+    await expect(page.getByRole('heading', { name: 'This page couldn’t load' })).toBeVisible();
+    await page.waitForTimeout(1_500);
+    expect(requests).toBe(2);
+
+    gone = false;
+    await page.getByRole('button', { name: 'Reload page' }).click();
     await expect(page.locator(ready)).toBeVisible();
     await expect(page).toHaveURL(url);
   });

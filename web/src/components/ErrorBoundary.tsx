@@ -1,14 +1,8 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 import { captureException } from '../monitoring';
+import { PageChunkLoadError, reloadPastSavedCopy } from '../utils/pageFiles';
 import { Button, Card } from './ui';
-
-export class PageChunkLoadError extends Error {
-  constructor(readonly cause: unknown) {
-    super('The page module could not load.');
-    this.name = 'PageChunkLoadError';
-  }
-}
 
 interface Props {
   children: ReactNode;
@@ -19,6 +13,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
+  reloading: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -26,10 +21,11 @@ export class ErrorBoundary extends Component<Props, State> {
     hasError: false,
     error: null,
     errorInfo: null,
+    reloading: false,
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error, errorInfo: null };
+    return { hasError: true, error, errorInfo: null, reloading: false };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -41,7 +37,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
   private handleRetry = () => {
     if (this.state.error instanceof PageChunkLoadError) {
-      window.location.reload();
+      this.setState({ reloading: true });
+      void reloadPastSavedCopy();
       return;
     }
     this.setState({ hasError: false, error: null, errorInfo: null });
@@ -72,7 +69,9 @@ export class ErrorBoundary extends Component<Props, State> {
             
             <p className="text-gray-600 mb-6">
               {chunkLoadFailed
-                ? 'Reload this page to try again.'
+                ? navigator.onLine
+                  ? 'The site may have just been updated, or the connection dropped. Reload to get the newest version.'
+                  : 'You’re offline, and this page isn’t saved on this device. Connect to the internet, then reload.'
                 : "We're sorry, but something unexpected happened. Please try again or return to the home page."}
             </p>
 
@@ -94,17 +93,19 @@ export class ErrorBoundary extends Component<Props, State> {
               </div>
             )}
 
-            <div className="flex gap-3 justify-center">
+            <div className="flex flex-col gap-3 justify-center sm:flex-row">
               <Button
                 onClick={this.handleRetry}
-                variant="outline"
+                disabled={this.state.reloading}
+                variant={chunkLoadFailed ? 'primary' : 'outline'}
                 className="flex items-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />
-                {chunkLoadFailed ? 'Reload page' : 'Try Again'}
+                {this.state.reloading ? 'Reloading…' : chunkLoadFailed ? 'Reload page' : 'Try Again'}
               </Button>
               <Button
                 onClick={this.handleGoHome}
+                variant={chunkLoadFailed ? 'outline' : 'primary'}
                 className="flex items-center gap-2"
               >
                 <Home className="w-4 h-4" />
