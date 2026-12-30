@@ -569,14 +569,12 @@ class Golfer < ApplicationRecord
     payment_token.present? ? OrgUrlBuilder.payment_link_url(self) : tournament&.swipe_simple_url.presence
   end
 
-  # Check if payment link can be sent
+  # Only to someone the page behind the link asks to pay.
   def can_send_payment_link?
-    can_owe? && !amount_due_cents.nil?
+    payment_state == "unpaid" && !amount_due_cents.nil?
   end
 
-  def can_owe?
-    payment_status != "paid" && payment_status != "refunded" && registration_status != "cancelled"
-  end
+  def payment_state = Payments::Entry.for(self).payment_state
 
   # Format payment details for display
   def formatted_payment_details

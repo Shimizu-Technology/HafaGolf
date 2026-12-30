@@ -61,7 +61,15 @@ describe('the page behind an emailed payment link', () => {
     await open({ ...link, tournament: { ...link.tournament, status: 'closed', tentative_date: true, tentative_price: true } });
     expect(page()).toContain('May 1, 2027 (tentative)');
     expect(page()).toContain('$110 (tentative)');
+    // The entry's own price is the one that isn't confirmed. An extra costs what it costs.
+    expect(page()).toContain('Entry$100 (tentative)Mulligan × 2$10Amount');
     expect(payButton()!.textContent).toBe('Pay $110');
+  });
+
+  it('leaves an entry without a price unmarked', async () => {
+    await open({ ...link, entry_fee_cents: 1_000, tournament: { ...link.tournament, status: 'closed', tentative_price: true },
+      amount_lines: [{ kind: 'entry', name: 'Entry', quantity: 1, total_cents: 0 }, link.amount_lines![1]] });
+    expect(mount.textContent).toContain('Entry$0Mulligan × 2$10Amount');
   });
 
   it.each([

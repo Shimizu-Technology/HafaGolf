@@ -1227,10 +1227,8 @@ export const OrgTournamentAdmin: React.FC = () => {
                   )}
                 </div>
 
-                {/* Resend Payment Link — for unpaid, non-cancelled golfers */}
-                {can('manage_finances') && selectedGolfer.payment_status !== 'paid' &&
-                 selectedGolfer.payment_status !== 'refunded' &&
-                 selectedGolfer.registration_status !== 'cancelled' && (
+                {/* Only for someone the page behind the link asks to pay. The server decides, and refuses the rest. */}
+                {can('manage_finances') && selectedGolfer.can_send_payment_link && (
                   <div className="pt-3 border-t border-gray-200">
                     <button
                       onClick={async () => {

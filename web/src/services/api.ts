@@ -532,6 +532,8 @@ export interface Golfer {
   booked_amount_cents?: number;
   // Payment link
   payment_token: string | null;
+  /** On the event page's rows: the page behind the link would ask this golfer to pay. */
+  can_send_payment_link?: boolean;
   // Sponsor fields
   sponsor_id: number | null;
   sponsor_name: string | null;

@@ -217,7 +217,7 @@ describe('payments on the event page', () => {
 
   it.each([
     ['an organization admin', { isOrgAdmin: true, may: ['verify_door_payment', 'check_in', 'manage_golfers', 'manage_finances'] },
-      { unpaid: ['Edit', 'Verify Payment', 'Send Payment Link to one@example.test', 'Move to Waitlist', 'Cancel Registration'], paid: ['Edit', 'Check In', 'Refund', 'Cancel Registration'], waiting: ['Edit', 'Verify Payment', 'Send Payment Link to one@example.test', 'Promote to Confirmed', 'Cancel Registration'] }],
+      { unpaid: ['Edit', 'Verify Payment', 'Send Payment Link to one@example.test', 'Move to Waitlist', 'Cancel Registration'], paid: ['Edit', 'Check In', 'Refund', 'Cancel Registration'], waiting: ['Edit', 'Verify Payment', 'Promote to Confirmed', 'Cancel Registration'] }],
     ['a coordinator', { isOrgAdmin: false, may: ['verify_door_payment', 'check_in', 'manage_golfers'] },
       { unpaid: ['Verify Payment', 'Move to Waitlist'], paid: ['Check In'], waiting: ['Verify Payment', 'Promote to Confirmed'] }],
     ['someone who only sees reports', { isOrgAdmin: false, may: ['view_reports'] }, { unpaid: [], paid: [], waiting: [] }],
@@ -225,9 +225,9 @@ describe('payments on the event page', () => {
     Object.assign(admin, who);
     const team = { id: 9, name: 'Sample Team', players: [], contact_email: null, registration_status: 'confirmed', payment_status: 'paid', booked_amount_cents: 20_000, card_charged: false, updated_at: golfer.updated_at };
     const states = {
-      unpaid: golfer,
+      unpaid: { ...golfer, can_send_payment_link: true },
       paid: { ...golfer, id: 8, name: 'Paid Player', payment_status: 'paid', booked_amount_cents: 15_000, card_charged: false },
-      waiting: { ...golfer, id: 10, name: 'Waiting Player', registration_status: 'waitlist' },
+      waiting: { ...golfer, id: 10, name: 'Waiting Player', registration_status: 'waitlist', can_send_payment_link: false },
     };
     await open(Object.values(states), () => Response.json({}), [team]);
     expect(mount.querySelectorAll('[aria-label$=": Sample Team"]')).toHaveLength(who.isOrgAdmin ? 2 : 0);
@@ -252,5 +252,15 @@ describe('payments on the event page', () => {
     expect(buttons.includes('Refund')).toBe(canRefund);
     expect(buttons).not.toContain('Cancel Registration');
     expect(mount.textContent?.includes('Refund it in Stripe')).toBe(!canRefund);
+  });
+
+  it.each([
+    ['someone who can pay with it', { can_send_payment_link: true }, true],
+    ['someone on the waitlist', { registration_status: 'waitlist', can_send_payment_link: false }, false],
+  ])('offers a payment link to %s only when the server would send it', async (_, details, offered) => {
+    admin.may.push('manage_finances');
+    await open({ ...golfer, ...details }, () => Response.json({}));
+    await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
+    expect([...mount.querySelectorAll('button')].some((b) => /send payment link/i.test(b.textContent ?? ''))).toBe(offered);
   });
 });

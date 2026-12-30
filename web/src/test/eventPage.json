@@ -48,7 +48,8 @@
       "add_ons": [],
       "add_ons_total_cents": 0,
       "booked_amount_cents": 8000,
-      "amount_due_cents": 8000
+      "amount_due_cents": 8000,
+      "can_send_payment_link": false
     }
   ],
   "teams": [

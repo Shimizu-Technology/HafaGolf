@@ -63,8 +63,41 @@ class TentativeDetailsInMessagesTest < ActionMailer::TestCase
                  texts.map { |text| text[/\A.*? at/] }
   end
 
-  # The one change for events without the switches: these used to give the day as it was saved, "2027-05-15".
-  test "texts, the sponsor deadline, the card payment confirmation and the reminder write the day like the other emails" do
+  test "a price made of parts marks the entry, not the extras" do
+    tentative(price: true)
+    mulligan = TournamentAddOn.create!(tournament: @event, name: "Mulligan", price_cents: 1_000, category: "mulligans")
+    @golfer.golfer_add_ons.create!(tournament_add_on: mulligan, quantity: 1, unit_price_cents: 1_000)
+    link = -> { ActionController::Base.helpers.strip_tags(GolferMailer.payment_link_email(golfer).body.decoded).squish }
+    assert_includes link.call, "Amount Due $150.00 (tentative) Entry: $140.00 (tentative) Mulligan: $10.00 "
+
+    @golfer.update_columns(payment_amount_cents: 1_000) # The extra is all there is to pay, so the entry is free.
+    assert_includes link.call, "Entry: $0.00 Mulligan: $10.00 "
+    @golfer.update_columns(payment_amount_cents: 15_000)
+    tentative
+    assert_includes link.call, "Amount Due $150.00 Entry: $140.00 Mulligan: $10.00 "
+  end
+
+  test "a text to someone on the waitlist says so, and no longer than the one it replaces" do
+    [{}, { date: true, price: true }].each do |switches|
+      tentative(**switches)
+      @golfer.update_columns(registration_status: "confirmed")
+      confirmed = texts
+      @golfer.update_columns(registration_status: "waitlist")
+      day = switches[:date] ? "#{LONG_DATE} (tentative)" : LONG_DATE
+      waiting = texts
+      assert_match(/\AYou're on the waitlist for #{@event.name}! #{Regexp.escape(day)} at #{@event.location_name}\./, waiting.first)
+      assert_match(/\A#{@golfer.name} put you on the waitlist for #{@event.name}! #{Regexp.escape(day)} at #{@event.location_name}\./, waiting.last)
+      waiting.zip(confirmed).each do |text, before|
+        assert_not_includes text, "registered"
+        assert_not_includes text, "Check-in"
+        assert_operator text.size, :<=, before.size
+      end
+    end
+  end
+
+  # For events without the switches, texts, the sponsor deadline, the card payment confirmation and the reminder used to
+  # give the day as it was saved, "2027-05-15". The other emails guessed a day for words like "To be decided".
+  test "every message writes the day the same way, and leaves words as they are" do
     tentative
     { DATE => LONG_DATE, LONG_DATE => LONG_DATE, "To be decided" => "To be decided", "2027-02-31" => "2027-02-31" }.each do |saved, written|
       @event.update_columns(event_date: saved)
@@ -72,6 +105,17 @@ class TentativeDetailsInMessagesTest < ActionMailer::TestCase
       link = SponsorMailer.access_link(sponsor, "sample-token")
       [link.html_part, link.text_part].each { |part| assert_includes part.body.decoded, "11:00 am on #{written}" }
       [GolferMailer.confirmation_with_payment_email(golfer).body.decoded, reminder].each { |body| assert_includes body, ">#{written}</td>" }
+      dated_emails.each { |name, body| assert_match(/#{written}(<|$| \|)/, body, name) }
+    end
+    tentative(date: true)
+    @event.update_columns(event_date: "To be decided")
+    dated_emails.each { |name, body| assert_includes body, "To be decided (tentative)", name }
+  end
+
+  test "an event without a day says so" do
+    [nil, ""].each do |blank|
+      @event.update_columns(event_date: blank)
+      dated_emails.each { |name, body| assert_match(/TB[AD]/, body, name) }
     end
   end
 
