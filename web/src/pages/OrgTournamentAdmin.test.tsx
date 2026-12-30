@@ -147,4 +147,13 @@ describe('payments on the event page', () => {
     await press(/refund registration/i);
     expect(sent).toEqual([[expect.stringMatching(/golfers\/7\/refund$/), { seen_updated_at: golfer.updated_at }]]);
   });
+
+  it.each([
+    ['someone who can pay with it', { can_send_payment_link: true }, true],
+    ['someone on the waitlist', { registration_status: 'waitlist', can_send_payment_link: false }, false],
+  ])('offers a payment link to %s only when the server would send it', async (_, details, offered) => {
+    await open({ ...golfer, ...details }, () => Response.json({}));
+    await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
+    expect([...mount.querySelectorAll('button')].some((b) => /send payment link/i.test(b.textContent ?? ''))).toBe(offered);
+  });
 });

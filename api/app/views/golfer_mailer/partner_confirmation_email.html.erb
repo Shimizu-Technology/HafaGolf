@@ -1,11 +1,5 @@
 <%
-  formatted_date = if @tournament.event_date.is_a?(Date)
-    @tournament.event_date.strftime('%B %-d, %Y')
-  elsif @tournament.event_date.present?
-    begin; Date.parse(@tournament.event_date.to_s).strftime('%B %-d, %Y'); rescue; @tournament.event_date; end
-  else
-    'TBA'
-  end
+  formatted_date = @tournament.written_event_date.presence || 'TBA'
   brand = @primary_color || '#0f766e'
 %>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
@@ -24,7 +18,11 @@
         <!-- Status pill -->
         <tr>
           <td style="padding: 20px 32px 0; text-align: center;">
-            <span style="display: inline-block; background-color: #ecfdf5; color: #047857; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600;">You've Been Registered!</span>
+            <% if @is_waiting %>
+              <span style="display: inline-block; background-color: #fef3c7; color: #92400e; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600;">Added to Waitlist</span>
+            <% else %>
+              <span style="display: inline-block; background-color: #ecfdf5; color: #047857; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600;">You've Been Registered!</span>
+            <% end %>
           </td>
         </tr>
 
@@ -34,10 +32,10 @@
             <p style="margin: 0 0 16px; color: #1a1a1a; font-size: 17px; font-weight: 600;">Hi <%= @golfer.partner_name %>!</p>
 
             <p style="margin: 0 0 20px; color: #4b5563; font-size: 14px; line-height: 1.65;">
-              <strong style="color: #1a1a1a;"><%= @golfer.name %></strong> has registered you as their playing partner for <strong style="color: #1a1a1a;"><%= @tournament.name %></strong>.
+              <strong style="color: #1a1a1a;"><%= @golfer.name %></strong> has <%= @is_waiting ? 'put you on the waitlist' : 'registered you' %> as their playing partner for <strong style="color: #1a1a1a;"><%= @tournament.name %></strong>.<%= " We'll let #{@golfer.name} know if a spot opens up." if @is_waiting %>
             </p>
 
-            <% if @is_swipe_simple %>
+            <% if @is_swipe_simple && !@is_waiting %>
               <p style="margin: 0 0 20px; color: #6b7280; font-size: 13px; line-height: 1.6;">
                 Payment is being handled by your team captain — you're all set!
               </p>
@@ -55,13 +53,13 @@
                   <table role="presentation" cellspacing="0" cellpadding="0" width="100%">
                     <tr>
                       <td style="padding: 4px 0; color: #6b7280; font-size: 13px; width: 90px;">Date</td>
-                      <td style="padding: 4px 0; color: #111827; font-size: 13px; font-weight: 500;"><%= formatted_date %></td>
+                      <td style="padding: 4px 0; color: #111827; font-size: 13px; font-weight: 500;"><%= @tournament.date_text(formatted_date) %></td>
                     </tr>
                     <tr>
                       <td style="padding: 4px 0; color: #6b7280; font-size: 13px;">Location</td>
                       <td style="padding: 4px 0; color: #111827; font-size: 13px; font-weight: 500;"><%= [@tournament.location_name, @tournament.location_address].compact.join(', ') %></td>
                     </tr>
-                    <% if @tournament.check_in_time.present? || @tournament.registration_time.present? %>
+                    <% if !@is_waiting && (@tournament.check_in_time.present? || @tournament.registration_time.present?) %>
                     <tr>
                       <td style="padding: 4px 0; color: #6b7280; font-size: 13px;">Check-in</td>
                       <td style="padding: 4px 0; color: #111827; font-size: 13px; font-weight: 500;"><%= @tournament.check_in_time || @tournament.registration_time %></td>
@@ -80,7 +78,7 @@
           </td>
         </tr>
 
-        <% if @tournament.tournament_info.present? %>
+        <% if @tournament.tournament_info.present? && !@is_waiting %>
         <tr>
           <td style="padding: 0 32px 20px;">
             <div style="background-color: #f9fafb; border-radius: 12px; padding: 16px;">
@@ -93,6 +91,7 @@
         </tr>
         <% end %>
 
+        <% unless @is_waiting %>
         <!-- Sign off -->
         <tr>
           <td style="padding: 0 32px 8px;">
@@ -101,6 +100,7 @@
             </p>
           </td>
         </tr>
+        <% end %>
 
         <!-- Contact -->
         <tr>

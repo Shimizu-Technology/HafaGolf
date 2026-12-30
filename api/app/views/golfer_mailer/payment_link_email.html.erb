@@ -37,12 +37,12 @@
                   Amount Due
                 </p>
                 <p style="margin: 0; font-size: 36px; font-weight: bold; color: <%= @primary_color %>;">
-                  $<%= sprintf('%.2f', @amount_due) %>
+                  <%= large_amount_due(@amount_due, @golfer) %>
                 </p>
                 <% if @amount_lines.many? %>
                   <% @amount_lines.each do |line| %>
                     <p style="margin: 8px 0 0; font-size: 14px; color: #333;">
-                      <%= line.quantity > 1 ? "#{line.quantity} × #{line.name}" : line.name %>: $<%= sprintf('%.2f', line.total_cents / 100.0) %>
+                      <%= line.quantity > 1 ? "#{line.quantity} × #{line.name}" : line.name %>: <%= line.kind == "entry" ? amount_due_text(line.total_cents / 100.0, @golfer) : "$#{sprintf('%.2f', line.total_cents / 100.0)}" %>
                     </p>
                   <% end %>
                 <% end %>
@@ -102,7 +102,7 @@
                   Event Details
                 </h3>
                 <p style="margin: 0 0 8px; font-size: 14px; color: #713f12;">
-                  <strong>Date:</strong> <%= @tournament&.event_date.present? ? Date.parse(@tournament.event_date).strftime('%B %d, %Y') : 'TBD' rescue @tournament&.event_date || 'TBD' %>
+                  <strong>Date:</strong> <%= @tournament&.date_text(@tournament.written_event_date.presence || 'TBD') || 'TBD' %>
                 </p>
                 <p style="margin: 0 0 8px; font-size: 14px; color: #713f12;">
                   <strong>Location:</strong> <%= @tournament&.location_name || 'TBD' %>

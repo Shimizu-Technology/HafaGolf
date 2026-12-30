@@ -21,7 +21,7 @@ This link expires in 7 days.
 <% if @tournament&.sponsor_edit_deadline.present? %>
 DEADLINE: Player information must be submitted by <%= @tournament.sponsor_edit_deadline.strftime('%B %-d, %Y at %-I:%M %p') %>.
 <% elsif @tournament&.check_in_time.present? && @tournament&.event_date.present? %>
-DEADLINE: Player information must be submitted by <%= @tournament.check_in_time %> on <%= @tournament.event_date.is_a?(Date) ? @tournament.event_date.strftime('%B %-d, %Y') : @tournament.event_date %>.
+DEADLINE: Player information must be submitted by <%= @tournament.check_in_time %> on <%= @tournament.date_text(@tournament.written_event_date) %>.
 <% end %>
 
 Questions? Contact <%= contact_name %><%= " at #{contact_phone}" if contact_phone.present? %><%= " or #{contact_email}" if contact_email.present? %>.

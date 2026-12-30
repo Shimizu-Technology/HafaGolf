@@ -528,6 +528,8 @@ export interface Golfer {
   booked_amount_cents?: number;
   // Payment link
   payment_token: string | null;
+  /** On the event page's rows: the page behind the link would ask this golfer to pay. */
+  can_send_payment_link?: boolean;
   // Sponsor fields
   sponsor_id: number | null;
   sponsor_name: string | null;
@@ -855,6 +857,7 @@ export interface PaymentLink {
   golfer: { id: number; name: string; registration_status: string };
   tournament: {
     id: number; name: string; slug?: string; event_date: string | null; location_name?: string | null;
+    status?: string; tentative_date?: boolean; tentative_price?: boolean;
     contact_name?: string | null; contact_phone?: string | null; contact_email?: string | null;
   };
   state?: 'unpaid' | 'checking' | 'paid' | 'closed' | 'cancelled' | 'waitlist';

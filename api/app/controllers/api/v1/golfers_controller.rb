@@ -15,6 +15,15 @@ module Api
         cash check credit card stripe swipe_simple swipe_simple_confirmed other
       ].freeze
 
+      # Why nobody is sent a payment link, by what the page behind it says: a sentence, and a word or two for a list.
+      NO_PAYMENT_LINK = {
+        "paid" => ["This entry is already paid.", "already paid"],
+        "closed" => ["This entry's payment was refunded or disputed.", "refunded or disputed"],
+        "cancelled" => ["This entry is cancelled.", "cancelled"],
+        "waitlist" => ["This entry is on the waitlist, so nothing is due yet.", "on the waitlist"],
+        "checking" => ["A payment for this entry was already started and isn't confirmed yet.", "payment already started"]
+      }.freeze
+
       # GET /api/v1/golfers
       def index
         tournament = find_tournament
@@ -892,9 +901,9 @@ module Api
         golfer = Golfer.find(params[:id])
 
         unless golfer.can_send_payment_link?
-          raise PaidAmount::Unknown if golfer.can_owe? && golfer.amount_due_cents.nil?
+          why, = NO_PAYMENT_LINK.fetch(golfer.payment_state) { raise PaidAmount::Unknown }
 
-          render json: { error: "Cannot send payment link to this golfer" }, status: :unprocessable_entity
+          render json: { error: "#{why} No payment link was sent." }, status: :unprocessable_entity
           return
         end
 
@@ -1046,17 +1055,7 @@ module Api
           # Skip if can't send payment link (already paid, cancelled, etc.)
           unless golfer.can_send_payment_link?
             skipped_count += 1
-            reason = if golfer.can_owe? && golfer.amount_due_cents.nil?
-              "check the amount"
-            elsif golfer.payment_status == "paid"
-              "already paid"
-            elsif golfer.payment_status == "refunded"
-              "refunded"
-            elsif golfer.registration_status == "cancelled"
-              "cancelled"
-            else
-              "ineligible"
-            end
+            _, reason = NO_PAYMENT_LINK.fetch(golfer.payment_state) { [nil, "check the amount"] }
             skipped_reasons << { name: golfer.name, reason: reason }
             next
           end

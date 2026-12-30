@@ -1,13 +1,12 @@
 Hi <%= @golfer.partner_name %>,
 
-<%= @golfer.name %> has registered you as their playing partner for <%= @tournament.name %>.
+<%= @golfer.name %> has <%= @is_waiting ? 'put you on the waitlist' : 'registered you' %> as their playing partner for <%= @tournament.name %>.<%= " We'll let #{@golfer.name} know if a spot opens up." if @is_waiting %>
 
-<% formatted_date = @tournament.event_date.is_a?(Date) ? @tournament.event_date.strftime('%B %-d, %Y') : (begin; Date.parse(@tournament.event_date.to_s).strftime('%B %-d, %Y'); rescue; @tournament.event_date || 'TBA'; end) %>
-Event: <%= formatted_date %> | <%= @tournament.location_name %><%= ", #{@tournament.location_address}" if @tournament.location_address.present? %>
+Event: <%= @tournament.date_text(@tournament.written_event_date.presence || 'TBA') %> | <%= @tournament.location_name %><%= ", #{@tournament.location_address}" if @tournament.location_address.present? %>
 
-<% if @is_swipe_simple %>Payment is being handled by your team captain. You're all set!<% end %>
+<% if @is_swipe_simple && !@is_waiting %>Payment is being handled by your team captain. You're all set!<% end %>
 
-<% if @tournament.tournament_info.present? %>
+<% if @tournament.tournament_info.present? && !@is_waiting %>
 
 Tournament Info:
 <%= @tournament.tournament_info %>
@@ -15,5 +14,5 @@ Tournament Info:
 
 Questions? Contact <%= @tournament.contact_name.presence || 'us' %><%= " at #{@tournament.contact_phone}" if @tournament.contact_phone.present? %><%= " or #{@tournament.contact_email}" if @tournament.respond_to?(:contact_email) && @tournament.contact_email.present? %>.
 
-See you on the course!
+<% unless @is_waiting %>See you on the course!<% end %>
 <%= @org_name %>

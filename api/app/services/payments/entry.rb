@@ -53,6 +53,17 @@ module Payments
     def cancelled? = entered?("cancelled")
     def waitlist? = entered?("waitlist")
 
+    # What the page behind a payment link says. Staff can send a link only while this is "unpaid".
+    def payment_state
+      if paid? then "paid"
+      elsif refunded? then "closed"
+      elsif cancelled? then "cancelled"
+      elsif waitlist? then "waitlist"
+      elsif pending? || records.any? { |record| record.open_outside_payments.any? } then "checking"
+      else "unpaid"
+      end
+    end
+
     def attempts
       [(PaymentAttempt.where(golfer_id: golfer.id) if golfer),
        (PaymentAttempt.where(registration_id: registration.id) if registration)].compact.reduce(:or)

@@ -13,6 +13,9 @@ module PayableEntry
     # Set by Payments::EntryPayments, which has already dealt with the open attempt.
     attr_accessor :settling_payment
 
+    # Started on the organizer's own payment page. Nobody knows yet whether it was finished there.
+    has_many :open_outside_payments, -> { open.where(kind: "external") }, class_name: "PaymentAttempt", inverse_of: false
+
     before_update :require_closed_checkout
     before_destroy :require_closed_checkout_to_destroy, prepend: true
     after_update :finish_outside_payment
