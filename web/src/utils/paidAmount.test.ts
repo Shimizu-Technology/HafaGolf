@@ -57,12 +57,13 @@ describe('what the organizer is told', () => {
   });
 
   it('tells a second desk what is already on record', () => {
-    expect(alreadyPaidMessage('Team One', { booked_amount_cents: 10_000, payment_method: 'cash', payment_verified_by_name: 'Desk One' }))
-      .toBe('Already paid: $100 cash is recorded for Team One, taken by Desk One. Check before taking more.');
-    expect(alreadyPaidMessage('Team One', { payment_amount_cents: 8_050, payment_method: 'check' }))
-      .toBe('Already paid: $80.50 by check is recorded for Team One. Check before taking more.');
-    expect(alreadyPaidMessage('Team One', { payment_amount_cents: null })).toBe('Already paid: a payment is recorded for Team One. Check before taking more.');
-    expect(alreadyPaidMessage('Team One', { payment_type: 'sponsor', payment_amount_cents: 0 })).toBe('Already paid: a sponsor covers Team One. Check before taking more.');
+    const team = { display_team_name: 'Team One' };
+    expect(alreadyPaidMessage({ ...team, booked_amount_cents: 10_000, payment_method: 'cash' }, 'Old Name')).toBe('Already paid: $100 cash is recorded for Team One. Check before taking more.');
+    expect(alreadyPaidMessage({ ...team, payment_amount_cents: 8_050, payment_method: 'check' }, 'Old Name')).toBe('Already paid: $80.50 by check is recorded for Team One. Check before taking more.');
+    expect(alreadyPaidMessage({ name: 'Player One', payment_amount_cents: 8_000, payment_method: 'online' }, 'Old Name')).toBe('Already paid: $80 online is recorded for Player One. Check before taking more.');
+    expect(alreadyPaidMessage({ payment_amount_cents: 8_000, payment_method: 'other' }, 'Player One')).toBe('Already paid: $80 by another method is recorded for Player One. Check before taking more.');
+    expect(alreadyPaidMessage({ ...team, payment_method: 'cash' }, 'Old Name')).toBe('Team One is already marked paid. Check with the organizer before taking more.');
+    expect(alreadyPaidMessage({ ...team, payment_type: 'sponsor' }, 'Old Name')).toBe('Already paid: a sponsor covers Team One. Check before taking more.');
   });
 
   it('takes the new figure only from a refusal about the amount', () => {

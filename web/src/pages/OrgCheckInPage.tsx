@@ -89,7 +89,6 @@ export const OrgCheckInPage: React.FC = () => {
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [registrations, setRegistrations] = useState<ApiRegistration[]>([]);
   const [checkingInMemberId, setCheckingInMemberId] = useState<number | null>(null);
-  const [verifyingRegistrationId, setVerifyingRegistrationId] = useState<number | null>(null);
   const [tournamentName, setTournamentName] = useState('');
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -98,6 +97,8 @@ export const OrgCheckInPage: React.FC = () => {
   const [checkingIn, setCheckingIn] = useState<number | null>(null);
   const [selectedGolfer, setSelectedGolfer] = useState<ApiGolfer | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
+  // While a payment is being saved, its form stays open and no other entry can be picked.
+  const [savingPayment, setSavingPayment] = useState(false);
   const [verifyingTeam, setVerifyingTeam] = useState<{ id: number; typed: TypedAmount } | null>(null);
   const [verifyMethod, setVerifyMethod] = useState('swipe_simple_confirmed');
   const [verifyNotes, setVerifyNotes] = useState('');
@@ -570,7 +571,7 @@ export const OrgCheckInPage: React.FC = () => {
       return;
     }
 
-    setVerifyingRegistrationId(registration.id);
+    setSavingPayment(true);
     try {
       const token = await getToken();
       if (!token) throw new Error('Not authenticated');
@@ -598,12 +599,12 @@ export const OrgCheckInPage: React.FC = () => {
         );
       }
       setVerifyingTeam(null);
-      if (data.already_paid) toast.error(alreadyPaidMessage(registration.display_team_name, data.registration), { duration: 10_000 });
+      if (data.already_paid) toast.error(alreadyPaidMessage(data.registration ?? {}, registration.display_team_name), { duration: 10_000 });
       else toast.success(`Payment verified for ${registration.display_team_name}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
     } finally {
-      setVerifyingRegistrationId(null);
+      setSavingPayment(false);
     }
   };
 
@@ -635,7 +636,7 @@ export const OrgCheckInPage: React.FC = () => {
       if (!response.ok) throw new Error('Failed to check in');
 
       toast.success(`${golfer.name} checked in!`, { duration: 2000 });
-      setSelectedGolfer(null);
+      setSelectedGolfer((open) => (open?.id === golfer.id ? null : open));
       await fetchData();
     } catch {
       toast.error(`Failed to check in ${golfer.name}`);
@@ -687,7 +688,7 @@ export const OrgCheckInPage: React.FC = () => {
       return;
     }
 
-    setCheckingIn(golfer.id);
+    setSavingPayment(true);
     try {
       const token = await getToken();
       if (!token) throw new Error('Not authenticated');
@@ -709,17 +710,17 @@ export const OrgCheckInPage: React.FC = () => {
       }
 
       const answer = await response.json().catch(() => null);
-      if (answer?.already_paid) toast.error(alreadyPaidMessage(golfer.name, answer), { duration: 10_000 });
+      if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
       else toast.success(`Payment verified for ${golfer.name}`);
+      await fetchData();
       setVerifyingPayment(false);
       setVerifyMethod('swipe_simple_confirmed');
       setVerifyNotes('');
       setVerifyAmount(null);
-      await fetchData();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed');
     } finally {
-      setCheckingIn(null);
+      setSavingPayment(false);
     }
   };
 
@@ -976,6 +977,7 @@ export const OrgCheckInPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setVerifyingTeam({ id: reg.id, typed: null })}
+                      disabled={savingPayment}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shrink-0"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
@@ -985,27 +987,26 @@ export const OrgCheckInPage: React.FC = () => {
                 </div>
 
                 {verifyingTeam?.id === reg.id && reg.payment_status !== 'paid' && (
-                  <div className="mb-3 space-y-3">
+                  <fieldset disabled={savingPayment} className="mb-3 min-w-0 space-y-3">
                     <AmountPaidField owed={reg.amount_due_cents} typed={verifyingTeam.typed} onType={(typed) => setVerifyingTeam({ id: reg.id, typed })} />
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={() => setVerifyingTeam(null)}
-                        className="min-h-[44px] flex-1 rounded-xl bg-gray-100 px-4 py-2 text-sm text-gray-600 hover:bg-gray-200"
+                        className="min-h-[44px] flex-1 rounded-xl bg-gray-100 px-4 py-2 text-sm text-gray-600 hover:bg-gray-200 disabled:opacity-50"
                       >
                         Cancel
                       </button>
                       <button
                         type="button"
                         onClick={() => handleVerifyRegistrationPayment(reg)}
-                        disabled={verifyingRegistrationId === reg.id}
                         className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-500 disabled:opacity-50"
                       >
-                        {verifyingRegistrationId === reg.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                        {savingPayment ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
                         Confirm
                       </button>
                     </div>
-                  </div>
+                  </fieldset>
                 )}
 
                 <div className="space-y-2">
@@ -1084,7 +1085,7 @@ export const OrgCheckInPage: React.FC = () => {
             filteredGolfers.map((golfer) => (
               <div
                 key={golfer.id}
-                onClick={() => setSelectedGolfer(golfer)}
+                onClick={() => { if (!savingPayment) setSelectedGolfer(golfer); }}
                 className={`flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 px-3.5 py-3 sm:p-4 rounded-xl transition-colors cursor-pointer ${getRowStyle(golfer)} ${
                   selectedGolfer?.id === golfer.id ? 'ring-2 ring-brand-500' : ''
                 }`}
@@ -1195,7 +1196,7 @@ export const OrgCheckInPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); requestCheckIn(golfer); }}
-                      disabled={checkingIn === golfer.id}
+                      disabled={savingPayment || checkingIn === golfer.id}
                       className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-semibold text-sm transition-colors flex-shrink-0 disabled:opacity-50"
                     >
                       {checkingIn === golfer.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
@@ -1206,6 +1207,7 @@ export const OrgCheckInPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); setSelectedGolfer(golfer); setVerifyingPayment(true); }}
+                      disabled={savingPayment}
                       className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm transition-colors flex-shrink-0"
                     >
                       <ShieldCheck className="w-4 h-4" />
@@ -1231,7 +1233,7 @@ export const OrgCheckInPage: React.FC = () => {
               <div className="p-5 border-b border-gray-200">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-lg font-semibold text-gray-900">{selectedGolfer.name}</h3>
-                  <button onClick={() => setSelectedGolfer(null)} className="p-1 text-gray-400 hover:text-gray-700">
+                  <button onClick={() => setSelectedGolfer(null)} disabled={savingPayment} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-700 disabled:opacity-50">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
@@ -1349,7 +1351,7 @@ export const OrgCheckInPage: React.FC = () => {
                 {selectedGolfer.registration_status !== 'waitlist' && selectedGolfer.payment_status !== 'paid' && !selectedGolfer.checked_in_at && (
                   <>
                     {verifyingPayment ? (
-                      <div className="space-y-3">
+                      <fieldset disabled={savingPayment} className="min-w-0 space-y-3">
                         <select
                           value={verifyMethod}
                           onChange={(e) => setVerifyMethod(e.target.value)}
@@ -1371,20 +1373,19 @@ export const OrgCheckInPage: React.FC = () => {
                         <div className="flex gap-2">
                           <button
                             onClick={() => { setVerifyingPayment(false); setVerifyAmount(null); }}
-                            className="flex-1 px-4 py-2 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm"
+                            className="flex-1 px-4 py-2 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm disabled:opacity-50"
                           >
                             Cancel
                           </button>
                           <button
                             onClick={() => handleVerifyPayment(selectedGolfer)}
-                            disabled={checkingIn === selectedGolfer.id}
                             className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-500 text-sm font-medium disabled:opacity-50"
                           >
-                            {checkingIn === selectedGolfer.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                            {savingPayment ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                             Confirm
                           </button>
                         </div>
-                      </div>
+                      </fieldset>
                     ) : (
                       <button
                         onClick={() => setVerifyingPayment(true)}
@@ -1500,7 +1501,9 @@ export const OrgCheckInPage: React.FC = () => {
               <span className="text-white/80 text-sm">Player Details</span>
               <button
                 onClick={() => { setSelectedGolfer(null); setVerifyingPayment(false); }}
-                className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10"
+                disabled={savingPayment}
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1613,7 +1616,7 @@ export const OrgCheckInPage: React.FC = () => {
 
             {/* Inline Verify Payment Form */}
             {verifyingPayment && selectedGolfer.payment_status !== 'paid' && (
-              <div className="bg-amber-50 rounded-xl p-4 border border-amber-200 space-y-3">
+              <fieldset disabled={savingPayment} className="min-w-0 bg-amber-50 rounded-xl p-4 border border-amber-200 space-y-3">
                 <h4 className="font-semibold text-amber-900 text-sm">Verify Payment</h4>
                 <select
                   value={verifyMethod}
@@ -1636,20 +1639,19 @@ export const OrgCheckInPage: React.FC = () => {
                 <div className="flex gap-2">
                   <button
                     onClick={() => { setVerifyingPayment(false); setVerifyAmount(null); }}
-                    className="flex-1 px-4 py-2.5 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm font-medium"
+                    className="flex-1 px-4 py-2.5 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm font-medium disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={() => handleVerifyPayment(selectedGolfer)}
-                    disabled={checkingIn === selectedGolfer.id}
                     className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-xl hover:bg-green-500 text-sm font-medium disabled:opacity-50"
                   >
-                    {checkingIn === selectedGolfer.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                    {savingPayment ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                     Confirm
                   </button>
                 </div>
-              </div>
+              </fieldset>
             )}
           </div>
 

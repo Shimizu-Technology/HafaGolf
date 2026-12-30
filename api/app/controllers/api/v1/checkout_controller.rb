@@ -433,10 +433,9 @@ module Api
             AdminMailer.notify_new_registration_with_payment(golfer).deliver_later(wait: 2.seconds)
 
             begin
-              ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+              GolfersChannel.announce(golfer.tournament_id,
                 action: "payment_confirmed",
-                golfer: serialized_golfer
-              })
+                golfer: serialized_golfer)
             rescue StandardError => e
               Rails.logger.error("Failed to broadcast payment confirmation: #{e.message}")
             end
@@ -780,10 +779,9 @@ module Api
 
         unless already_paid
           begin
-            ActionCable.server.broadcast("golfers_channel_#{registration.tournament_id}", {
+            GolfersChannel.announce(registration.tournament_id,
               action: "registration_payment_confirmed",
-              registration: serialized_registration
-            })
+              registration: serialized_registration)
           rescue StandardError => e
             Rails.logger.error("Failed to broadcast registration payment confirmation: #{e.message}")
           end
@@ -1023,10 +1021,9 @@ module Api
         end
 
         begin
-          ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+          GolfersChannel.announce(golfer.tournament_id,
             action: "payment_confirmed",
-            golfer: serialized_golfer
-          })
+            golfer: serialized_golfer)
         rescue StandardError => e
           Rails.logger.error("Failed to broadcast payment confirmation (test mode): #{e.message}")
         end

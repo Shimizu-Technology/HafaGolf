@@ -1195,7 +1195,7 @@ module Api
 
       # Nothing was changed and nothing is sent. The page can say so.
       def render_already_paid(golfer)
-        render json: ActiveModelSerializers::SerializableResource.new(golfer).as_json.merge(already_paid: true)
+        render json: GolferSerializer.new(golfer).as_json.merge(already_paid: true)
       end
 
       def authorize_collection_volunteer_access!
@@ -1286,10 +1286,9 @@ module Api
       end
 
       def broadcast_golfer_update(golfer, action: "updated")
-        ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+        GolfersChannel.announce(golfer.tournament_id,
           action: action,
-          golfer: GolferSerializer.new(golfer).as_json
-        })
+          golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
       rescue StandardError => e
         Rails.logger.error("Failed to broadcast golfer update: #{e.message}")
       end

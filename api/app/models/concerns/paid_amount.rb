@@ -197,7 +197,7 @@ module PaidAmount
   def restore_card_payment(typed_cents)
     charged = payment_amount_cents_in_database
     raise Invalid, PAID_BY_CARD if charged.nil? || NOT_PAID.exclude?(payment_status_in_database)
-    raise Invalid, "This entry was paid by card, and $#{format('%.2f', charged / 100.0)} is on record. " \
+    raise Invalid, "This entry was paid by card, and a different amount is on record. " \
                    "Edit the entry and set it to Paid to bring that back, or refund it in Stripe." if typed_cents && typed_cents != charged
 
     self.payment_amount_cents = charged

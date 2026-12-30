@@ -1,4 +1,6 @@
 class GolferSerializer < ActiveModel::Serializer
+  prepend EntryAmounts::Row
+
   attributes :id, :tournament_id, :name, :last_name, :company, :address, :phone, :mobile, :email,
              :payment_type, :payment_status, :waiver_accepted_at,
              :checked_in_at, :registration_status, :group_id, :starting_course_key, :starting_course_name, :hole_number,

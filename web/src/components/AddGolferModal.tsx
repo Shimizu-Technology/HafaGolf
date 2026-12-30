@@ -246,7 +246,7 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
   return (
     <div
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-      onClick={handleClose}
+      onClick={() => !saving && handleClose()}
     >
       <div
         className="bg-white rounded-xl shadow-xl w-full max-w-lg md:max-w-2xl max-h-[90vh] overflow-y-auto"
@@ -265,6 +265,8 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
           </div>
           <button
             onClick={handleClose}
+            disabled={saving}
+            aria-label="Close"
             className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
           >
             <X className="w-5 h-5" />
@@ -567,6 +569,7 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
             <button
               type="button"
               onClick={handleClose}
+              disabled={saving}
               className="flex-1 px-4 py-3 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium"
             >
               Cancel

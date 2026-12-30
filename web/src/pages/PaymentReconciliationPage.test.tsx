@@ -41,7 +41,7 @@ describe('marking an entry paid by hand', () => {
     vi.unstubAllGlobals();
   });
 
-  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response = () => Response.json({ booked_amount_cents: 8_000 })) {
+  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 })) {
     const sent: Array<Record<string, unknown>> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/mark_paid')) {
@@ -146,6 +146,17 @@ describe('marking an entry paid by hand', () => {
     expect(failed).toHaveBeenCalledWith('This amount is not accepted');
     await press(/confirm payment/i);
     expect(failed).toHaveBeenLastCalledWith('Already paid: $50 is recorded for Player One. Check before taking more.', expect.anything());
+  });
+
+  it('keeps its window while a payment is being saved', async () => {
+    let arrive: (answer: Response) => void = () => {};
+    await open([{ ...golfer, amount_due_cents: 8_000 }], () => new Promise<Response>((resolve) => { arrive = resolve; }));
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    for (const button of amountBox().closest('.fixed')!.querySelectorAll('button')) await act(async () => button.click());
+    expect(amountBox()).not.toBeNull();
+    await act(async () => arrive(Response.json({ booked_amount_cents: 8_000 })));
+    expect(amountBox()).toBeNull();
   });
 
   it('counts the same booked amounts in Paid Teams, the total and the CSV, zero included', async () => {

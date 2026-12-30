@@ -1,6 +1,14 @@
 # frozen_string_literal: true
 
 class GolfersChannel < ApplicationCable::Channel
+  # Tells everyone on the event about a changed entry. Only people who see the finances hear the amounts.
+  # The rows in `payload` are serialized with `amounts: :all`.
+  def self.announce(tournament_id, payload)
+    ActionCable.server.broadcast("golfers_channel_#{tournament_id}_finances", payload)
+    rows = payload.slice(:golfer, :registration).transform_values { |row| EntryAmounts.visible(row, :none) }
+    ActionCable.server.broadcast("golfers_channel_#{tournament_id}", payload.merge(rows))
+  end
+
   def subscribed
     return reject unless current_admin.is_a?(User)
 
@@ -9,7 +17,7 @@ class GolfersChannel < ApplicationCable::Channel
         tournament = Tournament.find_by(id: params[:tournament_id])
         return reject unless tournament && authorized_for_tournament?(tournament)
 
-        stream_from "golfers_channel_#{tournament.id}"
+        stream_changes(tournament)
         return
       end
 
@@ -17,7 +25,7 @@ class GolfersChannel < ApplicationCable::Channel
       return reject if tournaments.empty?
 
       tournaments.each do |tournament|
-        stream_from "golfers_channel_#{tournament.id}"
+        stream_changes(tournament)
       end
     end
   end
@@ -27,6 +35,11 @@ class GolfersChannel < ApplicationCable::Channel
   end
 
   private
+
+  def stream_changes(tournament)
+    sees_amounts = EntryAmounts.view_for(current_admin, tournament) == :all
+    stream_from "golfers_channel_#{tournament.id}#{'_finances' if sees_amounts}"
+  end
 
   def authorized_for_tournament?(tournament)
     current_admin.can?(:check_in, organization: tournament.organization, tournament: tournament) ||

@@ -639,8 +639,8 @@ module Api
         )
         return if performed?
 
-        can_view_finances = current_user.can?(:view_reports, organization: organization, tournament: tournament) ||
-                            current_user.can?(:manage_finances, organization: organization, tournament: tournament)
+        amounts_view = EntryAmounts.view_for(current_user, tournament)
+        can_view_finances = amounts_view == :all
 
         golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, golfer_add_ons: :tournament_add_on,
                                               registration: [:tournament, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
@@ -726,10 +726,10 @@ module Api
               row["booked_amount_cents"] = g.booked_amount_cents
               row["amount_to_confirm_cents"] = g.payment_amount_cents if g.filled_in_amount?
             end
-            # Whoever takes the money at the door has to know how much. What was paid is only for people who see the finances.
+            # Whoever takes the money at the door has to know how much. See EntryAmounts.
             # The key is always there: a page that doesn't find it is talking to an older API and asks for the amount.
             # Nil on an unpaid entry: what it owes isn't known, so staff have to check it and type it.
-            row["amount_due_cents"] = can_view_finances || g.payment_status != 'paid' ? g.amount_due_cents : nil
+            row["amount_due_cents"] = EntryAmounts.visible({ payment_status: g.payment_status, amount_due_cents: g.amount_due_cents }, amounts_view)[:amount_due_cents]
             row
           },
           stats: stats
@@ -976,10 +976,9 @@ module Api
           )
 
           begin
-            ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+            GolfersChannel.announce(golfer.tournament_id,
               action: 'updated',
-              golfer: GolferSerializer.new(golfer).as_json
-            })
+              golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
           rescue StandardError => e
             Rails.logger.error("Failed to broadcast golfer update: #{e.message}")
           end
@@ -1038,10 +1037,9 @@ module Api
           end
 
           begin
-            ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+            GolfersChannel.announce(golfer.tournament_id,
               action: 'updated',
-              golfer: GolferSerializer.new(golfer).as_json
-            })
+              golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
           rescue StandardError => e
             Rails.logger.error("Failed to broadcast golfer update: #{e.message}")
           end
@@ -1359,10 +1357,9 @@ module Api
       end
 
       def broadcast_golfer_update(golfer)
-        ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+        GolfersChannel.announce(golfer.tournament_id,
           action: 'updated',
-          golfer: GolferSerializer.new(golfer).as_json
-        })
+          golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
       rescue StandardError => e
         Rails.logger.error("Failed to broadcast golfer update: #{e.message}")
       end

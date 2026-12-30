@@ -169,6 +169,8 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
           </h3>
           <button
             onClick={onClose}
+            disabled={submitting}
+            aria-label="Close"
             className="p-1 hover:bg-gray-100 rounded-lg transition"
           >
             <X className="w-5 h-5 text-gray-500" />
@@ -439,7 +441,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       return owedNow;
     }
 
-    if (answer?.already_paid) toast.error(alreadyPaidMessage(golfer.name, answer), { duration: 10_000 });
+    if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
     else toast.success(paidMessage(golfer.name, answer));
     setMarkingPaid(null);
     await fetchData();

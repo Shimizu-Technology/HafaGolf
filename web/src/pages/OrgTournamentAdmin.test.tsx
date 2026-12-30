@@ -45,7 +45,7 @@ describe('payments on the event page', () => {
     vi.unstubAllGlobals();
   });
 
-  async function open(row: object, answer: (nth: number) => Response) {
+  async function open(row: object | object[], answer: (nth: number) => Response | Promise<Response>) {
     const sent: Array<[string, Record<string, unknown>]> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
@@ -54,7 +54,7 @@ describe('payments on the event page', () => {
       }
       return Response.json(url.includes('/golfers/') || url.includes('activity')
         ? { activity_logs: [] }
-        : { tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: [row], stats: {} });
+        : { tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: [row].flat(), stats: {} });
     }));
     const router = createMemoryRouter([{
       path: '/admin/events/:tournamentSlug',
@@ -92,12 +92,37 @@ describe('payments on the event page', () => {
   it('tells whoever verifies second what is on record', async () => {
     const failed = vi.spyOn(toast, 'error').mockReturnValue('');
     const verified = vi.spyOn(toast, 'success').mockReturnValue('');
-    await open({ ...golfer, amount_due_cents: 8_000 }, () => Response.json({ already_paid: true, booked_amount_cents: 10_000, payment_method: 'cash' }));
+    await open({ ...golfer, amount_due_cents: 8_000 }, () => Response.json({ name: 'Player New', already_paid: true, booked_amount_cents: 10_000, payment_method: 'cash' }));
     await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
     await press(/^\s*verify payment/i);
     await press(/confirm payment/i);
-    expect(failed).toHaveBeenCalledWith('Already paid: $100 cash is recorded for Player One. Check before taking more.', expect.anything());
+    expect(failed).toHaveBeenCalledWith('Already paid: $100 cash is recorded for Player New. Check before taking more.', expect.anything());
     expect(verified).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['refused', () => Response.json({ error: 'The amount is now $90.00', code: 'amount_changed', amount_due_cents: 9_000 }, { status: 409 }), 'Player One', '90.00'],
+    ['saved', () => Response.json({}), undefined, undefined],
+  ])('keeps its window while a payment is being saved: %s', async (_, late, openAfter, shown) => {
+    vi.spyOn(toast, 'error').mockReturnValue('');
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    let arrive: (answer: Response) => void = () => {};
+    await open([{ ...golfer, amount_due_cents: 8_000 }, { ...golfer, id: 8, name: 'Player Two', amount_due_cents: 7_000 }], () => new Promise<Response>((resolve) => { arrive = resolve; }));
+    const said = () => [...mount.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Confirming payment for'));
+    const box = () => [...mount.querySelectorAll('label')].find((l) => l.textContent?.startsWith('Amount paid'))?.querySelector('input');
+    const openedFor = () => said()?.textContent?.replace('Confirming payment for ', '');
+    const row = (name: string) => [...mount.querySelectorAll<HTMLElement>('tbody tr')].find((tr) => tr.textContent?.includes(name))!;
+    const verifyIn = (tr: HTMLElement) => [...tr.querySelectorAll('button')].find((b) => /verify payment/i.test(b.textContent ?? ''))!;
+    await act(async () => verifyIn(row('Player One')).click());
+    await press(/confirm payment/i);
+    await act(async () => said()!.closest<HTMLElement>('.fixed')!.click());
+    await act(async () => said()!.parentElement!.querySelector('button')!.click());
+    await press(/^\s*cancel\s*$/i);
+    await act(async () => verifyIn(row('Player Two')).click());
+    expect(openedFor()).toBe('Player One');
+    await act(async () => arrive(late()));
+    expect(openedFor()).toBe(openAfter);
+    expect(box()?.value).toBe(shown);
   });
 
   it('refunds only the payment that was on the screen', async () => {

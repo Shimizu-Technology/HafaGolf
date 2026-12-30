@@ -265,7 +265,7 @@ describe('admin check-in organization and refresh', () => {
 
   // The phone and the wide screen each have their own form. Both are in the page here.
   describe.each([['phone', 1], ['wide screen', 0]])('verifying a payment on the %s', (_, form) => {
-    async function openForm(owed: number | null, answers: Array<() => Response>) {
+    async function openForm(owed: number | null, answers: Array<() => Response | Promise<Response>>) {
       vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
       vi.spyOn(toast, 'success').mockReturnValue('');
       const row = { ...golfer, payment_status: 'unpaid', amount_due_cents: owed } as Golfer;
@@ -273,11 +273,11 @@ describe('admin check-in organization and refresh', () => {
       vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
         if (url.endsWith('/golfers/1/verify_payment')) {
           sent.push(JSON.parse(String(init?.body)));
-          const answer = answers[sent.length - 1]();
+          const answer = await answers[sent.length - 1]();
           if (answer.ok) row.payment_status = 'paid';
           return answer;
         }
-        return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [{ ...row }]);
+        return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [{ ...row }, { ...row, id: 2, name: 'Player Zed', partner_name: null, payment_status: 'unpaid' } as Golfer]);
       }));
       await render();
       await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
@@ -317,6 +317,30 @@ describe('admin check-in organization and refresh', () => {
       expect(toast.success).not.toHaveBeenCalled();
     });
 
+    it('stays on the player while the payment is being saved', async () => {
+      let refuse = () => {};
+      const { box, confirm } = await openForm(8_000, [() => new Promise<Response>((resolve) => {
+        refuse = () => resolve(Response.json({ error: 'The amount is now $90.00', code: 'amount_changed', amount_due_cents: 9_000 }, { status: 409 }));
+      })]);
+      await confirm();
+      const named = (label: string) => [...mount.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label);
+      // The rows have headings too. These are the ones of the two panels.
+      const panels = () => [...mount.querySelectorAll('h3')].filter((h) => !h.closest('.cursor-pointer') && /^Player/.test(h.textContent ?? ''));
+      const headings = () => panels().map((h) => h.textContent);
+      const opened = headings();
+      expect(opened).toHaveLength(2);
+      const closers = panels().flatMap((h) => [...(h.closest('.bg-brand-600') ?? h.parentElement!).querySelectorAll('button')]);
+      expect(closers).toHaveLength(2);
+      const otherRow = [...mount.querySelectorAll<HTMLElement>('.cursor-pointer')].find((el) => el.textContent?.includes('Player Zed'))!;
+      for (const element of [named('Cancel')[form], ...closers, ...named('Verify Payment'), otherRow]) await act(async () => element.click());
+      expect(headings()).toEqual(opened);
+      expect(box().value).toBe('80.00');
+      await act(async () => refuse());
+      expect(box().value).toBe('90.00');
+      await act(async () => otherRow.click());
+      expect(headings()).toEqual(['Player Zed', 'Player Zed']);
+    });
+
     it('asks again when the server refuses the amount shown', async () => {
       const { sent, box, confirm, type } = await openForm(8_000, [
         () => Response.json({ error: 'The amount is now $100.00', code: 'amount_changed', amount_due_cents: 10_000 }, { status: 409 }),
@@ -338,7 +362,7 @@ describe('admin check-in organization and refresh', () => {
   });
 
   describe('verifying a team', () => {
-    async function openTeam(owed: number | null, answers: Array<(team: object) => Response>) {
+    async function openTeam(owed: number | null, answers: Array<(team: object) => Response | Promise<Response>>, others: object[] = []) {
       vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
       vi.spyOn(toast, 'success').mockReturnValue('');
       const team = { id: 31, golfer_id: null, display_team_name: 'Team One', registration_status: 'confirmed', payment_status: 'unpaid', amount_due_cents: owed, team_members: [member] };
@@ -348,7 +372,7 @@ describe('admin check-in organization and refresh', () => {
           sent.push(JSON.parse(String(init?.body)));
           return answers[sent.length - 1](team);
         }
-        return url.includes('/registrations?') ? Response.json({ registrations: [team] }) : detail();
+        return url.includes('/registrations?') ? Response.json({ registrations: [team, ...others] }) : detail();
       }));
       await render();
       const press = (label: string) => act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!.click());
@@ -392,11 +416,32 @@ describe('admin check-in organization and refresh', () => {
 
     it('tells the second desk what is on record', async () => {
       const { press } = await openTeam(8_000, [(team) => Response.json({
-        already_paid: true, registration: { ...team, payment_status: 'paid', payment_amount_cents: 10_000, payment_method: 'cash', payment_verified_by_name: 'Desk One' },
+        already_paid: true, registration: { ...team, payment_status: 'paid', payment_amount_cents: 10_000, payment_method: 'cash', display_team_name: 'Team New' },
       })]);
       await press('Confirm');
-      expect(toastError).toHaveBeenCalledWith('Already paid: $100 cash is recorded for Team One, taken by Desk One. Check before taking more.', expect.anything());
+      expect(toastError).toHaveBeenCalledWith('Already paid: $100 cash is recorded for Team New. Check before taking more.', expect.anything());
       expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('tells a desk without the finances only that the team is paid', async () => {
+      const { press } = await openTeam(8_000, [(team) => Response.json({ already_paid: true, registration: { ...team, payment_status: 'paid', payment_method: 'cash' } })]);
+      await press('Confirm');
+      expect(toastError).toHaveBeenCalledWith('Team One is already marked paid. Check with the organizer before taking more.', expect.anything());
+    });
+
+    it('stays on the team while the payment is being saved', async () => {
+      let answer = () => {};
+      const other = { id: 32, golfer_id: null, display_team_name: 'Team Two', registration_status: 'confirmed', payment_status: 'unpaid', amount_due_cents: 7_000, team_members: [{ ...member, id: 99 }] };
+      const { press, box } = await openTeam(8_000, [(team) => new Promise<Response>((resolve) => { answer = () => resolve(paid(team)); })], [other]);
+      await press('Confirm');
+      await press('Cancel');
+      expect(box()?.value).toBe('80.00');
+      await press('Verify Payment'); // Team Two's. Team One's form is open.
+      expect(box()?.value).toBe('80.00');
+      await act(async () => answer());
+      expect(box()).toBeUndefined();
+      await press('Verify Payment');
+      expect(box()?.value).toBe('70.00');
     });
   });
 });

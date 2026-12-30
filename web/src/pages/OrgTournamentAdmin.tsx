@@ -84,12 +84,12 @@ const VerifyPaymentModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4" onClick={onCancel}>
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4" onClick={() => !loading && onCancel()}>
       <div className="bg-white rounded-xl shadow-xl max-w-md w-full" onClick={(e) => e.stopPropagation()}>
         <div className="p-6 border-b border-gray-200">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold text-gray-900">Verify Payment</h3>
-            <button onClick={onCancel} className="text-gray-400 hover:text-gray-600">
+            <button onClick={onCancel} disabled={loading} aria-label="Close" className="text-gray-400 hover:text-gray-600 disabled:opacity-50">
               <XCircle className="w-5 h-5" />
             </button>
           </div>
@@ -125,7 +125,7 @@ const VerifyPaymentModal: React.FC<{
           </div>
         </div>
         <div className="p-6 border-t border-gray-200 flex gap-3">
-          <button onClick={onCancel} className="flex-1 px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">
+          <button onClick={onCancel} disabled={loading} className="flex-1 px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg disabled:opacity-50">
             Cancel
           </button>
           <button
@@ -171,6 +171,7 @@ export const OrgTournamentAdmin: React.FC = () => {
   const [editingGolfer, setEditingGolfer] = useState<Golfer | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [verifyingGolfer, setVerifyingGolfer] = useState<Golfer | null>(null);
+  const [savingPayment, setSavingPayment] = useState(false);
   const [confirmingCheckIn, setConfirmingCheckIn] = useState<Golfer | null>(null);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
@@ -343,7 +344,7 @@ export const OrgTournamentAdmin: React.FC = () => {
   };
 
   const handleVerifyPayment = async (golfer: Golfer, method: string, notes: string, amount: SentAmount) => {
-    setActionLoading(`verify-${golfer.id}`);
+    setSavingPayment(true);
     try {
       const token = await getToken();
       if (!token) throw new Error('Not authenticated');
@@ -365,15 +366,15 @@ export const OrgTournamentAdmin: React.FC = () => {
       }
 
       const answer = await response.json().catch(() => null);
-      if (answer?.already_paid) toast.error(alreadyPaidMessage(golfer.name, answer), { duration: 10_000 });
+      if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
       else toast.success(`Payment verified for ${golfer.name}`);
       setVerifyingGolfer(null);
-      setSelectedGolfer(null);
+      setSelectedGolfer((open) => (open?.id === golfer.id ? null : open));
       fetchData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
     } finally {
-      setActionLoading(null);
+      setSavingPayment(false);
     }
   };
 
@@ -956,6 +957,7 @@ export const OrgTournamentAdmin: React.FC = () => {
                                 e.stopPropagation();
                                 setVerifyingGolfer(golfer);
                               }}
+                              disabled={savingPayment}
                               className="px-3 py-1 text-sm bg-green-600 text-white rounded hover:bg-green-700"
                             >
                               Verify Payment
@@ -1201,6 +1203,7 @@ export const OrgTournamentAdmin: React.FC = () => {
                    selectedGolfer.registration_status !== 'cancelled' && (
                     <button
                       onClick={() => setVerifyingGolfer(selectedGolfer)}
+                      disabled={savingPayment}
                       className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
                     >
                       Verify Payment
@@ -1364,7 +1367,7 @@ export const OrgTournamentAdmin: React.FC = () => {
             golfer={verifyingGolfer}
             onConfirm={(method, notes, amount) => handleVerifyPayment(verifyingGolfer, method, notes, amount)}
             onCancel={() => setVerifyingGolfer(null)}
-            loading={actionLoading === `verify-${verifyingGolfer.id}`}
+            loading={savingPayment}
           />
         )}
 

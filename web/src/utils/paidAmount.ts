@@ -52,23 +52,26 @@ export function bookedCents(row: PaidRow, entryFeeCents = 0): number {
 }
 
 interface PaymentOnRecord extends PaidRow {
+  /** A golfer has a name, a team a team name. */
+  name?: string;
+  display_team_name?: string;
   payment_type?: string | null;
   payment_method?: string | null;
-  payment_verified_by_name?: string | null;
 }
 
 const PAID_WITH: Record<string, string> = {
   cash: ' cash', check: ' by check', card: ' by card', credit: ' by card', stripe: ' by card', comp: ' as a comp',
+  online: ' online', other: ' by another method',
   swipesimple: ' by SwipeSimple', swipe_simple: ' by SwipeSimple', swipe_simple_confirmed: ' by SwipeSimple',
 };
 
-/** For whoever tried to take a payment that someone else had already recorded. Theirs was not saved. */
-export function alreadyPaidMessage(name: string, entry: PaymentOnRecord): string {
+/** For whoever tried to take a payment that someone else had already recorded. The amount is only sent to people who see the finances. */
+export function alreadyPaidMessage(entry: PaymentOnRecord, shownName: string): string {
+  const name = entry.name || entry.display_team_name || shownName;
   if (entry.payment_type === 'sponsor') return `Already paid: a sponsor covers ${name}. Check before taking more.`;
   const cents = entry.booked_amount_cents ?? entry.payment_amount_cents;
-  const what = `${cents == null ? 'a payment' : formatUsdFromCents(cents)}${PAID_WITH[entry.payment_method ?? ''] ?? ''}`;
-  const who = entry.payment_verified_by_name ? `, taken by ${entry.payment_verified_by_name}` : '';
-  return `Already paid: ${what} is recorded for ${name}${who}. Check before taking more.`;
+  if (cents == null) return `${name} is already marked paid. Check with the organizer before taking more.`;
+  return `Already paid: ${formatUsdFromCents(cents)}${PAID_WITH[entry.payment_method ?? ''] ?? ''} is recorded for ${name}. Check before taking more.`;
 }
 
 /** What to say once the server answers. */

@@ -68,4 +68,20 @@ describe('setting a paid golfer back to unpaid', () => {
   it('sends nothing when nothing was changed', async () => {
     expect(await save({}, () => undefined)).toBeNull();
   });
+
+  it('stays open while it is being saved', async () => {
+    let arrive: (answer: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { arrive = resolve; })));
+    const closed = vi.fn();
+    await act(async () => root.render(
+      <EditGolferModal isOpen onClose={closed} onSuccess={() => undefined} golfer={golfer} tournamentSlug="spring-open" orgSlug="org-a" entryFee={30_000} />,
+    ));
+    await act(async () => document.querySelector<HTMLInputElement>('input[name="payment_status"][value="unpaid"]')!.click());
+    await act(async () => document.querySelector('form')!.requestSubmit());
+    await act(async () => mount.querySelector<HTMLElement>('.fixed')!.click());
+    for (const button of mount.querySelectorAll('button')) await act(async () => button.click());
+    expect(closed).not.toHaveBeenCalled();
+    await act(async () => arrive(Response.json({})));
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
 });

@@ -341,10 +341,9 @@ module Api
         AdminMailer.notify_payment_received(golfer).deliver_later(wait: 2.seconds)
 
         begin
-          ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+          GolfersChannel.announce(golfer.tournament_id,
             action: "payment_confirmed",
-            golfer: GolferSerializer.new(golfer).as_json
-          })
+            golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
         rescue StandardError => e
           Rails.logger.error("Failed to broadcast payment confirmation (webhook): #{e.message}")
         end
@@ -411,10 +410,9 @@ module Api
         end
 
         begin
-          ActionCable.server.broadcast("golfers_channel_#{registration.tournament_id}", {
+          GolfersChannel.announce(registration.tournament_id,
             action: "registration_payment_confirmed",
-            registration: RegistrationSerializer.new(registration.reload).as_json
-          })
+            registration: RegistrationSerializer.new(registration.reload, amounts: :all).as_json)
         rescue StandardError => e
           Rails.logger.error("Failed to broadcast registration payment confirmation (webhook): #{e.message}")
         end
