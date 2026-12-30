@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icon-512.png', 'icon-192.png', 'robots.txt', 'sitemap.xml'],
+      includeAssets: ['favicon.svg', 'icon-512.png', 'icon-192.png'],
       manifest: {
         name: 'HafaGolf',
         short_name: 'HafaGolf',
@@ -46,6 +46,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // These two are answered per address by a Netlify edge function, not by the app.
+        navigateFallbackDenylist: [/^\/(?:robots\.txt|sitemap\.xml)$/],
         globIgnores: ['**/AdminRoutesApp-*.js', '**/admin-*.js'],
         runtimeCaching: [
           {

@@ -1,6 +1,2 @@
-# SEO files - serve directly
-/robots.txt    /robots.txt    200
-/sitemap.xml   /sitemap.xml   200
-
 # SPA fallback
 /*    /index.html   200
