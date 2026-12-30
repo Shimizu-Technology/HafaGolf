@@ -44,12 +44,12 @@ export function SettingsTextarea({ label, value, onChange, help, ...props }: Omi
   );
 }
 
-export function SettingsCheckbox({ label, checked, onChange, help }: {
-  label: string; checked: boolean; onChange: (value: boolean) => void; help?: string;
+export function SettingsCheckbox({ label, checked, onChange, help, disabled }: {
+  label: string; checked: boolean; onChange: (value: boolean) => void; help?: string; disabled?: boolean;
 }) {
   return (
-    <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-lg text-base text-gray-800">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)}
+    <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-lg text-base text-gray-800 has-[:disabled]:cursor-not-allowed">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)}
         className="h-5 w-5 shrink-0 accent-brand-600" />
       <span>
         {label}

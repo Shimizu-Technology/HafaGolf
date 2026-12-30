@@ -1,3 +1,4 @@
+import { answerAsset } from './lib/pageAssets.ts';
 import {
   isPlatformHost,
   isStaticAssetPath,
@@ -130,6 +131,9 @@ export default async function tenantMeta(request: Request, context: EdgeContext)
   }
 
   const url = new URL(request.url);
+  if (url.pathname.startsWith('/assets/')) {
+    return answerAsset(url.pathname, request.method, await context.next());
+  }
   if (isStaticAssetPath(url.pathname)) {
     return context.next();
   }

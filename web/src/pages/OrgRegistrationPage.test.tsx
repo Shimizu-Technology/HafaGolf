@@ -229,6 +229,37 @@ it('says registration has closed when the check finds places but the event no lo
   expect(button('Register & Pay')).toBeUndefined();
 });
 
+it.each(['tentative_price', 'tentative_date'])('shows the closed page, with no plain price, once registration has closed and something is tentative: %s', async (flag) => {
+  const load = await review({ capacity_summary: field(8) }, 'Alex Example');
+  expect(mount.textContent).toContain('$150');
+  vi.spyOn(api, 'createRegistration').mockRejectedValue(new Error('Registration is currently closed.'));
+  load.mockResolvedValue(event({ status: 'closed', registration_open: false, can_register: false, capacity_summary: field(8), event_date: '2099-05-15', tentative_price: true, [flag]: true }) as never);
+  await press('Register & Pay');
+  expect(mount.querySelector('h1')?.textContent).toContain('Registration');
+  expect(mount.textContent).toContain('Registration closed before this was sent. Nothing was saved or charged.');
+  expect(button('Register & Pay')).toBeUndefined();
+  expect(mount.textContent).toMatch(/\$150\s?per player \(tentative\)/);
+  expect(mount.textContent).not.toMatch(/\$150(?!\s?per player \(tentative\))/);
+});
+
+it('shows the closed page when checking again finds the event closed and tentative', async () => {
+  const load = await review({ capacity_summary: field(2) }, 'Alex Example');
+  vi.spyOn(api, 'createRegistration').mockRejectedValue(new Error('Tournament is at capacity.'));
+  load.mockRejectedValue(new Error('Failed to fetch'));
+  await press('Register & Pay');
+  load.mockResolvedValue(event({ status: 'closed', registration_open: false, can_register: false, capacity_summary: field(2), tentative_price: true }) as never);
+  await press('Check again');
+  expect(mount.querySelector('[data-testid="registration-no-fit"]')).toBeNull();
+  expect(mount.textContent).toContain('Nothing was saved or charged.');
+});
+
+it('keeps a saved entry on the page when the event closes and its price turns tentative', async () => {
+  sessionStorage.setItem(TOKEN_KEY, 'token-9');
+  vi.spyOn(api, 'resumeRegistration').mockResolvedValue(resumed('unpaid') as never);
+  await open({ status: 'closed', registration_open: false, can_register: false, tentative_price: true });
+  expect(mount.textContent).toContain('Sam Sample');
+});
+
 it('shows the saved price of an entry with add-ons, which is what it will be charged', async () => {
   const addOn = { id: 3, name: 'Mulligan', price_cents: 1000, active: true, sold_out: false, max_quantity_per_order: 5, remaining_quantity: null };
   await review({}, undefined, [addOn]);

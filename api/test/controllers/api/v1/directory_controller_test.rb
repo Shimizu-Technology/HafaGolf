@@ -129,7 +129,7 @@ module Api
           year: 2027,
           status: "closed",
           registration_open: false,
-          registration_opens_at: "2027-03-15",
+          config: { "registration_opens_at" => "2027-03-15", "tentative_date" => true },
           public_listed: true,
           directory_listed: true,
           event_date: (Date.current + 120).iso8601
@@ -183,6 +183,7 @@ module Api
         pre_open_card = body["upcoming"].find { |item| item["slug"] == pre_open_event.slug }
         assert_equal "coming_soon", pre_open_card["availability"]
         assert_equal "2027-03-15", pre_open_card["registration_opens_at"]
+        assert_equal [true, false], pre_open_card.values_at("tentative_date", "tentative_price")
         assert_nil pre_open_card["leaderboard_url"]
 
         live_card = body["upcoming"].find { |item| item["slug"] == live_event.slug }

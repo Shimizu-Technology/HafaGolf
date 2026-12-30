@@ -173,7 +173,7 @@ function FlagCover({ title, orgName, edition, statusText, today, date, venue, ad
               </svg>
               {today ? (
                 <p><strong>Today</strong></p>
-              ) : date ? (
+              ) : date && !date.tentative ? (
                 <p>
                   <span>{date.month}</span>
                   <strong>{date.day}</strong>

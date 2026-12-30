@@ -307,6 +307,9 @@ export interface Tournament {
   contact_email?: string | null;
   registration_open: boolean;
   registration_opens_at?: string | null;
+  /** The organizer has not confirmed this yet. Online registration can't open while either is on. */
+  tentative_date?: boolean;
+  tentative_price?: boolean;
   can_register: boolean;
   confirmed_count: number;
   public_confirmed_count: number;

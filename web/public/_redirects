@@ -1,6 +1,4 @@
-# SEO files - serve directly
-/robots.txt    /robots.txt    200
-/sitemap.xml   /sitemap.xml   200
-
+# Page files are renamed by every release. One that is gone is missing, not the app page.
+/assets/*    /missing-file.txt   404
 # SPA fallback
 /*    /index.html   200

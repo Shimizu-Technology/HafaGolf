@@ -123,6 +123,26 @@ describe('public theme pack layouts', () => {
     expect(page.querySelector('#photos')?.textContent).toContain('First story');
   });
 
+  it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('says a date and price are tentative, and offers no sign-up (%s)', async (theme) => {
+    const closed = { status: 'closed', registration_open: false, can_register: false, confirmed_count: 0, event_date: '2099-05-15', entry_fee: 15000, capacity_unit: 'players' } as const;
+    await renderTournament(theme, { ...closed, tentative_date: true, tentative_price: true });
+
+    const header = mount.querySelector('[data-hero-variant]')!;
+    expect(header.textContent).toContain('May 15, 2099 (tentative)');
+    expect(header.textContent).toContain('$150 per player (tentative)');
+    expect(mount.querySelector('#not-yet')?.textContent).toContain('The date is tentative and may change.');
+    const flag = mount.querySelector('.sc-flag-cloth');
+    if (theme === 'charity-bright') expect(flag?.textContent).toBe('Golf day');
+    expect(mount.querySelector('a[href*="/register"]')).toBeNull();
+  });
+
+  it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('says nothing about it once they are confirmed (%s)', async (theme) => {
+    await renderTournament(theme, { status: 'closed', registration_open: false, can_register: false, confirmed_count: 0, event_date: '2099-05-15', entry_fee: 15000, tentative_date: false, tentative_price: false });
+    expect(mount.textContent).toContain('May 15, 2099');
+    if (theme === 'charity-bright') expect(mount.querySelector('.sc-flag-cloth')?.textContent).toBe('May15');
+    expect(mount.textContent).not.toMatch(/tentative/i);
+  });
+
   it.each(['default-clean', 'charity-bright', 'memorial-formal', 'crest-classic'] as const)('says the field is full beside a hole level that brings players (%s)', async (theme) => {
     const hole = { id: 3, key: 'hole', label: 'Hole Sponsor', price_cents: 50000, benefits: [], included_player_slots: 2, max_quantity: 18, remaining_quantity: 9, sold_out: false };
     await renderTournament(theme, { at_capacity: true }, [hole]);

@@ -1,5 +1,6 @@
 import { Plus, X } from 'lucide-react';
 import { SettingsCheckbox, SettingsInput, SettingsSection, SettingsTextarea, settingsButton } from './SettingsFields';
+import { TentativeCheckbox } from './TentativeCheckbox';
 import { clampCourseHoleCount, createCourseConfig, MAX_COURSE_HOLES, type TournamentDraftProps } from './settingsForm';
 
 export function EventInfoTab({ event }: {
@@ -27,6 +28,7 @@ function EventDetails({ tournamentSettings: event, handleTournamentChange: chang
           <SettingsInput label="Venue name" value={event.location_name} onChange={(value) => change('location_name', value)} />
           <SettingsInput label="Venue address" value={event.location_address} onChange={(value) => change('location_address', value)} />
         </div>
+        <TentativeCheckbox what="date" event={event} change={change} />
         <p className="text-sm text-gray-600">
           Scoring format <strong className="capitalize">{event.tournament_format?.replace(/_/g, ' ') || 'Scramble'}</strong>. Contact support to change it.
         </p>

@@ -88,6 +88,8 @@ export interface TournamentSettings extends TournamentMedia {
   slug: string;
   name: string;
   event_date: string;
+  tentative_date: boolean;
+  tentative_price: boolean;
   location_name: string;
   location_address: string;
   format_name: string;
@@ -219,6 +221,8 @@ export function tournamentDraft(t: Tournament): TournamentSettings {
     slug: t.slug,
     name: t.name || '',
     event_date: t.event_date || '',
+    tentative_date: t.tentative_date ?? false,
+    tentative_price: t.tentative_price ?? false,
     location_name: t.location_name || '',
     location_address: t.location_address || '',
     format_name: t.format_name || '',
@@ -300,6 +304,8 @@ export function tournamentPayload(tournamentSettings: TournamentSettings) {
   return {
     name: tournamentSettings.name.trim(),
     event_date: tournamentSettings.event_date || null,
+    tentative_date: tournamentSettings.tentative_date,
+    tentative_price: tournamentSettings.tentative_price,
     location_name: tournamentSettings.location_name || null,
     location_address: tournamentSettings.location_address || null,
     format_name: tournamentSettings.format_name || null,
