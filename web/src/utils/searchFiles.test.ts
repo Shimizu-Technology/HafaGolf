@@ -1,6 +1,9 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import searchFiles from '../../netlify/edge-functions/search-files';
+import tenantMeta from '../../netlify/edge-functions/tenant-meta';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const read = async (url: string) => {
   const response = searchFiles(new Request(url));
@@ -36,9 +39,27 @@ it('keeps private pages out without hiding an event whose name starts the same w
   for (const path of ['/', '/spring-open', '/spring-open/register', '/score-day-2027', '/admin-cup', '/payday-open']) expect(blocked(path), path).toBe(false);
 });
 
-it('keeps previews out of search', async () => {
+it('knows the platform by the address it is set up with', async () => {
+  const sitemap = 'https://events.example.test/sitemap.xml';
+  expect(pages((await read(sitemap)).text)).toHaveLength(1);
+  vi.stubGlobal('Netlify', { env: { get: (key: string) => (key === 'VITE_ADMIN_ORIGIN' ? 'https://events.example.test' : undefined) } });
+  expect(pages((await read(sitemap)).text)).toContain('https://events.example.test/contact');
+});
+
+it('tells search engines to leave out every page of a copy, and lets them read that', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+  const page = async (url: string) => {
+    const response = await tenantMeta(new Request(url), { next: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }) });
+    expect(await response.text()).toBe('<html></html>');
+    return response.headers.get('x-robots-tag');
+  };
+  for (const path of ['/', '/spring-open?org=club']) expect(await page(`https://deploy-preview-1--sample.netlify.app${path}`), path).toBe('noindex');
+  for (const host of ['golf.shimizu-technology.com', 'club.example.test']) expect(await page(`https://${host}/`), host).toBeNull();
+});
+
+it('lists no page of a preview', async () => {
   const host = 'https://deploy-preview-1--sample.netlify.app';
-  expect((await read(`${host}/robots.txt`)).text).toBe('User-agent: *\nDisallow: /\n');
+  expect((await read(`${host}/robots.txt`)).text).toBe('User-agent: *\nAllow: /\n');
   expect(pages((await read(`${host}/sitemap.xml`)).text)).toEqual([]);
 });
 

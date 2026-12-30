@@ -562,12 +562,15 @@ module Api
         tournament_ids = loaded.map(&:id)
         golfer_rows = Golfer.where(tournament_id: tournament_ids).pluck(:tournament_id, :id, :registration_status, :payment_status, :payment_type, :payment_method, :payment_amount_cents)
         bridged_golfer_ids_by_tournament = golfer_rows.group_by(&:first).transform_values { |rows| rows.to_set(&:second) }
-        paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, entered, paid)| entered == "confirmed" && paid == "paid" }.group_by(&:first)
+        # Money that came in counts until it is given back, also when the entry was cancelled since. The event page
+        # and every report count it the same way.
+        paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, _, paid)| paid == "paid" }.group_by(&:first)
         filled_in = Golfer.where(tournament_id: tournament_ids, payment_status: "paid", payment_amount_cents: Golfer::OLD_WINDOW_CENTS)
                           .includes({ tournament: :organization }, :golfer_add_ons).to_a
         Golfer.preload_payment_log(filled_in)
         to_confirm = filled_in.select(&:filled_in_amount?).to_set(&:id)
-        reg_rows_by_tournament = Registration.where(tournament_id: tournament_ids, registration_status: "confirmed")
+        reg_rows_by_tournament = Registration.where(tournament_id: tournament_ids)
+                                             .where("registrations.registration_status = 'confirmed' OR registrations.payment_status = 'paid'")
                                              .pluck(:tournament_id, :golfer_id, :payment_status, :payment_type, :payment_method, :payment_amount_cents)
                                              .group_by(&:first)
 
@@ -655,11 +658,11 @@ module Api
         amounts_view = EntryAmounts.view_for(current_user, tournament)
         can_view_finances = amounts_view == :all
 
-        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, :open_outside_payments, golfer_add_ons: :tournament_add_on,
-                                              registration: [:tournament, :open_outside_payments, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
+        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, :card_payments, :open_outside_payments, golfer_add_ons: :tournament_add_on,
+                                              registration: [:tournament, :card_payments, :open_outside_payments, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
 
         # Teams from the sign-up form. They count with the golfers, and are listed for taking their payment.
-        teams = tournament.registrations.without_golfer.includes(:tournament, :team_members, :golfer_add_ons, :employee_number_record).order(created_at: :desc).to_a
+        teams = tournament.registrations.without_golfer.includes(:tournament, :team_members, :card_payments, :golfer_add_ons, :employee_number_record).order(created_at: :desc).to_a
         entries = golfers + teams
 
         hole_labels = bulk_hole_position_labels(tournament.id, golfers)
@@ -725,7 +728,7 @@ module Api
           :waiver_accepted_at, :raffle_tickets_requested,
           :is_employee, :employee_number_record_id
         ]
-        golfer_fields << :payment_amount_cents if can_view_finances
+        golfer_fields.push(:payment_amount_cents, :refund_amount_cents) if can_view_finances
 
         render json: {
           tournament: TournamentSerializer.new(tournament).as_json,
@@ -739,6 +742,9 @@ module Api
               "starting_hole_description" => g.group&.starting_hole_description,
               "sponsor_display_name" => g.sponsor_name.presence || g.sponsor&.name,
               "add_ons_summary" => g.add_ons_summary,
+              "card_charged" => g.card_payment_on_record?,
+              # Only a card payment on the golfer's own record can be refunded from this page.
+              "card_refundable" => g.can_refund?,
               "add_ons" => g.add_ons_breakdown(include_prices: can_view_finances)
             )
             if can_view_finances
@@ -756,8 +762,9 @@ module Api
           teams: teams.map { |team|
             row = team.as_json(only: [:id, :contact_name, :contact_email, :contact_phone, :company, :registration_status, :payment_status,
                                       :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at, :updated_at])
-                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name),
+                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name), "card_charged" => team.card_payment_on_record?,
                              "amount_due_cents" => team.amount_due_cents, "payment_amount_cents" => team.payment_amount_cents,
+                             "refund_amount_cents" => team.refund_amount_cents,
                              "booked_amount_cents" => team.booked_amount_cents)
             # The key for what it owes is always there. See the golfers above.
             { "amount_due_cents" => nil }.merge(EntryAmounts.visible(row.symbolize_keys, amounts_view).stringify_keys)
@@ -929,7 +936,9 @@ module Api
 
         old_group = golfer.group
 
-        Golfer.transaction do
+        golfer.with_entry_lock do
+          # A page from before this release doesn't say which version it showed.
+          golfer.check_page!(params[:seen_updated_at]) if params.key?(:seen_updated_at)
           golfer.clear_group_assignment! if old_group.present?
           golfer.cancel!(admin: current_admin, reason: reason)
         end
@@ -960,7 +969,7 @@ module Api
         end
 
         begin
-          GolferMailer.cancellation_email(golfer).deliver_later
+          GolferMailer.cancellation_email(golfer, cancelled_at: Time.current).deliver_later
         rescue StandardError => e
           Rails.logger.error("Failed to send cancellation email: #{e.message}")
         end
@@ -986,6 +995,9 @@ module Api
         golfer = tournament.golfers.find(params[:golfer_id])
 
         reason = params[:reason]
+
+        # The page may show another payment than the one on record now, or not say what it shows. Then nothing is asked of Stripe.
+        golfer.with_entry_lock { golfer.check_page!(params[:seen_updated_at]) }
 
         # A golfer who signed up to pay by card can still have paid by hand. That refund is given by hand too.
         if golfer.payment_type == 'stripe' && golfer.card_charged?
@@ -1032,23 +1044,23 @@ module Api
           }
         else
           response_payload = nil
+          given_now = nil
 
           golfer.with_entry_lock do
             golfer.check_manual_refund!(params[:seen_updated_at])
+            refund_amount = golfer.manual_refund_total!(params[:refund_amount_cents])
+            given_before = golfer.given_back_cents
 
             old_group = golfer.group
             golfer.clear_group_assignment! if old_group.present?
-
-            refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
 
             golfer.update!(
               registration_status: 'cancelled',
               payment_status: 'refunded',
               refund_amount_cents: refund_amount,
-              refund_reason: reason,
-              refunded_at: Time.current,
-              refunded_by: current_admin
+              **golfer.refund_details(current_admin, reason)
             )
+            given_now = golfer.refund_amount_cents - given_before
 
             response_payload = {
               golfer: golfer_response(golfer),
@@ -1057,7 +1069,7 @@ module Api
           end
 
           begin
-            GolferMailer.refund_confirmation_email(golfer).deliver_later
+            GolferMailer.refund_confirmation_email(golfer, amount_cents: given_now, refunded_at: Time.current).deliver_later
           rescue StandardError => e
             Rails.logger.error("Failed to send refund email: #{e.message}")
           end
@@ -1067,8 +1079,8 @@ module Api
               admin: current_admin,
               action: 'golfer_refunded',
               target: golfer,
-              details: "Marked #{golfer.name} as refunded (manual) - $#{'%.2f' % (golfer.refund_amount_cents.to_i / 100.0)}",
-              metadata: { reason: reason, amount_cents: golfer.refund_amount_cents }
+              details: "Marked #{golfer.name} as refunded (manual) - $#{'%.2f' % (given_now / 100.0)} (total refunded: $#{'%.2f' % (golfer.refund_amount_cents / 100.0)})",
+              metadata: { reason: reason, amount_cents: given_now, cumulative_refund_cents: golfer.refund_amount_cents }
             )
           rescue StandardError => e
             Rails.logger.error("Failed to log manual refund activity: #{e.message}")
@@ -1391,7 +1403,7 @@ module Api
           only: [:id, :name, :email, :phone, :company, :registration_status,
                  :payment_status, :payment_method, :payment_type, :notes, 
                  :checked_in_at, :created_at, :updated_at]
-        )
+        ).merge("can_send_payment_link" => golfer.can_send_payment_link?)
       end
 
       def broadcast_golfer_update(golfer)

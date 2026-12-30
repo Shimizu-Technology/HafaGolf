@@ -116,8 +116,10 @@ test('a tab left open through a release opens its next page after one reload', a
   await expect(page.locator('#captain-name')).toBeVisible();
   expect(await release(page)).toBe('after');
   // The open tab asked for its own file, which is gone, and only then reloaded.
-  expect(site.requests.slice(earlier).findIndex((path) => path.startsWith('/assets/OrgRegistrationPage-')))
-    .toBeLessThan(site.requests.slice(earlier).indexOf('/spring-classic/register'));
+  const asked = site.requests.slice(earlier);
+  const oldPage = readdirSync(`${before}/assets`).find((file) => /^OrgRegistrationPage-.*\.js$/.test(file));
+  expect(asked).toContain(`/assets/${oldPage}`);
+  expect(asked.indexOf(`/assets/${oldPage}`)).toBeLessThan(asked.indexOf('/spring-classic/register'));
   await expect.poll(() => pageLoads).toBe(2);
 });
 

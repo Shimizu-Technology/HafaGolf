@@ -32,6 +32,7 @@ class ActivityLog < ApplicationRecord
     golfer_removed_from_group
     registration_created
     registration_updated
+    registration_cancelled
     registration_assigned_to_group
     registration_removed_from_group
     team_member_checked_in

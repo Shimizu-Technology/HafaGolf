@@ -230,16 +230,6 @@ class Golfer < ApplicationRecord
     )
   end
 
-  # A refund given by hand. Call it in the lock.
-  def check_manual_refund!(seen_updated_at)
-    raise PaidAmount::Invalid, "This golfer has already been refunded" if refunded?
-    raise PaidAmount::Invalid, "This golfer paid via Stripe. Use the refund action to process through Stripe." if card_charged? && payment_status == "paid"
-    raise PaidAmount::Invalid, PaidAmount::COMP_HAS_NO_REFUND if paid_comp?
-
-    check_page!(seen_updated_at)
-    raise PaidAmount::Invalid, "This golfer hasn't paid, so there is nothing to refund" unless payment_status == "paid"
-  end
-
   def add_ons_total_cents
     if golfer_add_ons.loaded?
       golfer_add_ons.sum(&:line_total_cents)
@@ -470,9 +460,7 @@ class Golfer < ApplicationRecord
       release_employee_number!
       assign_attributes(
         registration_status: "cancelled",
-        refund_reason: reason,
-        refunded_at: Time.current,
-        refunded_by: admin
+        **cancellation_details(admin, reason)
       )
       save!(validate: false)
     end
@@ -538,7 +526,7 @@ class Golfer < ApplicationRecord
     )
 
     # Send refund notification email
-    GolferMailer.refund_confirmation_email(self).deliver_later rescue nil
+    GolferMailer.refund_confirmation_email(self, amount_cents: refund.amount.to_i, refunded_at: Time.current).deliver_later rescue nil
 
     refund
   end

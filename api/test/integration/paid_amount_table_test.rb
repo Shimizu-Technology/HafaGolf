@@ -1191,6 +1191,7 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
   CANCELS = {
     "event page" => ->(t, e) { t.post "#{t.admin_golfers_path(e.id)}/cancel", params: { reason: "Sample" }, headers: t.auth_headers, as: :json },
     "golfer cancel" => ->(t, e) { t.post "/api/v1/golfers/#{e.id}/cancel", params: { reason: "Sample" }, headers: t.auth_headers, as: :json },
+    "team cancel" => ->(t, e) { t.post "/api/v1/registrations/#{e.registration.id}/cancel", params: { reason: "Sample", seen_updated_at: t.seen(e.registration) }, headers: t.auth_headers, as: :json },
     "golfer edit" => ->(t, e) { t.patch "/api/v1/golfers/#{e.id}", params: { golfer: { registration_status: "cancelled" }, seen_updated_at: t.seen(e) }, headers: t.auth_headers, as: :json },
     "team edit" => ->(t, e) { t.patch "/api/v1/registrations/#{e.registration.id}", params: { registration: { registration_status: "cancelled" }, seen_updated_at: t.seen(e.registration) }, headers: t.auth_headers, as: :json }
   }.freeze
@@ -1222,7 +1223,7 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
       assert_response :success, "#{door}: #{response.body.first(200)}"
       assert_out(entry, paid ? "paid" : "unpaid", door)
 
-      one, other = door == "team edit" ? [entry.registration, entry] : [entry, entry.registration]
+      one, other = door.start_with?("team") ? [entry.registration, entry] : [entry, entry.registration]
       assert_nil other.group_id, door
       path = one.is_a?(Golfer) ? "golfers" : "registrations"
       patch "/api/v1/#{path}/#{one.id}", params: { path.singularize => { registration_status: "confirmed" }, seen_updated_at: seen(one) }, headers: auth_headers, as: :json
@@ -1241,6 +1242,542 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal [["paid", 8_000]] * 2, both(entry)
     assert_equal ["confirmed"] * 2, [entry, entry.registration].map(&:registration_status)
+  end
+
+  # The buttons on the event page. A sign-up team has the same two as a golfer.
+  LEAVERS = {
+    "golfer" => ->(t) { t.golfer(payment_amount_cents: 20_000) },
+    "sign-up team" => ->(t) { t.team_only(20_000) },
+    "imported pair" => ->(t) { t.imported(20_000, team: 20_000) }
+  }.freeze
+
+  test "a paid entry can be cancelled and then refunded, or refunded at once, and every report agrees after each step" do
+    skip if recording?
+    LEAVERS.to_a.product([%w[cancel refund], %w[refund]]).each do |(kind, build), steps|
+      event(fee: FEE)
+      staying = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 1_000)
+      entry = build.call(self)
+      mark_paid_by_hand(entry)
+      assert_equal EVEN.(21_000), totals.values, kind
+
+      steps.each do |step|
+        travel 1.day
+        leave(entry.reload, step)
+        assert_response :success, "#{kind}, #{step}: #{response.body.first(200)}"
+        refunded = step == "refund"
+        name = "#{kind}, #{steps.join(' then ')}, after the #{step}"
+        assert_equal ["cancelled", refunded ? "refunded" : "paid"], entry.reload.values_at(:registration_status, :payment_status), name
+        # The settlement keeps what came in, and shows what went back beside it.
+        totals => { settlement:, **others }
+        assert_equal [refunded ? 1_000 : 21_000] * 4, others.values, name
+        direct = Settlements::Calculator.call(@event.reload).breakdown_json.dig("direct_collected", "registrations")
+        assert_equal [21_000, refunded ? 20_000 : 0], [settlement, direct["refund_cents"]], name
+        assert_equal [staying.id], on_the_check_in_desk, name
+        next unless refunded
+
+        assert_equal [20_000, users(:super_admin).id, Time.current.to_date], [entry.refund_amount_cents, entry.refunded_by_id, entry.refunded_at.to_date], name
+      end
+      before = entry.reload.attributes
+      %w[cancel refund].each do |again|
+        leave(entry, again)
+        assert_response :unprocessable_entity, "#{kind}: #{again} twice"
+      end
+      assert_equal before, entry.reload.attributes, kind
+    end
+  end
+
+  test "an entry that changed since the page was opened is neither cancelled nor refunded" do
+    skip if recording?
+    LEAVERS.to_a.product([true, false]).each do |(kind, build), paid|
+      event(fee: FEE)
+      entry = build.call(self)
+      mark_paid_by_hand(entry) if paid
+      page = seen(entry)
+      travel 1.minute
+      entry.reload.update!(company: "Sample Company")
+      before = entry.reload.attributes
+      [("refund" if paid), "cancel"].compact.each do |step|
+        leave(entry, step, page)
+        assert_equal ["409", "page_outdated"], [response.code, response.parsed_body["code"]], "#{kind}, #{step}"
+        assert_match "Reload the page", response.parsed_body["error"]
+        assert_equal before, entry.reload.attributes, "#{kind}, #{step}"
+      end
+      leave(entry, "cancel")
+      assert_response :success, kind
+    end
+  end
+
+  test "only an organization admin of the same organization can cancel or refund a team" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(20_000)
+    mark_paid_by_hand(team)
+    before = team.reload.attributes
+    elsewhere = Organization.create!(name: "Other Club", slug: "other-club-#{SecureRandom.hex(4)}")
+    [[elsewhere, "org_admin"], [@org, "coordinator"], [@org, "checkin_volunteer"]].each do |org, role|
+      person = User.create!(email: "staff-#{SecureRandom.hex(4)}@example.test", name: "Sample Staff", clerk_id: "clerk_#{SecureRandom.hex(6)}", role: "org_admin")
+      org.add_member(person, role: role)
+      %w[cancel refund].each do |step|
+        leave(team, step, headers: { "Authorization" => "Bearer test_token_#{person.id}" })
+        assert_includes [403, 404], response.status, "#{role} of #{org.name}: #{step}"
+        assert_equal before, team.reload.attributes, "#{role} of #{org.name}: #{step}"
+      end
+    end
+  end
+
+  test "a team that signed up to pay by card and paid cash is refunded by hand, and a card payment is not" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(20_000, payment_type: "stripe")
+    mark_paid_by_hand(team)
+    leave(team, "refund")
+    assert_response :success, response.body.first(200)
+    assert_equal ["refunded", 20_000], team.reload.values_at(:payment_status, :refund_amount_cents)
+
+    card = team_only(20_000, payment_status: "paid", stripe_payment_intent_id: "pi_sample")
+    before = card.reload.attributes
+    leave(card, "refund")
+    assert_response :unprocessable_entity
+    assert_match "Stripe", response.parsed_body["error"]
+    assert_equal before, card.reload.attributes
+    get admin_event_path, headers: auth_headers
+    assert_equal({ team.id => false, card.id => true }, response.parsed_body["teams"].to_h { |row| row.values_at("id", "card_charged") })
+  end
+
+  test "a team with any sign of a card payment is never refunded by hand, and one that only opened the card page is" do
+    skip if recording?
+    event(fee: FEE)
+    paid = { payment_status: "paid", payment_type: "stripe" }
+    attempt = lambda do |team, **attributes|
+      PaymentAttempt.create!(organization: @org, tournament: @event, registration: team, kind: "stripe", amount_cents: 20_000, **attributes)
+      team
+    end
+    second = { status: "paid", paid_amount_cents: 20_000, payment_intent_id: "pi_second", review_reason: "second_payment" }
+    by_card = {
+      "a payment number, whatever its type says" => team_only(20_000, payment_status: "paid", stripe_payment_intent_id: "pi_sample"),
+      "card digits" => team_only(20_000, **paid, stripe_card_last4: "4242"),
+      "only the card's brand" => team_only(20_000, **paid, stripe_card_brand: "visa"),
+      "saved as paid through Stripe" => team_only(20_000, **paid, payment_method: "stripe"),
+      "a card payment beside the cash" => attempt.(team_only(20_000, **paid, payment_method: "cash"), **second),
+      "that payment given back in part" => attempt.(team_only(20_000, **paid, payment_method: "cash"), **second, refunded_cents: 5_000)
+    }
+    pair = imported(20_000, team: 20_000)
+    [pair, pair.registration].each { |record| record.update_columns(payment_status: "paid", payment_method: "cash") }
+    pair.registration.update_columns(stripe_payment_intent_id: "pi_pair")
+    branded = imported(20_000, team: 20_000)
+    [branded, branded.registration].each { |record| record.update_columns(payment_status: "paid", payment_method: "cash") }
+    branded.update_columns(stripe_card_brand: "visa")
+    by_card.merge("the team of an imported golfer" => pair, "an imported golfer's team" => pair.registration,
+                  "a golfer with only the brand" => branded, "the team of that golfer" => branded.registration).each do |name, entry|
+      before = entry.reload.attributes
+      doors = [-> { leave(entry, "refund") }]
+      doors << -> { post "/api/v1/golfers/#{entry.id}/mark_refunded", params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json } if entry.is_a?(Golfer)
+      doors.each do |door|
+        door.call
+        assert_response :unprocessable_entity, name
+        assert_match "Refund it in Stripe", response.parsed_body["error"], name
+        assert_equal before, entry.reload.attributes, name
+      end
+    end
+
+    by_hand = {
+      "a card page left open until it closed" => attempt.(team_only(20_000, **paid, payment_method: "cash", stripe_checkout_session_id: "cs_left"),
+                                                          status: "closed", checkout_session_id: "cs_left"),
+      "a second payment given back in full" => attempt.(team_only(20_000, **paid, payment_method: "cash"), **second, refunded_cents: 20_000)
+    }
+    get admin_event_path, headers: auth_headers
+    rows = response.parsed_body["teams"].to_h { |row| row.values_at("id", "card_charged") }
+    assert_equal by_card.values.to_h { |team| [team.id, true] }.merge(by_hand.values.to_h { |team| [team.id, false] }), rows
+    by_hand.each do |name, team|
+      leave(team, "refund")
+      assert_response :success, "#{name}: #{response.body.first(200)}"
+      assert_equal ["refunded", 20_000], team.reload.values_at(:payment_status, :refund_amount_cents), name
+    end
+  end
+
+  test "a golfer without a team follows the same card rule, on the page and in the API" do
+    skip if recording?
+    event(fee: FEE)
+    paid = { payment_amount_cents: 20_000, payment_status: "paid", payment_type: "stripe" }
+    attempt = lambda do |entry, **attributes|
+      PaymentAttempt.create!(organization: @org, tournament: @event, golfer: entry, kind: "stripe", amount_cents: 20_000, **attributes)
+      entry
+    end
+    second = { status: "paid", paid_amount_cents: 20_000, payment_intent_id: "pi_second", review_reason: "second_payment" }
+    by_card = {
+      "only the card's brand" => golfer(**paid, stripe_card_brand: "visa"),
+      "card digits" => golfer(**paid, stripe_card_last4: "4242"),
+      "saved as paid through Stripe" => golfer(**paid, payment_method: "stripe"),
+      "a card payment beside the cash" => attempt.(golfer(**paid, payment_method: "cash"), **second)
+    }
+    by_hand = {
+      "cash, after opening the card page and leaving" => attempt.(golfer(**paid, payment_method: "cash", stripe_checkout_session_id: "cs_left"), status: "closed", checkout_session_id: "cs_left"),
+      "cash, beside a card payment given back in full" => attempt.(golfer(**paid, payment_method: "cash"), **second, refunded_cents: 20_000)
+    }
+    get admin_event_path, headers: auth_headers
+    rows = response.parsed_body["golfers"].to_h { |row| [row["id"], row.values_at("card_charged", "card_refundable")] }
+    assert_equal by_card.values.to_h { |entry| [entry.id, [true, false]] }.merge(by_hand.values.to_h { |entry| [entry.id, [false, false]] }), rows
+    by_card.each do |name, entry|
+      before = entry.reload.attributes
+      [refund_path(entry), "/api/v1/golfers/#{entry.id}/mark_refunded"].each do |path|
+        post path, params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json
+        assert_response :unprocessable_entity, name
+        assert_match "Refund it in Stripe", response.parsed_body["error"], name
+        assert_equal before, entry.reload.attributes, name
+      end
+    end
+    by_hand.each do |name, entry|
+      leave(entry, "refund")
+      assert_response :success, "#{name}: #{response.body.first(200)}"
+      assert_equal ["refunded", 20_000], entry.reload.values_at(:payment_status, :refund_amount_cents), name
+    end
+  end
+
+  test "each email says what happened that time, however late it is sent" do
+    skip if recording?
+    refunds = {
+      "event page" => ->(entry) { leave(entry, "refund") },
+      "mark refunded" => ->(entry) { post "/api/v1/golfers/#{entry.id}/mark_refunded", params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json }
+    }
+    refunds.each do |name, refund|
+      travel_to Time.utc(2027, 1, 5, 2)
+      event(fee: FEE)
+      entry = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 20_000)
+      Payments::StripeReconciler.apply_admin_refund!(record: entry, amount_cents: 5_000, admin: users(:super_admin), reason: "One player left")
+      clear_enqueued_jobs
+      travel_to Time.utc(2027, 1, 9, 2)
+      leave(entry, "cancel")
+      assert_response :success
+      travel_to Time.utc(2027, 1, 10, 2)
+      refund.call(entry)
+      assert_response :success, response.body.first(200)
+      cancelled, receipt = emails_sent_on(Time.utc(2027, 1, 12, 2))
+      assert_equal ["January 09, 2027"], cancelled.scan(/January \d\d, 2027/), name
+      assert_equal [["January 10, 2027"], ["$150.00"]], [receipt.scan(/January \d\d, 2027/), receipt.scan(/\$[\d.]+/)], name
+      assert_equal [20_000, Time.utc(2027, 1, 5, 2)], entry.reload.values_at(:refund_amount_cents, :refunded_at), name
+      log = ActivityLog.where(target_type: "Golfer", target_id: entry.id, action: "golfer_refunded").order(:id).last
+      assert_equal "Marked Sample Player as refunded (manual) - $150.00 (total refunded: $200.00)", log.details, name
+      assert_equal [15_000, 20_000], log.metadata.values_at("amount_cents", "cumulative_refund_cents"), name
+
+      # An email the old release queued names only the golfer. It says what the entry says.
+      old = GolferMailer.refund_confirmation_email(entry).body.decoded
+      assert_equal [["January 05, 2027"], ["$200.00"]], [old.scan(/January \d\d, 2027/), old.scan(/\$[\d.]+/)]
+    end
+  end
+
+  test "the receipt for a card refund says what Stripe gave back that time" do
+    skip if recording?
+    travel_to Time.utc(2027, 1, 5, 2)
+    event(fee: FEE)
+    entry = golfer(payment_amount_cents: 20_000, payment_status: "paid", payment_type: "stripe", payment_method: "stripe", stripe_payment_intent_id: "pi_sample")
+    Payments::StripeReconciler.apply_admin_refund!(record: entry, amount_cents: 5_000, admin: users(:super_admin), refund_id: "re_first")
+    clear_enqueued_jobs
+    @org.organization_payment_config.update!(payment_mode: "platform_collect", processor_provider: "stripe")
+    travel_to Time.utc(2027, 1, 10, 2)
+    asking_stripe(configured: true) { leave(entry, "refund") }
+    assert_response :success, response.body.first(200)
+    receipt = emails_sent_on(Time.utc(2027, 1, 12, 2)).sole
+    assert_equal [["January 10, 2027"], ["$150.00"]], [receipt.scan(/January \d\d, 2027/), receipt.scan(/\$[\d.]+/)]
+  end
+
+  test "a refund from a page that shows another payment never reaches Stripe" do
+    skip if recording?
+    kinds = { "team" => -> { team_only(20_000) }, "golfer" => -> { golfer(payment_amount_cents: 20_000) }, "imported golfer" => -> { imported(20_000, team: 20_000) } }
+    kinds.each do |kind, build|
+      event(fee: FEE)
+      entry = build.call
+      mark_paid_by_hand(entry)
+      page = seen(entry)
+      travel 1.minute
+      # Someone undid the cash payment, and then the card payment came in.
+      card = { payment_type: "stripe", payment_method: "stripe", stripe_payment_intent_id: "test_sample", payment_amount_cents: 30_000, updated_at: Time.current }
+      [entry, (entry.registration if entry.is_a?(Golfer))].compact.each { |record| record.reload.update_columns(card) }
+      before = entry.reload.attributes
+      asked = asking_stripe do
+        [{ by_hand: true, seen_updated_at: page }, { seen_updated_at: page }, { by_hand: true }, {}].each do |sent|
+          post refund_path(entry), params: sent, headers: auth_headers, as: :json
+          assert_equal ["409", "page_outdated"], [response.code, response.parsed_body["code"]], "#{kind} #{sent}"
+          assert_match "Reload the page", response.parsed_body["error"]
+          assert_equal before, entry.reload.attributes, "#{kind} #{sent}"
+        end
+      end
+      assert_equal 0, asked, kind
+    end
+  end
+
+  test "a team's Refund button gives money back by hand only, and a request that means the card says so by leaving that out" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(20_000, payment_type: "stripe", payment_method: "stripe", payment_status: "paid", stripe_payment_intent_id: "test_sample")
+    before = team.reload.attributes
+    asked = asking_stripe { post refund_path(team), params: { by_hand: true, seen_updated_at: seen(team) }, headers: auth_headers, as: :json }
+    assert_response :unprocessable_entity
+    assert_match "Refund it in Stripe", response.parsed_body["error"]
+    assert_equal [0, before], [asked, team.reload.attributes]
+
+    asked = asking_stripe { post refund_path(team), params: { seen_updated_at: seen(team) }, headers: auth_headers, as: :json }
+    assert_response :success, response.body.first(200)
+    assert_equal [1, "refunded", 20_000], [asked, *team.reload.values_at(:payment_status, :refund_amount_cents)]
+  end
+
+  LEFT = %i[refunded_at refund_reason refunded_by_id].freeze
+
+  test "cancelling after a part refund keeps the refund's day, reason and person" do
+    skip if recording?
+    LEAVERS.each do |kind, build|
+      event(fee: FEE)
+      entry = build.call(self)
+      mark_paid_by_hand(entry)
+      Payments::StripeReconciler.apply_admin_refund!(record: entry.reload, amount_cents: 5_000, admin: users(:user_one), reason: "One player left")
+      records = -> { [entry.reload, (entry.registration if entry.is_a?(Golfer))].compact }
+      refund = records.call.map { |record| record.values_at(*LEFT) }
+      assert_equal [["One player left", users(:user_one).id]], refund.map { |left| left.drop(1) }.uniq, kind
+      travel 1.day
+      post leave_path(entry, "cancel"), params: { reason: "Sample rain", seen_updated_at: seen(entry) }, headers: auth_headers, as: :json
+      assert_response :success, response.body.first(200)
+      assert_equal refund, records.call.map { |record| record.values_at(*LEFT) }, kind
+      assert_equal [["cancelled", "paid", 5_000]], records.call.map { |record| record.values_at(:registration_status, :payment_status, :refund_amount_cents) }.uniq, kind
+      # The day and the reason of the cancellation are in the activity log.
+      log = ActivityLog.where(target_type: entry.class.name, target_id: entry.id).last
+      assert_equal [Time.current.to_date, "Sample rain"], [log.created_at.to_date, log.metadata["reason"]], kind
+
+      travel 1.day
+      leave(entry, "refund")
+      assert_response :success, response.body.first(200)
+      assert_equal [["refunded", 20_000]], records.call.map { |record| record.values_at(:payment_status, :refund_amount_cents) }.uniq, kind
+      assert_equal refund.map(&:first), records.call.map(&:refunded_at), "#{kind}: the first refund's day"
+      assert_equal ["One player left"], records.call.map(&:refund_reason).uniq, kind
+    end
+  end
+
+  test "a cancelled golfer's email gives the day of the cancellation, not of an earlier part refund" do
+    skip if recording?
+    event(fee: FEE)
+    entry = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 20_000)
+    travel_to Time.utc(2027, 1, 5, 2)
+    Payments::StripeReconciler.apply_admin_refund!(record: entry, amount_cents: 5_000, admin: users(:super_admin))
+    travel_to Time.utc(2027, 1, 9, 2)
+    entry.cancel!
+    body = GolferMailer.cancellation_email(entry.reload).body.decoded
+    assert_includes body, "January 09, 2027"
+    assert_not_includes body, "January 05, 2027"
+  end
+
+  # A correction to less than was given back made the next refund a negative one, with a receipt for it.
+  test "an amount paid is never corrected to less than was already given back" do
+    skip if recording?
+    LEAVERS.each do |kind, build|
+      event(fee: FEE)
+      entry = build.call(self)
+      mark_paid_by_hand(entry)
+      Payments::StripeReconciler.apply_admin_refund!(record: entry.reload, amount_cents: 5_000, admin: users(:super_admin))
+      records = -> { [entry.reload, (entry.registration if entry.is_a?(Golfer))].compact }
+      # From the golfer's row, from the team's, and from the team's edit form.
+      doors = records.call.flat_map do |record|
+        next [->(cents) { correct(record, cents) }] if record.is_a?(Golfer)
+
+        [->(cents) { correct_team(record, cents) },
+         ->(cents) { patch "/api/v1/registrations/#{record.id}", params: { registration: { payment_amount_cents: cents }, correction: true, seen_updated_at: seen(record) }, headers: auth_headers, as: :json }]
+      end
+      before = records.call.map(&:attributes)
+      doors.each do |door|
+        [0, 2_000, 4_999].each do |cents|
+          assert_no_difference(-> { ActivityLog.count }, kind) { door.call(cents) }
+          assert_equal ["422", "$50.00 was already given back, so the amount paid can't be less than that."], [response.code, response.parsed_body["error"]], kind
+        end
+      end
+      assert_equal before, records.call.map(&:attributes), kind
+
+      # What was given back is all of it: nothing is left to refund, and the entry can still be cancelled.
+      doors.first.call(5_000)
+      assert_response :success, kind
+      assert_equal [5_000], records.call.map(&:payment_amount_cents).uniq, kind
+      before = records.call.map(&:attributes)
+      clear_enqueued_jobs
+      leave(entry, "refund")
+      assert_response :unprocessable_entity, kind
+      assert_equal before, records.call.map(&:attributes), kind
+      assert_no_enqueued_jobs
+      leave(entry, "cancel")
+      assert_response :success, kind
+    end
+  end
+
+  test "a refund by hand gives back more than was given before, and no more than was paid" do
+    skip if recording?
+    event(fee: FEE)
+    [->(entry) { refund_path(entry) }, ->(entry) { "/api/v1/golfers/#{entry.id}/mark_refunded" }].each do |path|
+      entry = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 20_000)
+      Payments::StripeReconciler.apply_admin_refund!(record: entry, amount_cents: 5_000, admin: users(:super_admin))
+      group = @event.groups.create!(group_number: @event.groups.count + 1, hole_number: 1)
+      entry.update!(group: group, position: 1)
+      clear_enqueued_jobs
+      before = entry.reload.attributes
+      give = ->(total) { post path.call(entry), params: { seen_updated_at: seen(entry), refund_amount_cents: total }, headers: auth_headers, as: :json }
+      [-1, 0, 2_000, 5_000, 20_001, 90_000, "50.00", "all"].each do |total|
+        assert_no_difference(-> { ActivityLog.count }, total) { give.call(total) }
+        assert_equal ["422", "invalid_amount"], [response.code, response.parsed_body["code"]], total
+        assert_equal before, entry.reload.attributes, total
+        assert_no_enqueued_jobs
+      end
+      give.call(12_500)
+      assert_response :success
+      assert_equal ["refunded", 12_500, nil], entry.reload.values_at(:payment_status, :refund_amount_cents, :group_id)
+      assert_includes emails_sent_on(Time.current).sole, "$75.00"
+    end
+  end
+
+  test "an entry that paid nothing is cancelled, not refunded" do
+    skip if recording?
+    event(fee: FEE)
+    [->(entry) { refund_path(entry) }, ->(entry) { "/api/v1/golfers/#{entry.id}/mark_refunded" }].each do |path|
+      entry = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 0)
+      post path.call(entry), params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json
+      assert_equal ["422", "Nothing was paid for this entry, so there is no money to give back. Cancel it instead."], [response.code, response.parsed_body["error"]]
+      leave(entry, "cancel")
+      assert_response :success
+    end
+  end
+
+  test "a refund after a cancellation has its own day, by hand or from Stripe" do
+    skip if recording?
+    LEAVERS.to_a.product(%w[hand Stripe]).each do |(kind, build), way|
+      event(fee: FEE)
+      entry = build.call(self)
+      mark_paid_by_hand(entry)
+      records = -> { [entry.reload, (entry.registration if entry.is_a?(Golfer))].compact }
+      intent = "pi_#{SecureRandom.hex(4)}"
+      records.call.each { |record| record.update_columns(payment_type: "stripe", payment_method: "stripe", stripe_payment_intent_id: intent) } if way == "Stripe"
+      post leave_path(entry, "cancel"), params: { reason: "Sample rain", seen_updated_at: seen(entry) }, headers: auth_headers, as: :json
+      assert_response :success, response.body.first(200)
+      travel 2.days
+      if way == "hand"
+        leave(entry, "refund")
+        assert_response :success, response.body.first(200)
+      else
+        Payments::StripeReconciler.reconcile_charge_refunded({ payment_intent: intent, amount: 20_000, amount_refunded: 20_000, metadata: { organization_id: @org.id.to_s } }, scope_organization_id: @org.id)
+      end
+      name = "#{kind}, #{way}"
+      assert_equal [["cancelled", "refunded", 20_000]], records.call.map { |record| record.values_at(:registration_status, :payment_status, :refund_amount_cents) }.uniq, name
+      assert_equal [Time.current.to_date], records.call.map { |record| record.refunded_at.to_date }.uniq, name
+      # Whoever cancelled the entry didn't give the money back in Stripe.
+      assert_equal [way == "hand" ? users(:super_admin).id : nil], records.call.map(&:refunded_by_id).uniq, name
+    end
+  end
+
+  test "the event page says how much was given back, and which golfers can get the rest" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(20_000)
+    mark_paid_by_hand(team)
+    post refund_path(team), params: { by_hand: true, amount_cents: 5_000, seen_updated_at: seen(team) }, headers: auth_headers, as: :json
+    assert_response :success, response.body.first(200)
+    card = { payment_status: "paid", payment_type: "stripe", payment_method: "stripe" }
+    alone = golfer(payment_amount_cents: 20_000, **card, stripe_payment_intent_id: "pi_alone")
+    cash = golfer(payment_amount_cents: 20_000, payment_status: "paid", payment_method: "cash", refund_amount_cents: 4_000)
+    # Only the team has the card. The API refuses this refund, so the page can't offer it.
+    pair = imported(20_000, team: 20_000)
+    [pair, pair.registration].each { |record| record.update_columns(payment_status: "paid", payment_method: "cash") }
+    pair.registration.update_columns(stripe_card_last4: "4242")
+
+    get admin_event_path, headers: auth_headers
+    assert_equal [20_000, 5_000], response.parsed_body["teams"].sole.values_at("booked_amount_cents", "refund_amount_cents")
+    rows = response.parsed_body["golfers"].to_h { |row| [row["id"], row.values_at("card_charged", "card_refundable", "refund_amount_cents")] }
+    assert_equal({ alone.id => [true, true, nil], cash.id => [false, false, 4_000], pair.id => [true, false, nil] }, rows)
+    leave(pair, "refund")
+    assert_response :unprocessable_entity
+
+    desk = User.create!(email: "desk-#{SecureRandom.hex(4)}@example.test", name: "Sample Desk", clerk_id: "clerk_#{SecureRandom.hex(6)}", role: "org_admin")
+    @org.add_member(desk, role: "checkin_volunteer")
+    get admin_event_path, headers: { "Authorization" => "Bearer test_token_#{desk.id}" }
+    assert_response :success
+    assert_empty response.parsed_body.values_at("teams", "golfers").flatten.select { |row| row.key?("refund_amount_cents") }
+  end
+
+  test "after the event's categories changed, a team can still be refunded, cancelled or set to unpaid" do
+    skip if recording?
+    event(fee: FEE)
+    teams = Array.new(4) { team_only(20_000, team_category: "Male") }
+    teams.first(3).each { |team| mark_paid_by_hand(team) }
+    by_hand, in_part, undone, by_card = teams
+    by_card.update_columns(payment_status: "paid", payment_type: "stripe", payment_method: "stripe", stripe_payment_intent_id: "pi_sample")
+    @event.update!(config: (@event.config || {}).merge("team_categories" => ["Open"]))
+
+    leave(by_hand.reload, "refund")
+    assert_response :success, response.body.first(200)
+    post "/api/v1/registrations/#{in_part.id}/refund", params: { seen_updated_at: seen(in_part.reload), amount_cents: 5_000 }, headers: auth_headers, as: :json
+    assert_response :success, response.body.first(200)
+    patch "/api/v1/registrations/#{undone.id}", params: { registration: { payment_status: "unpaid" }, seen_updated_at: seen(undone.reload) }, headers: auth_headers, as: :json
+    assert_response :success, response.body.first(200)
+    # What Stripe answered is saved, so the team isn't left as paid after its money went back.
+    Payments::StripeReconciler.apply_admin_refund!(record: by_card.reload, amount_cents: 20_000, admin: users(:super_admin), refund_id: "re_sample", refund_status: "succeeded")
+    assert_equal [%w[cancelled refunded], %w[confirmed paid], %w[confirmed unpaid], %w[cancelled refunded]],
+                 teams.map { |team| team.reload.values_at(:registration_status, :payment_status) }
+    leave(undone, "cancel")
+    assert_response :success, response.body.first(200)
+
+    # The rule still holds for a new team, and for one whose category is changed.
+    assert_match "must be one of: Open", assert_raises(ActiveRecord::RecordInvalid) { team_only(20_000, team_category: "Male") }.message
+    assert_not in_part.update(team_category: "Female")
+    assert in_part.reload.update(team_category: "Open")
+  end
+
+  test "a team is cancelled even when it no longer fits the event's rules, and frees its place" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(20_000)
+    # Saved before emails were checked, for example.
+    team.update_columns(group_id: @event.groups.create!(group_number: 1).id, contact_email: "no email")
+    assert_not_predicate team.reload, :valid?
+    leave(team, "cancel")
+    assert_response :success, response.body.first(200)
+    assert_equal ["cancelled", nil, users(:super_admin).id], team.reload.values_at(:registration_status, :group_id, :refunded_by_id)
+    assert_equal "registration_cancelled", ActivityLog.where(target_type: "Registration", target_id: team.id).last.action
+  end
+
+  def leave(entry, step, page = seen(entry), headers: auth_headers)
+    post leave_path(entry, step), params: { seen_updated_at: page }, headers: headers, as: :json
+  end
+
+  def leave_path(entry, step) = "#{entry.is_a?(Golfer) ? admin_golfers_path(entry.id) : "/api/v1/registrations/#{entry.id}"}/#{step}"
+
+  def refund_path(entry) = leave_path(entry, "refund")
+
+  # The queued emails, sent on another day than they were queued.
+  def emails_sent_on(day)
+    travel_to day
+    ActionMailer::Base.deliveries.clear
+    perform_enqueued_jobs
+    ActionMailer::Base.deliveries.map { |mail| mail.body.decoded }
+  end
+
+  # How often the block got as far as Stripe. Nothing is ever sent.
+  def asking_stripe(configured: false)
+    asked = 0
+    original = Payments::Resolver.method(:for)
+    stand_in = Object.new
+    stand_in.define_singleton_method(:test_mode?) { true }
+    stand_in.define_singleton_method(:configured?) { configured }
+    stand_in.define_singleton_method(:create_refund) { |amount: nil, **| Struct.new(:id, :amount, :status).new("re_sample", amount, "succeeded") }
+    stand_in.define_singleton_method(:account_origin) { nil }
+    Payments::Resolver.define_singleton_method(:for) { |*, **| (asked += 1) && stand_in }
+    yield
+    asked
+  ensure
+    Payments::Resolver.define_singleton_method(:for, original)
+  end
+
+  def mark_paid_by_hand(entry)
+    post "/api/v1/#{entry.class.table_name}/#{entry.id}/verify_payment", params: { payment_method: "cash" }, headers: auth_headers, as: :json
+    assert_response :success
+  end
+
+  def on_the_check_in_desk
+    get "/api/v1/golfers", params: { tournament_id: @event.id, per_page: 100 }, headers: auth_headers
+    golfers = response.parsed_body["golfers"].reject { |row| row["registration_status"] == "cancelled" }
+    get "/api/v1/tournaments/#{@event.id}/registrations", headers: auth_headers
+    teams = response.parsed_body["registrations"].reject { |row| row["registration_status"] == "cancelled" || row["golfer_id"] }
+    (golfers + teams).map { |row| row["id"] }
   end
 
   def place(entry)
@@ -1712,6 +2249,10 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
 
   def correct(golfer, cents, page = seen(golfer))
     patch "/api/v1/golfers/#{golfer.id}/mark_paid", params: { correction: true, payment_amount_cents: cents, amount_typed: true, seen_updated_at: page }.compact, headers: auth_headers, as: :json
+  end
+
+  def correct_team(team, cents)
+    post "/api/v1/registrations/#{team.id}/verify_payment", params: { correction: true, payment_amount_cents: cents, amount_typed: true, seen_updated_at: seen(team) }, headers: auth_headers, as: :json
   end
 
   # The entry's version on the page someone is looking at.

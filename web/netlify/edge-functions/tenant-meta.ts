@@ -1,4 +1,6 @@
+import { getAdminOriginHost, readEnv } from './lib/env.ts';
 import { answerAsset } from './lib/pageAssets.ts';
+import { isCopy } from './lib/searchFiles.ts';
 import {
   isPlatformHost,
   isStaticAssetPath,
@@ -10,9 +12,6 @@ import {
 interface EdgeContext {
   next: () => Promise<Response>;
 }
-
-declare const Netlify: { env?: { get?: (key: string) => string | undefined } } | undefined;
-declare const Deno: { env?: { get?: (key: string) => string | undefined } } | undefined;
 
 const TENANT_CACHE_TTL_MS = 5 * 60 * 1000;
 const TENANT_FETCH_TIMEOUT_MS = 800;
@@ -41,37 +40,9 @@ function setCachedTenantMeta(key: string, value: TenantMetaPayload | null, now: 
   tenantMetaCache.set(key, { value, expiresAt: now + TENANT_CACHE_TTL_MS });
 }
 
-function readEnv(key: string): string | undefined {
-  try {
-    if (typeof Netlify !== 'undefined' && Netlify?.env?.get) {
-      return Netlify.env.get(key);
-    }
-  } catch {
-    // ignore
-  }
-  try {
-    if (typeof Deno !== 'undefined' && Deno?.env?.get) {
-      return Deno.env.get(key);
-    }
-  } catch {
-    // ignore
-  }
-  return undefined;
-}
-
 function getApiOrigin(): string {
   const configured = (readEnv('VITE_API_URL') || readEnv('HAFAGOLF_API_URL') || 'https://hafagolf-api.onrender.com').trim();
   return configured.replace(/\/+$/, '');
-}
-
-function getAdminOriginHost(): string | null {
-  const configured = readEnv('VITE_ADMIN_ORIGIN');
-  if (!configured) return null;
-  try {
-    return new URL(configured).hostname;
-  } catch {
-    return null;
-  }
 }
 
 async function fetchTenantMeta(host: string, explicitOrgSlug: string | null): Promise<TenantMetaPayload | null> {
@@ -126,6 +97,16 @@ async function fetchTenantMeta(host: string, explicitOrgSlug: string | null): Pr
 }
 
 export default async function tenantMeta(request: Request, context: EdgeContext): Promise<Response> {
+  const response = await answer(request, context);
+  if (!isCopy(normalizeHostname(new URL(request.url).hostname))) return response;
+
+  // A copy that is linked from somewhere stays out of search only if the page itself says so.
+  const marked = new Response(response.body, response);
+  marked.headers.set('x-robots-tag', 'noindex');
+  return marked;
+}
+
+async function answer(request: Request, context: EdgeContext): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return context.next();
   }

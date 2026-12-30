@@ -11,12 +11,12 @@ module Api
       before_action :set_tournament_for_index, only: [:index]
       before_action :authorize_tournament_volunteer_or_admin!, only: [:index]
 
-      before_action :set_registration, only: [:show, :update, :verify_payment, :update_payment_status, :assign_group, :sync_raffle_tickets, :refund]
+      before_action :set_registration, only: [:show, :update, :verify_payment, :update_payment_status, :assign_group, :sync_raffle_tickets, :cancel, :refund]
       before_action :authorize_registration_volunteer_or_admin!, only: [:show, :verify_payment]
       before_action :authorize_registration_admin!, only: [:update, :assign_group, :sync_raffle_tickets]
       before_action :authorize_correction!, only: [:update, :verify_payment], if: :correction?
       before_action :authorize_finances!, only: [:update_payment_status]
-      before_action :authorize_registration_org_admin!, only: [:refund]
+      before_action :authorize_registration_org_admin!, only: [:cancel, :refund]
 
       # GET /api/v1/tournaments/:tournament_id/registrations
       def index
@@ -455,8 +455,30 @@ module Api
         }
       end
 
-      # POST /api/v1/registrations/:id/refund
+      # POST /api/v1/registrations/:id/cancel   (seen_updated_at)
+      # Cancels a team as a golfer is cancelled. Money that came in stays on record until it is refunded.
+      def cancel
+        @registration.with_entry_lock do
+          raise PaidAmount::Invalid, "Registration already cancelled" if @registration.cancelled?
+
+          @registration.check_page!(params[:seen_updated_at])
+          @registration.cancel!(admin: current_user, reason: params[:reason].to_s.strip.presence)
+        end
+
+        ActivityLog.log(
+          admin: current_user,
+          action: "registration_cancelled",
+          target: @registration,
+          tournament: @registration.tournament,
+          details: "Cancelled registration for #{@registration.display_team_name}",
+          metadata: { reason: params[:reason].to_s.strip.presence }
+        )
+        render json: { registration: RegistrationSerializer.new(@registration.reload).as_json }
+      end
+
+      # POST /api/v1/registrations/:id/refund   (seen_updated_at, by_hand)
       # Org-admin only. Processes full or partial Stripe/offline refund and reconciles with webhooks.
+      # `by_hand: true` is the event page's button. It only records money the organizer gives back, and never asks Stripe.
       def refund
         organization = nil
         payment_config = nil
@@ -495,6 +517,16 @@ module Api
           return
         end
 
+        # Before anything is asked of Stripe: is this the payment the page showed?
+        by_hand = ActiveModel::Type::Boolean.new.cast(params[:by_hand])
+        with_user_rls_context do
+          shown = Registration.find(@registration.id)
+          shown.with_entry_lock do
+            shown.check_page!(params[:seen_updated_at])
+            shown.check_manual_refund!(params[:seen_updated_at]) if by_hand
+          end
+        end
+
         if @registration.payment_type == "sponsor"
           render json: { error: "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead." }, status: :unprocessable_entity
           return
@@ -520,12 +552,8 @@ module Api
         reason = params[:reason].to_s.strip.presence
         stripe_refund = nil
 
-        if @registration.payment_type == "stripe"
-          if @registration.stripe_payment_intent_id.blank?
-            render json: { error: "Cannot refund Stripe registration without a recorded payment intent." }, status: :unprocessable_entity
-            return
-          end
-
+        # A team that signed up to pay by card can still have paid by hand. That refund is given by hand too.
+        if !by_hand && @registration.payment_type == "stripe" && @registration.card_charged?
           adapter = Payments::Resolver.for(organization, config: payment_config)
 
           if adapter.test_mode? && @registration.stripe_payment_intent_id.start_with?("test_")
@@ -579,7 +607,7 @@ module Api
             operation_key: client_key
           ) do |locked|
             # Stripe keeps its own record of a card payment. Any other refund needs a page that shows the payment as it is now.
-            locked.check_page!(params[:seen_updated_at]) unless stripe_refund
+            locked.check_manual_refund!(params[:seen_updated_at]) unless stripe_refund
           end
         rescue Payments::StripeReconciler::InvalidRefundError => e
           render json: { error: e.message }, status: :unprocessable_entity

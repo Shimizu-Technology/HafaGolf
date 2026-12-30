@@ -79,12 +79,14 @@ class GolferMailer < ApplicationMailer
     )
   end
 
-  # Send refund confirmation email
-  def refund_confirmation_email(golfer)
+  # Send refund confirmation email. `amount_cents` and `refunded_at` are this refund's; the entry keeps the total and the first day.
+  # Without them, as in an email queued before they were sent along, it says what the entry says.
+  def refund_confirmation_email(golfer, amount_cents: nil, refunded_at: nil)
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @refund_amount = golfer.refund_amount_cents.to_f / 100
+    @refund_amount = (amount_cents || golfer.refund_amount_cents).to_f / 100
+    @refunded_at = refunded_at || golfer.refunded_at
     set_org_branding
 
     mail(
@@ -93,11 +95,13 @@ class GolferMailer < ApplicationMailer
     )
   end
 
-  # Send cancellation confirmation email (for non-refund cancellations)
-  def cancellation_email(golfer)
+  # Send cancellation confirmation email (for non-refund cancellations). An email queued before `cancelled_at` was sent
+  # along takes the day from the entry, unless that is a refund's.
+  def cancellation_email(golfer, cancelled_at: nil)
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
+    @cancelled_at = cancelled_at || (golfer.refunded_at unless golfer.money_given_back?) || Time.current
     set_org_branding
 
     mail(

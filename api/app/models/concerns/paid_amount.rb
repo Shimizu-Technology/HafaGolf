@@ -69,18 +69,17 @@ module PaidAmount
     def initialize(due_cents, shown_cents)
       @due_cents = due_cents
       @shown_cents = shown_cents
-      super("The amount is now #{dollars(due_cents)}, not #{dollars(shown_cents)}. Nothing was saved. Check it and confirm again.")
+      super("The amount is now #{PaidAmount.dollars(due_cents)}, not #{PaidAmount.dollars(shown_cents)}. Nothing was saved. Check it and confirm again.")
     end
-
-    private
-
-    def dollars(cents) = "$#{format('%.2f', cents / 100.0)}"
   end
+
+  def self.dollars(cents) = "$#{format('%.2f', cents / 100.0)}"
 
   included do
     validates :payment_amount_cents,
               numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: MOST_CENTS },
               allow_nil: true, if: :will_save_change_to_payment_amount_cents?
+    has_many :card_payments, -> { card_money_kept }, class_name: "PaymentAttempt", inverse_of: false
     before_update :date_the_undone_payment
     after_update :carry_to_linked
     # The one rule for which comps count, in every report: marked paid, and still in the event. See `counted_comp?`.
@@ -152,7 +151,6 @@ module PaidAmount
     with_entry_lock do
       if correction
         check_correction!(typed_cents, seen_updated_at)
-        raise Invalid, PAID_BY_CARD if paid_by_card?
         raise Invalid, COMP_HAS_NO_AMOUNT if comp?
 
         update_columns(payment_amount_cents: typed_cents, updated_at: Time.current)
@@ -217,6 +215,50 @@ module PaidAmount
     raise EntryChanged unless seen_updated_at.to_s.in?([updated_at_in_database.iso8601(3), updated_at_in_database.utc.iso8601(3)])
   end
 
+  # Leaving the event and getting money back share one day, one reason and one person. They are the cancellation's until
+  # money is given back, and the first refund's from then on. The activity log keeps the day and reason of both.
+  def money_given_back? = refund_amount_cents.to_i.positive? || payment_status_in_database == "refunded"
+
+  def cancellation_details(admin, reason)
+    money_given_back? ? {} : { refund_reason: reason, refunded_at: Time.current, refunded_by: admin }
+  end
+
+  def refund_details(admin, reason)
+    { refund_reason: reason.presence || refund_reason, refunded_at: first_refunded_at || Time.current, refunded_by: admin }
+  end
+
+  # Nil when no money was given back yet, even if a cancellation left its day here.
+  def first_refunded_at = (refunded_at if money_given_back?)
+
+  # A refund given by hand. The same for a golfer and a team. Call it in the lock.
+  def check_manual_refund!(seen_updated_at)
+    who = is_a?(Golfer) ? "golfer" : "team"
+    raise Invalid, "This #{who} has already been refunded" if payment_status == "refunded"
+    raise Invalid, "This #{who} paid via Stripe. Use the refund action to process through Stripe." if is_a?(Golfer) && card_charged? && payment_status == "paid"
+    raise Invalid, PAID_BY_CARD if card_payment_on_record? && payment_status == "paid"
+    raise Invalid, COMP_HAS_NO_REFUND if paid_comp?
+
+    check_page!(seen_updated_at)
+    raise Invalid, "This #{who} hasn't paid, so there is nothing to refund" unless payment_status == "paid"
+  end
+
+  # Everything given back to a golfer once this refund by hand is saved: the whole payment, unless the request says less.
+  # Always more than was given back before, and never more than was paid. A team's refund sends only the part given back
+  # this time, and StripeReconciler.apply_admin_refund! checks it against the same two figures. Call it in the lock.
+  def manual_refund_total!(sent)
+    before, paid = given_back_cents, booked_amount_cents
+    raise Invalid, "Nothing was paid for this entry, so there is no money to give back. Cancel it instead." unless paid.positive?
+    raise Invalid, "The whole payment was already given back, so there is nothing left to refund. Cancel the entry instead." if before >= paid
+
+    total = PaidAmount.typed(sent) || paid
+    return total if total > before && total <= paid
+
+    raise Invalid, "The total given back has to be more than #{PaidAmount.dollars(before)} and no more than the #{PaidAmount.dollars(paid)} that was paid."
+  end
+
+  # On either record: the two can differ on a refund from before they were kept in step.
+  def given_back_cents = [self, linked_entry].compact.map { |record| record.refund_amount_cents.to_i }.max
+
   # A correction changes the amount of a payment that is on record, from the page that shows it. It never takes a first
   # payment. Call it in the lock, before assigning anything.
   def check_correction!(cents, seen_updated_at)
@@ -224,6 +266,8 @@ module PaidAmount
 
     check_page!(seen_updated_at)
     raise Invalid, "Type the amount that was paid." if cents.nil?
+    raise Invalid, PAID_BY_CARD if paid_by_card?
+    raise Invalid, "#{PaidAmount.dollars(given_back_cents)} was already given back, so the amount paid can't be less than that." if cents < given_back_cents
   end
 
   # The windows that take a payment are for an entry nobody has paid. Bringing back a refunded one is an edit.
@@ -291,6 +335,14 @@ module PaidAmount
   # Saved only when a card payment went through.
   def card_charged? = stripe_payment_intent_id.present?
 
+  # Any sign of a card payment, on either record of the entry. Then the money goes back in Stripe, never by hand.
+  # A checkout someone opened and left is no payment, and neither is one that was given back in full beside another payment.
+  def card_payment_on_record?
+    [self, linked_entry].compact.any? do |record|
+      record.card_charged? || record.stripe_card_last4.present? || record.stripe_card_brand.present? || record.payment_method == "stripe" || record.card_payments.any?
+    end
+  end
+
   # Only golfers were paid through the old window. See Golfer.
   def filled_in_amount? = false
 
@@ -321,7 +373,8 @@ module PaidAmount
     return if cancelled? == other.cancelled? || !(cancelled? || registration_status_before_last_save == "cancelled")
 
     other.leave_place! if cancelled?
-    other.update_columns(**attributes.slice(*LEAVING_COLUMNS), registration_status: registration_status, updated_at: Time.current)
+    leaving = other.money_given_back? && !money_given_back? ? {} : attributes.slice(*LEAVING_COLUMNS)
+    other.update_columns(**leaving, registration_status: registration_status, updated_at: Time.current)
   rescue ActiveRecord::RecordNotUnique
     # The other record's email signed up again while this entry was cancelled. Nothing is saved on either.
     raise Invalid, EMAIL_TAKEN

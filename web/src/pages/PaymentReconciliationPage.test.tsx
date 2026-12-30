@@ -296,14 +296,16 @@ describe('marking an entry paid by hand', () => {
       { ...cancelled, id: 5, name: 'Cancelled Comp', ...comp },
       { ...cancelled, id: 6, name: 'Cancelled Sponsored', payment_type: 'sponsor', booked_amount_cents: 0 },
       { ...cancelled, id: 8, name: 'Cancelled Zero', payment_amount_cents: 0, booked_amount_cents: 0 },
+      { ...cancelled, id: 9, name: 'Cancelled Part', refund_amount_cents: 1_500 },
     ]);
     expect(mount.textContent).toContain('Registered1');
-    expect(mount.textContent).toContain('Paid1+ 2 cancelled, still marked paid');
+    expect(mount.textContent).toContain('Paid1+ 3 cancelled, still marked paid');
     expect(mount.textContent).toContain('Pending0');
-    expect(mount.textContent).toContain('Revenue$265.00');
+    expect(mount.textContent).toContain('Revenue$330.00');
     await press(/paid teams/i);
     const rows = [...mount.querySelectorAll('tbody tr')].map((row) => row.textContent);
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
+    expect(rows[3]).toMatch(/Cancelled Part.*Cancelled, partly refunded: \$15 of \$65.*\$65\.00/);
     expect(rows[0]).not.toContain('Cancelled');
     expect(rows[1]).toMatch(/Cancelled Paid.*Cancelled, not refunded.*\$65\.00/);
     expect(rows[2]).toMatch(/Cancelled Zero.*Change.*\$0\.00/);
@@ -313,7 +315,7 @@ describe('marking an entry paid by hand', () => {
     expect(mount.textContent).toContain('Total Paid1 teams');
     await press(/export csv/i);
     expect(csv.split('\n').slice(1).map((line) => line.slice(1, -1).split('","')).map((cells) => [cells[0], cells[6], cells[9]]))
-      .toEqual([['Playing', '200.00', ''], ['Cancelled Paid', '65.00', 'Yes'], ['Cancelled Zero', '0.00', 'Yes']]);
+      .toEqual([['Playing', '200.00', ''], ['Cancelled Paid', '65.00', 'Yes'], ['Cancelled Zero', '0.00', 'Yes'], ['Cancelled Part', '65.00', 'Yes']]);
   });
 
   it('says to check the amount when nothing says what is owed, and asks the person to type it', async () => {

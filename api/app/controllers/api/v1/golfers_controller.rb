@@ -375,7 +375,7 @@ module Api
 
         # NON-CRITICAL: Send cancellation email (wrapped in rescue)
         begin
-          GolferMailer.cancellation_email(golfer).deliver_later
+          GolferMailer.cancellation_email(golfer, cancelled_at: Time.current).deliver_later
         rescue StandardError => e
           Rails.logger.error("Failed to send cancellation email: #{e.message}")
         end
@@ -480,13 +480,14 @@ module Api
       def mark_refunded
         golfer = Golfer.find(params[:id])
         reason = params[:reason]
-        refund_amount = nil
+        given_now = nil
         old_group = nil
 
         golfer.with_entry_lock do
           golfer.check_manual_refund!(params[:seen_updated_at])
+          refund_amount = golfer.manual_refund_total!(params[:refund_amount_cents])
+          given_before = golfer.given_back_cents
           old_group = golfer.group
-          refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
           # CRITICAL: Remove from group first (refunded golfers shouldn't hold spots)
           golfer.clear_group_assignment! if old_group.present?
           golfer.release_employee_number!
@@ -496,10 +497,9 @@ module Api
             registration_status: "cancelled",
             payment_status: "refunded",
             refund_amount_cents: refund_amount,
-            refund_reason: reason,
-            refunded_at: Time.current,
-            refunded_by: current_admin
+            **golfer.refund_details(current_admin, reason)
           )
+          given_now = golfer.refund_amount_cents - given_before
         end
 
         # CRITICAL: Return success response FIRST
@@ -521,7 +521,7 @@ module Api
 
         # NON-CRITICAL: Send refund notification email
         begin
-          GolferMailer.refund_confirmation_email(golfer).deliver_later
+          GolferMailer.refund_confirmation_email(golfer, amount_cents: given_now, refunded_at: Time.current).deliver_later
         rescue StandardError => e
           Rails.logger.error("Failed to send refund email: #{e.message}")
         end
@@ -532,8 +532,8 @@ module Api
             admin: current_admin,
             action: 'golfer_refunded',
             target: golfer,
-            details: "Marked #{golfer.name} as refunded (manual) - $#{'%.2f' % (refund_amount.to_i / 100.0)}",
-            metadata: { reason: reason, amount_cents: refund_amount }
+            details: "Marked #{golfer.name} as refunded (manual) - $#{'%.2f' % (given_now / 100.0)} (total refunded: $#{'%.2f' % (golfer.refund_amount_cents / 100.0)})",
+            metadata: { reason: reason, amount_cents: given_now, cumulative_refund_cents: golfer.refund_amount_cents }
           )
         rescue StandardError => e
           Rails.logger.error("Failed to log manual refund activity: #{e.message}")
@@ -603,7 +603,8 @@ module Api
 
         broadcast_golfer_update(golfer)
 
-        render json: golfer
+        # The event page puts this in its row, and offers the payment link by it.
+        render json: GolferSerializer.new(golfer).as_json.merge(can_send_payment_link: golfer.can_send_payment_link?)
       end
 
       # POST /api/v1/golfers/:id/mark_waiver_signed
@@ -1199,7 +1200,7 @@ module Api
 
       # Nothing was changed and nothing is sent. The page can say so.
       def render_already_paid(golfer)
-        render json: GolferSerializer.new(golfer).as_json.merge(already_paid: true)
+        render json: GolferSerializer.new(golfer).as_json.merge(already_paid: true, can_send_payment_link: golfer.can_send_payment_link?)
       end
 
       def authorize_collection_volunteer_access!

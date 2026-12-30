@@ -234,7 +234,7 @@ class RbacAndSecurityHardeningTest < ActionDispatch::IntegrationTest
       @raffle_vol => { event: [], golfers: [], teams: [], groups: nil },
       @golfer_mgr => { event: [], golfers: [], teams: [], groups: nil },
       @checkin_vol => { event: ["11101", "11102"], golfers: [], teams: ["11102"], groups: [] },
-      @coordinator => { event: OWED.first(1) + RECORDED.values_at(0, 1, 3) + ["11102", "22205", "22206"], golfers: ["11101", *RECORDED.first(4)], teams: ["11102", "22205", "22206"], groups: ["11101", *RECORDED.first(4)] }
+      @coordinator => { event: OWED.first(1) + RECORDED.first(4) + ["11102", "22205", "22206"], golfers: ["11101", *RECORDED.first(4)], teams: ["11102", "22205", "22206"], groups: ["11101", *RECORDED.first(4)] }
     }.each do |user, lists|
       lists.each do |list, expected|
         get ENTRY_LISTS[list].call(self), headers: headers_for(user)

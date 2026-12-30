@@ -51,6 +51,38 @@ class PaymentLinkRuleTest < ActionDispatch::IntegrationTest
     agree(entry, "checking", "payment already started")
   end
 
+  # The page shows the saved golfer before its list has loaded again.
+  test "a saved edit says whether a link can be sent now" do
+    entry = golfer(payment_status: "paid", payment_method: "cash")
+    edit = lambda do |**changes|
+      patch "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}/golfers/#{entry.id}",
+            params: { golfer: changes, seen_updated_at: entry.reload.updated_at.as_json }, headers: auth_headers, as: :json
+      assert_response :success
+      saved = response.parsed_body["golfer"] || response.parsed_body
+      assert_equal row(entry).fetch("can_send_payment_link"), saved["can_send_payment_link"]
+      saved["can_send_payment_link"]
+    end
+    assert edit.call(payment_status: "unpaid")
+    assert_not edit.call(registration_status: "waitlist")
+    assert edit.call(registration_status: "confirmed")
+    assert_not edit.call(payment_status: "paid", payment_method: "cash")
+  end
+
+  test "so does every other answer the event page puts in its row" do
+    page = "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}/golfers"
+    says = lambda do |path, entry, **sent|
+      post path, params: { seen_updated_at: entry.reload.updated_at.as_json, **sent }, headers: auth_headers, as: :json
+      assert_response :success, path
+      saved = response.parsed_body["golfer"] || response.parsed_body
+      assert_equal [false, false], [saved["can_send_payment_link"], row(entry)["can_send_payment_link"]], path
+    end
+    entry = golfer
+    2.times { says.call("/api/v1/golfers/#{entry.id}/verify_payment", entry, payment_method: "cash") } # The second is told it was paid already.
+    says.call("#{page}/#{entry.id}/refund", entry)
+    entry = golfer
+    says.call("#{page}/#{entry.id}/cancel", entry)
+  end
+
   test "the event page asks about started payments once, not once for each golfer" do
     3.times { golfer }
     asked = []

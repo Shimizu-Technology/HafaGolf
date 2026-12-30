@@ -23,6 +23,8 @@ class PaymentAttempt < ApplicationRecord
   before_validation { self.idempotency_key ||= "entry-payment-#{SecureRandom.uuid}" }
 
   scope :open, -> { where(status: "open") }
+  # A card payment that came in and hasn't been given back in full.
+  scope :card_money_kept, -> { where(kind: "stripe", status: "paid").where("refunded_cents < COALESCE(paid_amount_cents, 1)") }
   scope :needing_review, -> { where(status: "paid", reviewed_at: nil).where.not(review_reason: nil).where("refunded_cents < COALESCE(paid_amount_cents, 0)") }
 
   # Nobody can pay on its page after this. A checkout from before attempts were kept didn't save its own time.
