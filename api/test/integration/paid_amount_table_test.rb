@@ -1392,6 +1392,52 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a statement finalized when comps still counted as money keeps its figures and payouts, and pays no more until a new version" do
+    skip if recording?
+    @org.organization_payment_config.update!(payment_mode: "platform_collect", processor_provider: "stripe")
+    event(fee: FEE)
+    golfer(payment_status: "paid", payment_type: "stripe", payment_method: "stripe", stripe_payment_intent_id: "pi_statement", payment_amount_cents: FEE)
+    golfer(payment_status: "paid", payment_method: "comp", payment_amount_cents: FEE)
+    path = "/api/v1/tournaments/#{@event.id}/settlement"
+    send_to = ->(door, **sent) { post "#{path}/#{door}", params: sent, headers: auth_headers, as: :json }
+    send_to.call("calculate")
+    assert_response :success
+    send_to.call("finalize")
+    assert_response :success
+    send_to.call("payouts", amount_cents: 1_000, provider: "check")
+    assert_response :created
+    payout = @event.tournament_payouts.sole
+
+    # As the older code saved it: the comp among the money taken by hand, and no word of comps.
+    statement = @event.tournament_settlements.sole
+    breakdown = statement.breakdown_json.except("comps").deep_merge("direct_collected" => { "cash_cents" => FEE })
+    statement.update_columns(breakdown_json: breakdown, source_digest: "saved-by-the-older-code")
+    before = statement.reload.attributes
+
+    get path, headers: auth_headers
+    assert_response :success
+    assert_equal [true, before["organizer_proceeds_cents"], breakdown],
+                 response.parsed_body["settlement"].values_at("ledger_changed_since_calculation", "organizer_proceeds_cents", "breakdown")
+    send_to.call("payouts", amount_cents: 1_000, provider: "check")
+    assert_response :conflict
+    assert_match(/new version/, response.parsed_body["error"])
+
+    # A payout recorded before still goes through.
+    send_to.call("payouts/#{payout.id}/mark_paid")
+    assert_response :success
+    assert_equal "paid", payout.reload.status
+
+    send_to.call("calculate")
+    assert_response :success
+    assert_equal before.except("paid_cents", "payable_cents", "updated_at"), statement.reload.attributes.except("paid_cents", "payable_cents", "updated_at")
+    newer = @event.tournament_settlements.find_by!(version: 2)
+    assert_equal [1, 1_000], [newer.breakdown_json.dig("comps", "count"), newer.paid_cents]
+    send_to.call("finalize")
+    assert_response :success
+    send_to.call("payouts", amount_cents: 1_000, provider: "check")
+    assert_response :created
+  end
+
   test "a comp has no amount to correct or give back, and becomes a payment only through unpaid" do
     skip if recording?
     COMP_ENTRIES.each do |kind, build, path|
