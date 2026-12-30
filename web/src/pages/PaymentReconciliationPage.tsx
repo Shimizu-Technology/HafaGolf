@@ -22,7 +22,7 @@ import { adminEventPath } from '../utils/adminRoutes';
 import { PaymentsToCheck } from '../components/PaymentsToCheck';
 import { ReloadFailed } from '../components/ReloadFailed';
 import { formatDateTime } from '../utils/dates';
-import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, compsText, isComp, isCountedComp, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, partRefund, changedAmount, compsText, isComp, isCountedComp, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -47,6 +47,7 @@ interface Golfer {
   payment_notes: string | null;
   payment_amount_cents: number | null;
   booked_amount_cents?: number;
+  refund_amount_cents?: number | null;
   /** The agreed total, extras included. An older API doesn't send it. */
   amount_due_cents?: number | null;
   /** What the old payment window saved by itself. It isn't in any total until someone says what was paid. */
@@ -624,6 +625,12 @@ export const PaymentReconciliationPage: React.FC = () => {
   const outstanding = owing.reduce((sum, g) => sum + (g.amount_due_cents === undefined ? entryFee : g.amount_due_cents ?? 0), 0);
   const unknownDue = owing.filter((g) => g.amount_due_cents === null).length;
 
+  const cancelledText = (g: Golfer) => {
+    const part = partRefund(g, entryFee);
+    if (part) return `Cancelled, partly refunded: ${part.given}`;
+    return bookedCents(g, entryFee) > 0 ? 'Cancelled, not refunded' : 'Cancelled';
+  };
+
   // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows what they owe, if that is known.
   const csvAmount = (g: Golfer) => {
     const cents = g.payment_status === 'paid' ? bookedCents(g, entryFee)
@@ -903,7 +910,7 @@ export const PaymentReconciliationPage: React.FC = () => {
                               <p className="text-sm text-gray-500">{playersOf(golfer)}</p>
                             )}
                             {golfer.registration_status === 'cancelled' && (
-                              <p className="text-sm font-medium text-amber-700">{bookedCents(golfer, entryFee) > 0 ? 'Cancelled, not refunded' : 'Cancelled'}</p>
+                              <p className="text-sm font-medium text-amber-700">{cancelledText(golfer)}</p>
                             )}
                             <p className="text-xs text-gray-400">{golfer.email}</p>
                             {golfer.payment_type !== 'sponsor' && golfer.payment_method !== 'stripe' && (

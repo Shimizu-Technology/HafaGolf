@@ -16,6 +16,8 @@ interface AdminContextValue {
   isVolunteer: boolean;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  /** Full admin of this organization. The server asks for this, and not a capability, to add, edit, cancel or refund an entry. */
+  isOrgAdmin: boolean;
   isStationOnly: boolean;
   stationMode: 'checkin' | 'raffle' | 'scoring' | null;
   orgRoleLabel: string;
@@ -28,6 +30,7 @@ const AdminContext = createContext<AdminContextValue>({
   isVolunteer: false,
   isAdmin: false,
   isSuperAdmin: false,
+  isOrgAdmin: false,
   isStationOnly: false,
   stationMode: null,
   orgRoleLabel: '',
@@ -40,6 +43,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [currentAdmin, setCurrentAdmin] = useState<Admin | null>(null);
 
   const isSuperAdmin = Boolean(currentAdmin?.is_super_admin || currentAdmin?.role === 'super_admin');
+  const isOrgAdmin = isSuperAdmin || currentAdmin?.org_role === 'admin' || currentAdmin?.org_role === 'org_admin';
   const stationMode = isSuperAdmin ? null : currentAdmin?.station_mode ?? null;
   const isStationOnly = Boolean(!isSuperAdmin && stationMode);
   const isVolunteer = Boolean(
@@ -76,6 +80,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isVolunteer,
         isAdmin,
         isSuperAdmin,
+        isOrgAdmin,
         isStationOnly,
         stationMode,
         orgRoleLabel,

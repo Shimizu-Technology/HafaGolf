@@ -321,8 +321,7 @@ module Payments
 
             attrs = {
               refund_amount_cents: clamped_total,
-              # Cancelling an entry dates it too, so that day is only the refund's when money was already given back.
-              refunded_at: (record.refunded_at if record.refund_amount_cents.to_i.positive?) || refunded_at,
+              refunded_at: first_refunded_at(record) || refunded_at,
               stripe_refund_ids: refund_map
             }
             attrs[:stripe_refund_id] = refund_id if refund_id.present? && record.respond_to?(:stripe_refund_id=)
@@ -1039,7 +1038,11 @@ module Payments
           refund_amount_cents: clamped_total,
           stripe_refund_ids: refund_map
         }
-        attrs[:refunded_at] = record.refunded_at || event_time if clamped_total.positive?
+        if clamped_total.positive?
+          attrs[:refunded_at] = first_refunded_at(record) || event_time
+          # Whoever cancelled the entry before didn't give this money back.
+          attrs[:refunded_by_id] = nil if record.is_a?(PaidAmount) && !record.money_given_back?
+        end
         attrs[:stripe_refund_id] = latest_refund_id if latest_refund_id.present? && record.respond_to?(:stripe_refund_id=)
         if latest_reason.present? && record.respond_to?(:refund_reason=) && record.refund_reason.blank?
           attrs[:refund_reason] = latest_reason
@@ -1072,6 +1075,9 @@ module Payments
 
         attrs
       end
+
+      # Cancelling an entry dates it too, so that day is only the refund's when money was already given back.
+      def first_refunded_at(record) = record.is_a?(PaidAmount) ? record.first_refunded_at : record.refunded_at
 
       def apply_full_refund_side_effects!(record, attrs, clear_group_assignment: true)
         case record

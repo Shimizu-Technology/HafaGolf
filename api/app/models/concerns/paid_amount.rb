@@ -218,6 +218,21 @@ module PaidAmount
     raise EntryChanged unless seen_updated_at.to_s.in?([updated_at_in_database.iso8601(3), updated_at_in_database.utc.iso8601(3)])
   end
 
+  # Leaving the event and getting money back share one day, one reason and one person. They are the cancellation's until
+  # money is given back, and the first refund's from then on. The activity log keeps the day and reason of both.
+  def money_given_back? = refund_amount_cents.to_i.positive? || payment_status_in_database == "refunded"
+
+  def cancellation_details(admin, reason)
+    money_given_back? ? {} : { refund_reason: reason, refunded_at: Time.current, refunded_by: admin }
+  end
+
+  def refund_details(admin, reason)
+    { refund_reason: reason.presence || refund_reason, refunded_at: first_refunded_at || Time.current, refunded_by: admin }
+  end
+
+  # Nil when no money was given back yet, even if a cancellation left its day here.
+  def first_refunded_at = (refunded_at if money_given_back?)
+
   # A refund given by hand. The same for a golfer and a team. Call it in the lock.
   def check_manual_refund!(seen_updated_at)
     who = is_a?(Golfer) ? "golfer" : "team"
@@ -309,7 +324,7 @@ module PaidAmount
   def team_paid_by_card?
     records = [self, linked_entry].compact
     records.any?(Registration) && records.any? do |record|
-      record.card_charged? || record.stripe_card_last4.present? || record.payment_method == "stripe" || record.card_payments.any?
+      record.card_charged? || record.stripe_card_last4.present? || record.stripe_card_brand.present? || record.payment_method == "stripe" || record.card_payments.any?
     end
   end
 
@@ -343,7 +358,8 @@ module PaidAmount
     return if cancelled? == other.cancelled? || !(cancelled? || registration_status_before_last_save == "cancelled")
 
     other.leave_place! if cancelled?
-    other.update_columns(**attributes.slice(*LEAVING_COLUMNS), registration_status: registration_status, updated_at: Time.current)
+    leaving = other.money_given_back? && !money_given_back? ? {} : attributes.slice(*LEAVING_COLUMNS)
+    other.update_columns(**leaving, registration_status: registration_status, updated_at: Time.current)
   rescue ActiveRecord::RecordNotUnique
     # The other record's email signed up again while this entry was cancelled. Nothing is saved on either.
     raise Invalid, EMAIL_TAKEN

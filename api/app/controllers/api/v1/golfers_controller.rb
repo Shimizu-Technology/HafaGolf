@@ -487,9 +487,7 @@ module Api
             registration_status: "cancelled",
             payment_status: "refunded",
             refund_amount_cents: refund_amount,
-            refund_reason: reason,
-            refunded_at: Time.current,
-            refunded_by: current_admin
+            **golfer.refund_details(current_admin, reason)
           )
         end
 

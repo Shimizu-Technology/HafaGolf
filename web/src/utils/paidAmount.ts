@@ -44,6 +44,8 @@ interface PaidRow {
   /** What every report counts. An older API doesn't send it. */
   booked_amount_cents?: number | null;
   payment_amount_cents?: number | null;
+  /** What was already given back. An older API doesn't send it, and only people who see the finances get it. */
+  refund_amount_cents?: number | null;
   payment_method?: string | null;
   payment_type?: string | null;
 }
@@ -66,6 +68,14 @@ export function bookedCents(row: PaidRow, entryFeeCents = 0): number {
 
 /** Money came in for this entry and is still on record, so it can be given back. A comp or a sponsored entry has none. */
 export const hasMoneyOnRecord = (row: PaidRow & { payment_status?: string | null }) => row.payment_status === 'paid' && bookedCents(row) > 0;
+
+/** "$50 of $200", when a part of a payment was given back. Reports still count the whole payment, and the refund beside it. */
+export function partRefund(row: PaidRow & { payment_status?: string | null }, entryFeeCents = 0) {
+  const paid = bookedCents(row, entryFeeCents);
+  const back = row.refund_amount_cents ?? 0;
+  if (row.payment_status !== 'paid' || back <= 0 || back >= paid) return null;
+  return { given: `${formatUsdFromCents(back)} of ${formatUsdFromCents(paid)}`, left: formatUsdFromCents(paid - back) };
+}
 
 export const PAID_BY_CARD = 'Paid by card. Refund it in Stripe.';
 

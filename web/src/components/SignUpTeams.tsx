@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { hasMoneyOnRecord, PAID_BY_CARD } from '../utils/paidAmount';
+import { hasMoneyOnRecord, PAID_BY_CARD, partRefund } from '../utils/paidAmount';
 
 export interface SignUpTeam {
   id: number;
@@ -11,6 +11,7 @@ export interface SignUpTeam {
   payment_type?: string | null;
   payment_method?: string | null;
   booked_amount_cents?: number | null;
+  refund_amount_cents?: number | null;
   card_charged?: boolean;
   updated_at?: string;
 }
@@ -20,6 +21,8 @@ const STATUS: Record<string, string> = { confirmed: 'Confirmed', waitlist: 'Wait
 function paymentText(team: SignUpTeam) {
   if (team.payment_status === 'refunded') return 'Refunded';
   if (team.payment_status !== 'paid') return 'Not paid';
+  const part = partRefund(team);
+  if (part) return `Partly refunded: ${part.given}`;
   return team.registration_status === 'cancelled' && hasMoneyOnRecord(team) ? 'Not refunded' : 'Paid';
 }
 
@@ -28,11 +31,13 @@ interface Props {
   paymentsPath: string;
   /** The step being saved, such as "cancel-registrations/4". Nothing else can be pressed meanwhile. */
   busy: string | null;
+  /** Whether this person may cancel and refund. The server refuses everyone else. */
+  canLeave: boolean;
   onLeave: (step: 'cancel' | 'refund', team: SignUpTeam) => void;
 }
 
 /** Teams from the sign-up form. The event's totals count them, so they are listed next to the golfers. */
-export function SignUpTeams({ teams, paymentsPath, busy, onLeave }: Props) {
+export function SignUpTeams({ teams, paymentsPath, busy, canLeave, onLeave }: Props) {
   if (teams.length === 0) return null;
 
   return (
@@ -67,7 +72,7 @@ export function SignUpTeams({ teams, paymentsPath, busy, onLeave }: Props) {
                   <span className={`block font-medium ${payment === 'Paid' ? 'text-green-700' : 'text-amber-700'}`}>{payment}</span>
                 </p>
               </div>
-              {(paid || team.registration_status !== 'cancelled') && (
+              {canLeave && (paid || team.registration_status !== 'cancelled') && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {/* An older API doesn't say whether it was a card, so nothing is offered then. */}
                   {paid && team.card_charged === false && button('refund', 'Refund', 'Processing...', 'border-amber-300 text-amber-800 hover:bg-amber-50')}

@@ -460,9 +460,7 @@ class Golfer < ApplicationRecord
       release_employee_number!
       assign_attributes(
         registration_status: "cancelled",
-        refund_reason: reason,
-        refunded_at: Time.current,
-        refunded_by: admin
+        **cancellation_details(admin, reason)
       )
       save!(validate: false)
     end

@@ -13,6 +13,7 @@
       "checked_in_at": null,
       "created_at": "2027-01-02T03:04:05.678+10:00",
       "card_charged": false,
+      "card_refundable": false,
       "updated_at": "2027-01-02T03:04:05.678+10:00",
       "paid_at": "2027-01-02T03:04:05.678+10:00",
       "payment_verified_by_name": null,
@@ -35,6 +36,7 @@
       "is_employee": false,
       "employee_number_record_id": null,
       "payment_amount_cents": 8000,
+      "refund_amount_cents": null,
       "last_name": "Player",
       "waiver_signed": true,
       "employee_number": null,
@@ -73,6 +75,7 @@
         "Sample Player"
       ],
       "payment_amount_cents": 20000,
+      "refund_amount_cents": null,
       "booked_amount_cents": 20000
     }
   ]

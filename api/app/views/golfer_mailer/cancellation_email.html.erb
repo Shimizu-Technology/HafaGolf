@@ -51,7 +51,7 @@
                       </tr>
                       <tr>
                         <td style="padding: 5px 0; color: #718096; font-size: 14px;">Date:</td>
-                        <td style="padding: 5px 0; color: #2d3748; font-size: 14px; font-weight: 500;"><%= @golfer.refunded_at&.in_time_zone('Pacific/Guam')&.strftime('%B %d, %Y at %I:%M %p') || Time.current.in_time_zone('Pacific/Guam').strftime('%B %d, %Y at %I:%M %p') %></td>
+                        <td style="padding: 5px 0; color: #2d3748; font-size: 14px; font-weight: 500;"><%= (@golfer.refunded_at unless @golfer.money_given_back?)&.in_time_zone('Pacific/Guam')&.strftime('%B %d, %Y at %I:%M %p') || Time.current.in_time_zone('Pacific/Guam').strftime('%B %d, %Y at %I:%M %p') %></td>
                       </tr>
                     </table>
                   </td>

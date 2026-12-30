@@ -658,8 +658,8 @@ module Api
         amounts_view = EntryAmounts.view_for(current_user, tournament)
         can_view_finances = amounts_view == :all
 
-        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, golfer_add_ons: :tournament_add_on,
-                                              registration: [:tournament, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
+        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, :card_payments, golfer_add_ons: :tournament_add_on,
+                                              registration: [:tournament, :card_payments, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
 
         # Teams from the sign-up form. They count with the golfers, and are listed for taking their payment.
         teams = tournament.registrations.without_golfer.includes(:tournament, :team_members, :card_payments, :golfer_add_ons, :employee_number_record).order(created_at: :desc).to_a
@@ -728,7 +728,7 @@ module Api
           :waiver_accepted_at, :raffle_tickets_requested,
           :is_employee, :employee_number_record_id
         ]
-        golfer_fields << :payment_amount_cents if can_view_finances
+        golfer_fields.push(:payment_amount_cents, :refund_amount_cents) if can_view_finances
 
         render json: {
           tournament: TournamentSerializer.new(tournament).as_json,
@@ -742,7 +742,9 @@ module Api
               "starting_hole_description" => g.group&.starting_hole_description,
               "sponsor_display_name" => g.sponsor_name.presence || g.sponsor&.name,
               "add_ons_summary" => g.add_ons_summary,
-              "card_charged" => g.card_charged?,
+              "card_charged" => g.card_charged? || g.team_paid_by_card?,
+              # Only a card payment on the golfer's own record can be refunded from this page.
+              "card_refundable" => g.can_refund?,
               "add_ons" => g.add_ons_breakdown(include_prices: can_view_finances)
             )
             if can_view_finances
@@ -761,6 +763,7 @@ module Api
                                       :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at, :updated_at])
                       .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name), "card_charged" => team.team_paid_by_card?,
                              "amount_due_cents" => team.amount_due_cents, "payment_amount_cents" => team.payment_amount_cents,
+                             "refund_amount_cents" => team.refund_amount_cents,
                              "booked_amount_cents" => team.booked_amount_cents)
             # The key for what it owes is always there. See the golfers above.
             { "amount_due_cents" => nil }.merge(EntryAmounts.visible(row.symbolize_keys, amounts_view).stringify_keys)
@@ -992,6 +995,9 @@ module Api
 
         reason = params[:reason]
 
+        # The page may show another payment than the one on record now. Then nothing is asked of Stripe either.
+        golfer.with_entry_lock { golfer.check_page!(params[:seen_updated_at]) } if params.key?(:seen_updated_at)
+
         # A golfer who signed up to pay by card can still have paid by hand. That refund is given by hand too.
         if golfer.payment_type == 'stripe' && golfer.card_charged?
           if golfer.refunded?
@@ -1050,9 +1056,7 @@ module Api
               registration_status: 'cancelled',
               payment_status: 'refunded',
               refund_amount_cents: refund_amount,
-              refund_reason: reason,
-              refunded_at: Time.current,
-              refunded_by: current_admin
+              **golfer.refund_details(current_admin, reason)
             )
 
             response_payload = {

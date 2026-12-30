@@ -733,7 +733,7 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     fake_ref_1 = Struct.new(:id, :amount, :status).new("re_reg_1", 10_000, "succeeded")
     with_singleton_method(Stripe::Refund, :create, ->(_params, _opts = {}) { fake_ref_1 }) do
       stub_clerk_user(@admin_a) do
-        post "/api/v1/registrations/#{reg.id}/refund", params: { amount_cents: 10_000, reason: "one player dropped" }, headers: auth_headers_for(@admin_a), as: :json
+        post "/api/v1/registrations/#{reg.id}/refund", params: { amount_cents: 10_000, reason: "one player dropped", seen_updated_at: reg.reload.updated_at }, headers: auth_headers_for(@admin_a), as: :json
         assert_response :ok
       end
     end
@@ -1850,7 +1850,7 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
 
     stub_clerk_user(@admin_a) do
       post "/api/v1/registrations/#{sponsor_reg.id}/refund",
-           params: { reason: "accidental refund" },
+           params: { reason: "accidental refund", seen_updated_at: sponsor_reg.reload.updated_at },
            headers: auth_headers_for(@admin_a),
            as: :json
       assert_response :unprocessable_entity

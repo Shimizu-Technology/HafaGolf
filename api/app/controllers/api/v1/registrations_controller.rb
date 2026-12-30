@@ -470,13 +470,15 @@ module Api
           action: "registration_cancelled",
           target: @registration,
           tournament: @registration.tournament,
-          details: "Cancelled registration for #{@registration.display_team_name}"
+          details: "Cancelled registration for #{@registration.display_team_name}",
+          metadata: { reason: params[:reason].to_s.strip.presence }
         )
         render json: { registration: RegistrationSerializer.new(@registration.reload).as_json }
       end
 
-      # POST /api/v1/registrations/:id/refund
+      # POST /api/v1/registrations/:id/refund   (seen_updated_at, by_hand)
       # Org-admin only. Processes full or partial Stripe/offline refund and reconciles with webhooks.
+      # `by_hand: true` is the event page's button. It only records money the organizer gives back, and never asks Stripe.
       def refund
         organization = nil
         payment_config = nil
@@ -515,6 +517,16 @@ module Api
           return
         end
 
+        # Before anything is asked of Stripe: is this the payment the page showed?
+        by_hand = ActiveModel::Type::Boolean.new.cast(params[:by_hand])
+        with_user_rls_context do
+          shown = Registration.find(@registration.id)
+          shown.with_entry_lock do
+            shown.check_page!(params[:seen_updated_at])
+            shown.check_manual_refund!(params[:seen_updated_at]) if by_hand
+          end
+        end
+
         if @registration.payment_type == "sponsor"
           render json: { error: "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead." }, status: :unprocessable_entity
           return
@@ -541,7 +553,7 @@ module Api
         stripe_refund = nil
 
         # A team that signed up to pay by card can still have paid by hand. That refund is given by hand too.
-        if @registration.payment_type == "stripe" && @registration.card_charged?
+        if !by_hand && @registration.payment_type == "stripe" && @registration.card_charged?
           adapter = Payments::Resolver.for(organization, config: payment_config)
 
           if adapter.test_mode? && @registration.stripe_payment_intent_id.start_with?("test_")

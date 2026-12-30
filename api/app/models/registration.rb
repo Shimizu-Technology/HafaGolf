@@ -230,9 +230,7 @@ class Registration < ApplicationRecord
       assign_attributes(
         group_id: nil,
         registration_status: "cancelled",
-        refund_reason: reason,
-        refunded_at: Time.current,
-        refunded_by: admin
+        **cancellation_details(admin, reason)
       )
       save!(validate: false) # As for a golfer: a rule changed since they signed up doesn't keep them in the event.
       release_claimed_employee_numbers!
