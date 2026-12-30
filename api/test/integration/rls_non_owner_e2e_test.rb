@@ -109,10 +109,13 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
 
       ActivityLog.where(tournament_id: t_ids).delete_all if t_ids.any?
       ActivityLog.where(organization_id: o_ids).delete_all if o_ids.any?
+      OrganizationPaymentConfig.where(organization_id: o_ids).delete_all if o_ids.any?
       Donation.where(tournament_id: t_ids).delete_all if t_ids.any?
       SponsorSlot.where(sponsor_id: Sponsor.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
       Sponsor.where(tournament_id: t_ids).delete_all if t_ids.any?
       SponsorTier.where(tournament_id: t_ids).delete_all if t_ids.any?
+      GolferAddOn.where(registration_id: Registration.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
+      TournamentAddOn.where(tournament_id: t_ids).delete_all if t_ids.any?
       TeamMember.where(registration_id: Registration.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
       Registration.where(tournament_id: t_ids).delete_all if t_ids.any?
       MessageDelivery.where(organization_id: o_ids).delete_all if o_ids.any?
@@ -183,6 +186,69 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
         assert_equal @ticket_a.id, @prize_a.winning_ticket_id
       end
     end
+  end
+
+  test "a saved entry with add-ons is found again under non-owner RLS, and only on its own organization" do
+    add_on = TenantContext.with_organization(@org_a) do
+      @tournament_a.tournament_add_ons.create!(name: "Mulligan", price_cents: 1_000, max_quantity_per_order: 5, active: true)
+    end
+    entry = {
+      waiver_accepted: true,
+      registration: {
+        payment_type: "pay_on_day",
+        team_members: (1..4).map { |n| { name: "Sample Player #{n}", email: "sample-#{n}@example.com", phone: "+1671555014#{n}", waiver_accepted: true } }
+      },
+      add_ons: [{ add_on_id: add_on.id, quantity: 1 }],
+      entry_for: "field"
+    }
+
+    with_non_owner_role do
+      path = "/api/v1/tournaments/#{@tournament_a.id}/registrations"
+      post path, params: entry.merge(expected_total_cents: 1), headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+      assert_response :conflict, response.body
+      total = JSON.parse(response.body).dig("quote", "total_cents")
+
+      post path, params: entry.merge(expected_total_cents: total), headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+      assert_response :created, response.body
+      token = JSON.parse(response.body).dig("registration", "payment_token")
+
+      post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+      assert_response :success, response.body
+      assert_equal total, JSON.parse(response.body).dig("registration", "payment_amount_cents")
+      assert_equal "1× Mulligan", JSON.parse(response.body).dig("registration", "add_ons_summary")
+
+      # A started checkout is asked about with this organization's own settings, read inside its scope.
+      # Without them there is no processor to ask, so payment is not offered.
+      TenantContext.with_organization(@org_a) { Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_started") }
+      assert_equal "checking", resumed_state(path, token)
+
+      TenantContext.with_organization(@org_a) do
+        OrganizationPaymentConfig.create!(organization: @org_a, payment_mode: "client_processor", processor_provider: "stripe", test_mode: false,
+                                          encrypted_public_key: "pk_live_rls_a", encrypted_secret_key: "sk_live_rls_a", encrypted_webhook_secret: "whsec_rls_a")
+      end
+      assert_equal "unpaid", resumed_state(path, token, checkout: ["open", "unpaid"])
+      assert_equal "checking", resumed_state(path, token, checkout: ["complete", "paid"])
+
+      post "/api/v1/tournaments/#{@tournament_b.id}/registrations/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
+      assert_response :not_found
+      post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
+      assert_response :not_found
+    end
+  end
+
+  # What the reload says. `checkout` is what the stubbed processor answers, and only to this organization's key.
+  def resumed_state(path, token, checkout: nil)
+    original = Stripe::Checkout::Session.method(:retrieve)
+    Stripe::Checkout::Session.define_singleton_method(:retrieve) do |id, opts = {}|
+      raise Stripe::AuthenticationError, "not this organization's key" unless checkout && opts[:api_key] == "sk_live_rls_a"
+
+      Struct.new(:id, :status, :payment_status).new(id, *checkout)
+    end
+    post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+    assert_response :success, response.body
+    JSON.parse(response.body)["state"]
+  ensure
+    Stripe::Checkout::Session.define_singleton_method(:retrieve, original)
   end
 
   test "refund endpoints and sponsor tier fallback execute cleanly under non-owner RLS while blocking cross-org admins" do
@@ -257,7 +323,7 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
       assert_response :ok, "Donation refund failed under non-owner RLS: #{response.body}"
 
       post "/api/v1/registrations/#{registration_a.id}/refund",
-           params: { reason: "rls check" }, headers: auth_headers_for(@admin_a), as: :json
+           params: { reason: "rls check", seen_updated_at: registration_a.updated_at }, headers: auth_headers_for(@admin_a), as: :json
       assert_response :ok, "Registration refund failed under non-owner RLS: #{response.body}"
 
       post "/api/v1/tournaments/#{@tournament_a.id}/sponsors/#{sponsor_a.id}/refund",
@@ -265,6 +331,28 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
       assert_response :ok, "Sponsor refund with tier fallback failed under non-owner RLS: #{response.body}"
       assert_equal 50_000, JSON.parse(response.body).dig("refund", "amount_cents")
     end
+  end
+
+  test "a paid team saved without an amount is refunded at its price, extras included, under non-owner RLS" do
+    team = TenantContext.with_platform_access do
+      item = @tournament_a.tournament_add_ons.create!(organization: @org_a, name: "Mulligan", price_cents: 2_000, max_quantity_per_order: 5, active: true)
+      registration = @tournament_a.registrations.new(
+        organization: @org_a, team_name: "Older Team", contact_name: "Sample Captain", contact_email: "older@example.com",
+        payment_type: "pay_on_day", payment_method: "cash", payment_status: "paid", registration_status: "confirmed", paid_at: 10.minutes.ago
+      )
+      registration.save!(validate: false)
+      registration.golfer_add_ons.create!(organization: @org_a, tournament: @tournament_a, tournament_add_on: item, quantity: 1, unit_price_cents: 2_000)
+      registration.update_columns(payment_amount_cents: nil)
+      registration.reload
+    end
+    price = TenantContext.with_platform_access { team.expected_entry_fee_cents + 2_000 }
+
+    with_non_owner_role do
+      post "/api/v1/registrations/#{team.id}/refund", params: { seen_updated_at: team.updated_at }, headers: auth_headers_for(@admin_a), as: :json
+      assert_response :ok, response.body
+      assert_equal [price, true], response.parsed_body["refund"].values_at("amount_cents", "full_refund")
+    end
+    assert_operator price, :>=, 14_500
   end
 
   private

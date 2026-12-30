@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
 class RegistrationSerializer < ActiveModel::Serializer
+  prepend EntryAmounts::Row
+
   attributes :id, :organization_id, :tournament_id, :group_id, :sponsor_id, :golfer_id,
              :team_name, :display_team_name, :team_category,
              :registration_source, :registration_status,
              :contact_name, :contact_email, :contact_phone, :company, :notes,
-             :payment_type, :payment_status, :payment_method, :payment_amount_cents,
+             :payment_type, :payment_status, :payment_method, :payment_amount_cents, :amount_due_cents,
              :expected_entry_fee_cents, :is_employee, :employee_number,
              :paid_at, :payment_verified_at, :payment_verified_by_id, :payment_verified_by_name,
              :payment_token, :receipt_number, :payment_notes,
@@ -16,9 +18,7 @@ class RegistrationSerializer < ActiveModel::Serializer
              :player_count, :checked_in_count, :all_checked_in, :partially_checked_in,
              :starting_position_label, :starting_hole_description,
              :team_members,
-             :created_at, :updated_at
-
-  attribute :add_ons_total_cents, if: :include_add_on_prices?
+             :add_ons_total_cents, :created_at, :updated_at
 
   def display_team_name
     object.display_team_name
@@ -69,13 +69,7 @@ class RegistrationSerializer < ActiveModel::Serializer
   end
 
   def add_ons
-    object.add_ons_breakdown(include_prices: include_add_on_prices?)
-  end
-
-  def include_add_on_prices?
-    return true unless instance_options.key?(:include_add_on_prices)
-
-    instance_options[:include_add_on_prices] == true
+    object.add_ons_breakdown
   end
 
   def team_members

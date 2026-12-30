@@ -162,6 +162,8 @@ export interface Registration {
   payment_status: 'unpaid' | 'pending' | 'paid' | 'refunded' | null;
   payment_method: string | null;
   payment_amount_cents: number | null;
+  /** What the team owes, extras included. Null when nothing says. An older API doesn't send it. */
+  amount_due_cents?: number | null;
   expected_entry_fee_cents?: number | null;
   is_employee?: boolean;
   employee_number?: string | null;
@@ -226,12 +228,46 @@ export interface CreateRegistrationPayload {
   employee_number?: string;
   organization_slug?: string;
   add_ons?: Array<{ add_on_id: number; quantity: number }>;
+  /** What the golfer agreed to. If it is no longer true the API saves nothing and answers 409. */
+  entry_for?: 'field' | 'waitlist';
+  expected_total_cents?: number;
 }
 
 export interface CreateRegistrationResponse {
+  /** What checkout will charge. Missing from an older API, which may work it out again. */
+  amount_due_cents?: number;
   registration: Registration;
   capacity_summary: CapacitySummary;
   message: string;
+}
+
+export interface RegistrationQuote {
+  entry_fee_cents: number;
+  add_ons_total_cents: number;
+  total_cents: number;
+}
+
+/** The body of a 409 from sign-up: what would have been saved instead. */
+export interface RegistrationConflict {
+  code: 'spot_available' | 'waitlist_only' | 'total_changed';
+  quote: RegistrationQuote;
+  capacity_summary: CapacitySummary;
+}
+
+/** The parts of a saved entry the sign-up page needs. No contact details. */
+export type SavedEntry = Pick<Registration, 'id' | 'registration_status' | 'payment_status' | 'payment_amount_cents' | 'payment_token' | 'display_team_name'>
+  & Partial<Pick<Registration, 'contact_name' | 'contact_email' | 'contact_phone' | 'add_ons_summary'>>
+  & { team_members?: Array<{ name: string; position: number }>; amount_due_cents?: number };
+
+/** `checking`: a payment was started and nobody has confirmed whether it went through. */
+export type SavedEntryState = 'unpaid' | 'checking' | 'paid' | 'waitlist' | 'closed' | 'cancelled';
+
+/** An answer from the API that wasn't a success, with its status and body. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly body: Record<string, unknown> = {}) {
+    super(message);
+    this.name = 'ApiError';
+  }
 }
 
 // Types for API responses
@@ -478,6 +514,10 @@ export interface Golfer {
   employee_number: string | null;
   employee_number_record_id?: number | null;
   expected_entry_fee_cents?: number | null;
+  /** What the entry owes, extras included. Null when it is paid and the reader can't see finances. An older API doesn't send it. */
+  amount_due_cents?: number | null;
+  /** What every report counts for a paid entry. */
+  booked_amount_cents?: number;
   // Payment link
   payment_token: string | null;
   // Sponsor fields
@@ -992,7 +1032,7 @@ export class ApiClient {
         error.error ||        // Single error format: { error: "message" }
         error.message ||      // Generic format: { message: "message" }
         'Request failed';
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, response.status, error);
     }
 
     // Handle 204 No Content
@@ -1338,13 +1378,6 @@ export class ApiClient {
     });
   }
 
-  async updatePaymentStatus(id: number, paymentStatus: 'paid' | 'unpaid'): Promise<Golfer> {
-    return this.request(`/api/v1/golfers/${id}/update_payment_status`, {
-      method: 'POST',
-      body: JSON.stringify({ payment_status: paymentStatus }),
-    });
-  }
-
   async cancelGolfer(id: number, reason?: string): Promise<Golfer> {
     return this.request(`/api/v1/golfers/${id}/cancel`, {
       method: 'POST',
@@ -1421,6 +1454,7 @@ export class ApiClient {
     tournament: { id: number; name: string; event_date: string };
     entry_fee_cents: number;
     entry_fee_dollars: number;
+    amount_lines?: Array<{ kind: 'entry' | 'extra'; name: string; quantity: number; total_cents: number }>;
   }> {
     return this.request(`/api/v1/payment_links/${token}`, {}, false);
   }
@@ -1576,10 +1610,11 @@ export class ApiClient {
   }
 
   // Checkout / Stripe (keyed on golfer-bound cryptographic payment_token)
-  async createCheckoutSession(paymentToken: string): Promise<CheckoutSession> {
+  // `expectedAmountCents` is the amount on the Pay button. The API answers 409 if it is not the amount due.
+  async createCheckoutSession(paymentToken: string, expectedAmountCents?: number): Promise<CheckoutSession> {
     return this.request('/api/v1/checkout', {
       method: 'POST',
-      body: JSON.stringify({ payment_token: paymentToken }),
+      body: JSON.stringify({ payment_token: paymentToken, expected_amount_cents: expectedAmountCents }),
     }, false);
   }
 
@@ -1601,10 +1636,10 @@ export class ApiClient {
     }, false);
   }
 
-  async createSwipeSimpleCheckout(paymentToken: string): Promise<{ redirect_url: string }> {
+  async createSwipeSimpleCheckout(paymentToken: string, expectedAmountCents?: number): Promise<{ redirect_url: string }> {
     return this.request('/api/v1/checkout/swipe_simple', {
       method: 'POST',
-      body: JSON.stringify({ payment_token: paymentToken }),
+      body: JSON.stringify({ payment_token: paymentToken, expected_amount_cents: expectedAmountCents }),
     }, false);
   }
 
@@ -1850,6 +1885,14 @@ export class ApiClient {
     return this.request(`/api/v1/tournaments/${tournamentId}/registrations`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    }, false);
+  }
+
+  /** Finds a saved entry again by its own token, within its event only. */
+  async resumeRegistration(tournamentId: number, paymentToken: string, organizationSlug: string): Promise<{ state: SavedEntryState; registration: SavedEntry }> {
+    return this.request(`/api/v1/tournaments/${tournamentId}/registrations/resume`, {
+      method: 'POST',
+      body: JSON.stringify({ payment_token: paymentToken, organization_slug: organizationSlug }),
     }, false);
   }
 

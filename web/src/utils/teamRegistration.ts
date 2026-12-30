@@ -310,6 +310,8 @@ export function buildRegistrationPayload(
     isEmployee?: boolean;
     employeeNumber?: string;
     addOns?: Array<{ add_on_id: number; quantity: number }>;
+    entryFor?: 'field' | 'waitlist';
+    expectedTotalCents?: number;
   }
 ): CreateRegistrationPayload {
   const captain = state.players[0];
@@ -352,6 +354,8 @@ export function buildRegistrationPayload(
       ? { is_employee: true, employee_number: options.employeeNumber }
       : {}),
     ...(options?.addOns && options.addOns.length > 0 ? { add_ons: options.addOns } : {}),
+    ...(options?.entryFor ? { entry_for: options.entryFor } : {}),
+    ...(options?.expectedTotalCents != null ? { expected_total_cents: options.expectedTotalCents } : {}),
     organization_slug: options?.organizationSlug,
   };
 }

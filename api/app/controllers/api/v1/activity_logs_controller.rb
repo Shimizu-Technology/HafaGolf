@@ -8,7 +8,7 @@ module Api
       # GET /api/v1/activity_logs
       def index
         accessible_tournaments = activity_log_tournaments
-        logs = ActivityLog.recent.includes(:user, :tournament)
+        logs = ActivityLog.recent.includes(:user, :organization, tournament: :organization)
 
         if params[:tournament_id].present?
           tournament = Tournament.find(params[:tournament_id])
@@ -103,7 +103,7 @@ module Api
 
         logs = logs
           .recent
-          .includes(:user)
+          .includes(:user, :organization, tournament: :organization)
           .limit(20)
 
         render json: {

@@ -7,6 +7,7 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :tenant_host
   attribute :user
   attribute :tournament
+  attribute :amount_views # See EntryAmounts.
 
   def organization=(org)
     super

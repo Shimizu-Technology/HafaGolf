@@ -11,6 +11,11 @@ module Api
       rescue_from ActiveRecord::RecordInvalid, with: :record_invalid
       rescue_from ActionController::ParameterMissing, with: :parameter_missing
       rescue_from ArgumentError, with: :bad_request_error
+      rescue_from PaidAmount::Invalid, with: :amount_not_accepted
+      rescue_from PaidAmount::PageOutdated, with: :payment_page_outdated
+      rescue_from PaidAmount::Changed, with: :amount_changed
+      rescue_from PaidAmount::Unknown, with: :amount_to_check
+      rescue_from PaidAmount::EntryChanged, with: :entry_changed
 
       private
 
@@ -71,6 +76,61 @@ module Api
           status: :bad_request,
           code: 'BAD_REQUEST'
         )
+      end
+
+      # The amount an organizer typed. Every way to mark an entry paid by hand reads it here.
+      # It counts only if the page says a person typed it. Pages from before that sent $300 nobody typed.
+      def typed_amount_cents
+        cents = PaidAmount.typed(params[:payment_amount_cents])
+        raise PaidAmount::PageOutdated if cents && !ActiveModel::Type::Boolean.new.cast(params[:amount_typed])
+
+        cents
+      end
+
+      # What an organizer is told after setting a paid golfer back to unpaid. Nil if this save didn't do that.
+      # The price agreed before the payment isn't kept, so it names the figure, if there is one, and asks them to check.
+      def owes_again_message(golfer)
+        return unless golfer.saved_change_to_payment_status? && golfer.payment_status == "unpaid" && golfer.payment_status_before_last_save == "paid"
+
+        dollars = ->(cents) { "$#{format('%.2f', cents / 100.0)}" }
+        due = golfer.amount_due_cents
+        taken = golfer.payment_amount_cents
+        by_hand = "take the payment yourself and type the amount."
+        undone = " The #{dollars.(taken)} recorded before no longer counts." if taken && taken != due
+        return "#{golfer.name} is unpaid again.#{undone} Check the amount: what it owes isn't known, so it can't be paid online. To record it, #{by_hand}" if due.nil?
+
+        why = golfer.registration ? "the price saved with its team registration" : "what the event charges today"
+        message = "#{golfer.name} is unpaid again and owes #{dollars.(due)}, #{why}.#{undone}"
+        return message if golfer.registration || undone.nil?
+
+        "#{message} If another price was agreed, don't send a payment link: #{by_hand}"
+      end
+
+      # What the window showed as owed, when nobody typed another amount.
+      def shown_amount_cents
+        PaidAmount.typed(params[:shown_amount_cents])
+      end
+
+      def amount_not_accepted(exception)
+        render json: { error: exception.message, errors: [exception.message], code: "invalid_amount" }, status: :unprocessable_entity
+      end
+
+      def payment_page_outdated
+        message = "This page is out of date, so nothing was saved. Reload it, then record the payment again."
+        render json: { error: message, errors: [message], code: "page_outdated" }, status: :conflict
+      end
+
+      def amount_to_check(exception)
+        render json: { error: exception.message, errors: [exception.message], code: "amount_to_check" }, status: :unprocessable_entity
+      end
+
+      def entry_changed
+        message = "This entry changed after the page was opened, so nothing was saved. Reload the page and look at its payment again."
+        render json: { error: message, errors: [message], code: "page_outdated" }, status: :conflict
+      end
+
+      def amount_changed(exception)
+        render json: { error: exception.message, errors: [exception.message], code: "amount_changed", amount_due_cents: exception.due_cents }, status: :conflict
       end
 
       def internal_server_error(exception)

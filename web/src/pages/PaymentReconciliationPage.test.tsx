@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OrganizationProvider } from '../components/OrganizationProvider';
+import { PaymentReconciliationPage } from './PaymentReconciliationPage';
+import { api } from '../services/api';
+import toast from 'react-hot-toast';
+import { useOrganizationStore } from '../stores/organizationStore';
+
+const mocks = vi.hoisted(() => ({ getToken: async () => 'test-session' }));
+vi.mock('../hooks/useAuthToken', () => ({ useAuthToken: () => mocks }));
+
+const org = { id: '1', name: 'Organization A', slug: 'org-a' };
+const golfer = {
+  id: 7, name: 'Player One', partner_name: null, email: '', phone: '', created_at: '2027-01-01T00:00:00Z',
+  registration_status: 'confirmed', payment_status: 'unpaid', payment_amount_cents: 10_000,
+};
+
+describe('marking an entry paid by hand', () => {
+  let root: ReturnType<typeof createRoot>;
+  let mount: HTMLDivElement;
+
+  beforeEach(async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    localStorage.setItem('hafagolf-organization', JSON.stringify({ version: 0, state: { organization: org } }));
+    await useOrganizationStore.persist.rehydrate();
+    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([org]);
+    mount = document.createElement('div');
+    document.body.append(mount);
+    root = createRoot(mount);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    mount.remove();
+    useOrganizationStore.getState().clearOrganization();
+    localStorage.clear();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 })) {
+    const sent: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/mark_paid')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return answer(sent[sent.length - 1]);
+      }
+      return Response.json({ tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: rows });
+    }));
+    const router = createMemoryRouter([{
+      path: '/admin/events/:tournamentSlug/payments',
+      element: <OrganizationProvider mode="admin"><PaymentReconciliationPage /></OrganizationProvider>,
+    }], { initialEntries: ['/admin/events/spring-open/payments?org=org-a'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    return sent;
+  }
+
+  async function press(label: RegExp) {
+    const button = [...mount.querySelectorAll('button')].reverse().find((b) => label.test(b.textContent ?? ''));
+    await act(async () => button!.click());
+  }
+
+  async function type(field: HTMLInputElement | HTMLSelectElement, value: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+      field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    });
+  }
+
+  const amountBox = () => mount.querySelector<HTMLInputElement>('#mark-paid-amount')!;
+
+  it.each(['swipesimple', 'cash', 'check', 'comp'])('shows the agreed total and sends it as shown, not as typed: %s', async (method) => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const sent = await open([{ ...golfer, amount_due_cents: 8_000 }]);
+    await press(/mark as paid/i);
+    expect(amountBox().value).toBe('80.00');
+    await type(mount.querySelector('.fixed select')!, method);
+    await press(/confirm payment/i);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].payment_method).toBe(method);
+    expect(sent[0].shown_amount_cents).toBe(8_000);
+    expect(sent[0]).not.toHaveProperty('payment_amount_cents');
+    expect(said).toHaveBeenCalledWith('Player One marked as paid: $80');
+  });
+
+  it.each([['0', 0], ['65.50', 6_550]])('sends an amount the organizer typed: %s', async (typed, cents) => {
+    const sent = await open([{ ...golfer, amount_due_cents: 8_000 }]);
+    await press(/mark as paid/i);
+    await type(amountBox(), typed);
+    await press(/confirm payment/i);
+    expect(sent[0]).toMatchObject({ payment_amount_cents: cents, amount_typed: true });
+    expect(sent[0]).not.toHaveProperty('shown_amount_cents');
+  });
+
+  it('shows the new amount and asks again when the price changed while the window was open', async () => {
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const sent = await open([{ ...golfer, amount_due_cents: 8_000 }], (body) => (body.shown_amount_cents === 10_000
+      ? Response.json({ booked_amount_cents: 10_000 })
+      : Response.json({ error: 'The amount is now $100.00', code: 'amount_changed', amount_due_cents: 10_000 }, { status: 409 })));
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    expect(failed).toHaveBeenCalledWith('The amount is now $100.00');
+    expect(said).not.toHaveBeenCalled();
+    expect(amountBox().value).toBe('100.00');
+    await press(/confirm payment/i);
+    expect(sent.map((body) => body.shown_amount_cents)).toEqual([8_000, 10_000]);
+    expect(said).toHaveBeenCalledWith('Player One marked as paid: $100');
+  });
+
+  it('asks for the amount when an older API answered without a total', async () => {
+    const said = vi.spyOn(toast, 'error').mockReturnValue('');
+    const sent = await open([golfer]);
+    await press(/mark as paid/i);
+    expect(amountBox().value).toBe('');
+    await press(/confirm payment/i);
+    expect(sent).toHaveLength(0);
+    expect(said).toHaveBeenCalledWith('Type the amount paid. If nothing was paid, type 0.');
+    await type(amountBox(), '90');
+    await press(/confirm payment/i);
+    expect(sent[0]).toMatchObject({ payment_amount_cents: 9_000 });
+  });
+
+  it.each(['swipesimple', 'cash', 'check', 'comp'])('refuses a negative amount before it is sent: %s', async (method) => {
+    vi.spyOn(toast, 'error').mockReturnValue('');
+    const sent = await open([{ ...golfer, amount_due_cents: 8_000 }]);
+    await press(/mark as paid/i);
+    await type(mount.querySelector('.fixed select')!, method);
+    await type(amountBox(), '-20');
+    await press(/confirm payment/i);
+    expect(sent).toHaveLength(0);
+    expect(amountBox()).not.toBeNull();
+  });
+
+  it('says why the server refused, and that an entry was already paid', async () => {
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    let calls = 0;
+    await open([{ ...golfer, amount_due_cents: 8_000 }], () => (calls++ === 0
+      ? Response.json({ error: 'This amount is not accepted' }, { status: 422 })
+      : Response.json({ already_paid: true, booked_amount_cents: 5_000 })));
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    expect(failed).toHaveBeenCalledWith('This amount is not accepted');
+    await press(/confirm payment/i);
+    expect(failed).toHaveBeenLastCalledWith('Already paid: $50 is recorded for Player One. Check before taking more.', expect.anything());
+  });
+
+  it('keeps its window while a payment is being saved', async () => {
+    let arrive: (answer: Response) => void = () => {};
+    await open([{ ...golfer, amount_due_cents: 8_000 }], () => new Promise<Response>((resolve) => { arrive = resolve; }));
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    for (const button of amountBox().closest('.fixed')!.querySelectorAll('button')) await act(async () => button.click());
+    expect(amountBox()).not.toBeNull();
+    await act(async () => arrive(Response.json({ booked_amount_cents: 8_000 })));
+    expect(amountBox()).toBeNull();
+  });
+
+  it('shows what was saved, however long the list takes to load again', async () => {
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    await open([
+      { ...golfer, amount_due_cents: 8_000 },
+      { ...golfer, id: 8, name: 'Player Two', payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000, booked_amount_cents: 15_000, amount_to_confirm_cents: 30_000 },
+    ], (body) => Response.json(body.correction
+      ? { id: 8, payment_amount_cents: 15_000, booked_amount_cents: 15_000, amount_to_confirm_cents: null }
+      : { id: golfer.id, payment_status: 'paid', payment_method: 'swipesimple', booked_amount_cents: 8_000 }));
+    const normally = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => (String(url).endsWith('/mark_paid') ? normally(url, init) : new Promise<Response>(() => {})));
+    const list = () => mount.querySelector('[aria-labelledby="amounts-to-check"]');
+    await type(list()!.querySelector('input')!, '150');
+    await act(async () => list()!.querySelector('form')!.requestSubmit());
+    expect(list()).toBeNull();
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    expect(amountBox()).toBeNull();
+    expect([...mount.querySelectorAll('button')].some((b) => /mark as paid/i.test(b.textContent ?? ''))).toBe(false);
+    expect(mount.textContent).toContain('Revenue$230.00');
+  });
+
+  it('counts the same booked amounts in Paid Teams, the total and the CSV, zero included', async () => {
+    const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash' };
+    let csv = '';
+    vi.stubGlobal('Blob', class { constructor(parts: string[]) { csv = parts.join(''); } });
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:csv', revokeObjectURL: () => undefined }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await open([
+      { ...paid, id: 1, name: 'Zero', payment_amount_cents: 0, booked_amount_cents: 0 },
+      { ...paid, id: 2, name: 'Older', payment_amount_cents: null, booked_amount_cents: 15_000 },
+      { ...paid, id: 3, name: 'Ordinary', payment_amount_cents: 8_000, booked_amount_cents: 8_000 },
+      { ...golfer, id: 4, name: 'Owing', payment_amount_cents: 7_000, booked_amount_cents: 7_000 },
+    ]);
+    expect(mount.textContent).toContain('Revenue$230.00');
+    await press(/paid teams/i);
+    expect([...mount.querySelectorAll('tbody tr')].map((row) => row.children[2].textContent)).toEqual(['$0.00', '$150.00', '$80.00']);
+    await press(/summary/i);
+    await press(/export csv/i);
+    expect(csv.split('\n').slice(1).map((line) => line.split('","')[6])).toEqual(['0.00', '150.00', '80.00', '70.00']);
+  });
+
+  it('says to check the amount when nothing says what is owed, and asks the person to type it', async () => {
+    const said = vi.spyOn(toast, 'error').mockReturnValue('');
+    const sent = await open([{ ...golfer, payment_amount_cents: 1_000, amount_due_cents: null }]);
+    expect(mount.textContent).toContain('Check the amount');
+    await press(/mark as paid/i);
+    expect(amountBox().value).toBe('');
+    await press(/confirm payment/i);
+    expect(sent).toHaveLength(0);
+    expect(said).toHaveBeenCalledWith('Type the amount paid. If nothing was paid, type 0.');
+  });
+
+  it('lists the $300 an older page saved by itself, and saves what was really paid', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000, updated_at: '2027-01-02T03:04:05.678Z' };
+    const sent = await open([
+      { ...paid, booked_amount_cents: 15_000, amount_to_confirm_cents: 30_000 },
+      { ...paid, id: 8, name: 'Player Two', booked_amount_cents: 30_000 },
+    ]);
+    const list = mount.querySelector('[aria-labelledby="amounts-to-check"]')!;
+    expect(list.textContent).toContain('Check this amount');
+    expect(list.textContent).toContain('$300.00 saved, Cash');
+    expect(list.querySelectorAll('li')).toHaveLength(1);
+    expect(mount.textContent).toContain('Revenue$450.00');
+    const save = () => act(async () => list.querySelector('form')!.requestSubmit());
+    await save();
+    expect(sent).toHaveLength(0);
+    expect(failed).toHaveBeenCalled();
+    await type(list.querySelector('input')!, '150');
+    await save();
+    expect(sent).toEqual([{ correction: true, payment_amount_cents: 15_000, amount_typed: true, seen_updated_at: '2027-01-02T03:04:05.678Z' }]);
+    expect(said).toHaveBeenCalledWith('Player One: $150.00 saved');
+  });
+
+  it('says to reload, and nothing else, when the payment changed since the list was opened', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    await open([{ ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000, booked_amount_cents: 15_000, amount_to_confirm_cents: 30_000 }],
+      () => Response.json({ error: 'This entry changed. Reload the page.', code: 'page_outdated' }, { status: 409 }));
+    const list = mount.querySelector('[aria-labelledby="amounts-to-check"]')!;
+    await type(list.querySelector('input')!, '150');
+    await act(async () => list.querySelector('form')!.requestSubmit());
+    expect(failed).toHaveBeenCalledWith('This entry changed. Reload the page.');
+    expect(said).not.toHaveBeenCalled();
+  });
+});

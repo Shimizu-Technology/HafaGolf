@@ -336,13 +336,18 @@ class Tournament < ApplicationRecord
     (current_fee || 0) / 100.0
   end
 
+  # What someone who signs up at the door pays: the walk-in fee if there is one.
+  def walk_in_price_cents
+    walkin_fee || entry_fee.to_i
+  end
+
   def formatted_entry_fee_display
     return entry_fee_display if entry_fee_display.present?
 
     cents = (current_fee || entry_fee || 0).to_i
     return 'Free' if cents <= 0
 
-    amount = (cents % 100).zero? ? "$#{cents / 100}" : "$#{format('%.2f', cents / 100.0)}"
+    amount = (cents % 100).zero? ? "$#{cents / 100}" : "$#{Kernel.format('%.2f', cents / 100.0)}"
     unit = (capacity_unit == 'players' || team_size.to_i == 1) ? 'player' : 'team'
     "#{amount}/#{unit}"
   end

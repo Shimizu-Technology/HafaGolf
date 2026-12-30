@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 interface EditGolferModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (saved?: Golfer) => void;
   golfer: Golfer | null;
   tournamentSlug: string;
   orgSlug: string;
@@ -27,6 +27,20 @@ interface FormData {
   payment_method: string;
   notes: string;
 }
+
+const savedValues = (golfer: Golfer): FormData => ({
+  name: golfer.name || '',
+  email: golfer.email || '',
+  phone: golfer.phone || '',
+  company: golfer.company || '',
+  partner_name: golfer.partner_name || '',
+  partner_email: golfer.partner_email || '',
+  partner_phone: golfer.partner_phone || '',
+  team_category: golfer.team_category || '',
+  payment_status: golfer.payment_status || 'unpaid',
+  payment_method: golfer.payment_method || '',
+  notes: golfer.notes || '',
+});
 
 export const EditGolferModal: React.FC<EditGolferModalProps> = ({
   isOpen,
@@ -56,21 +70,7 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
 
   // Populate form when golfer changes
   useEffect(() => {
-    if (golfer) {
-      setFormData({
-        name: golfer.name || '',
-        email: golfer.email || '',
-        phone: golfer.phone || '',
-        company: golfer.company || '',
-        partner_name: golfer.partner_name || '',
-        partner_email: golfer.partner_email || '',
-        partner_phone: golfer.partner_phone || '',
-        team_category: golfer.team_category || '',
-        payment_status: golfer.payment_status || 'unpaid',
-        payment_method: golfer.payment_method || '',
-        notes: golfer.notes || '',
-      });
-    }
+    if (golfer) setFormData(savedValues(golfer));
   }, [golfer]);
 
   const handleChange = (
@@ -116,6 +116,16 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
       return;
     }
 
+    // Only what was changed here is sent. Someone else may have recorded a payment while this window was open,
+    // and sending the old status back would undo it.
+    const saved = savedValues(golfer);
+    const changed = Object.fromEntries(Object.entries(formData).filter(([field, value]) => value !== saved[field as keyof FormData]));
+    if ('payment_status' in changed) changed.payment_method = formData.payment_method;
+    if (Object.keys(changed).length === 0) {
+      onClose();
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -130,12 +140,8 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            golfer: {
-              ...formData,
-              team_category: formData.team_category,
-            },
-          }),
+          // Undoing a payment needs the version seen here. If the entry changed since, the server saves nothing.
+          body: JSON.stringify({ golfer: changed, seen_updated_at: golfer.updated_at }),
         }
       );
 
@@ -144,8 +150,11 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
         throw new Error(data.error || 'Failed to update golfer');
       }
 
-      toast.success('Team registration updated!');
-      onSuccess();
+      // Back to unpaid: the server says what the golfer owes now. Give people time to read it.
+      const { owes_again: owesAgain, golfer: saved } = await response.json().catch(() => ({})) as { owes_again?: string; golfer?: Golfer };
+      if (owesAgain) toast(owesAgain, { duration: 12_000 });
+      else toast.success('Team registration updated!');
+      onSuccess(saved);
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update golfer');
@@ -169,7 +178,7 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
   return (
     <div
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-      onClick={onClose}
+      onClick={() => !saving && onClose()}
     >
       <div
         className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto"
@@ -183,6 +192,8 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            disabled={saving}
+            aria-label="Close"
             className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
           >
             <X className="w-5 h-5" />
@@ -467,6 +478,7 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              disabled={saving}
               className="flex-1 px-4 py-3 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium"
             >
               Cancel

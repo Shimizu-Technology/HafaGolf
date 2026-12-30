@@ -177,7 +177,11 @@ Rails.application.routes.draw do
 
       # Scores & Leaderboard
       scope 'tournaments/:tournament_id' do
-        resources :registrations, only: [:index, :create]
+        resources :registrations, only: [:index, :create] do
+          collection do
+            post :resume
+          end
+        end
         resources :scores, only: [:index, :create, :update, :destroy] do
           member do
             post :verify

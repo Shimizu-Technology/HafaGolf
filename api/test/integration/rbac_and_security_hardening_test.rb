@@ -3,6 +3,8 @@
 require "test_helper"
 
 class RbacAndSecurityHardeningTest < ActionDispatch::IntegrationTest
+  include ActionCable::TestHelper
+
   setup do
     @org = Organization.create!(
       name: "RBAC Golf Club",
@@ -190,6 +192,126 @@ class RbacAndSecurityHardeningTest < ActionDispatch::IntegrationTest
 
     get "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@t2.slug}", headers: headers_for(@checkin_vol)
     assert_response :forbidden
+  end
+
+  # Amounts found nowhere else in the answers, so one search over the whole answer shows whether one got out.
+  OWED = %w[11101 11102].freeze
+  RECORDED = %w[22201 22202 22203 22204 22205 22206].freeze
+
+  def entries_with_amounts
+    golfer = ->(status, cents, **more) do
+      @t1.golfers.create!(name: "Sample #{status}", email: "#{status}@example.test", phone: "671-555-0142", registration_status: "confirmed", team_category: "Male",
+                          payment_type: "pay_on_day", payment_status: status, payment_amount_cents: cents, waiver_accepted_at: Time.current, group: @group, **more)
+    end
+    team = ->(status, cents) do
+      Registration.create!(organization: @org, tournament: @t1, team_name: "Sample Team", contact_name: "Sample Player", contact_email: "team@example.test",
+                           registration_source: "admin", registration_status: "confirmed", payment_type: "pay_on_day", payment_status: status, payment_amount_cents: cents,
+                           team_members_attributes: [{ name: "Sample Player", position: 1, is_captain: true }])
+    end
+    golfer.("paid", 22_201)
+    golfer.("refunded", 22_202, refund_amount_cents: 22_203)
+    golfer.("disputed", 22_204)
+    team.("paid", 22_205)
+    team.("refunded", 22_206)
+    [golfer.("unpaid", 11_101), team.("unpaid", 11_102)]
+  end
+
+  ENTRY_LISTS = {
+    event: ->(t) { "/api/v1/admin/organizations/#{t.org_slug}/tournaments/#{t.event.slug}" },
+    golfers: ->(t) { "/api/v1/golfers?tournament_id=#{t.event.id}" },
+    teams: ->(t) { "/api/v1/tournaments/#{t.event.id}/registrations" },
+    groups: ->(t) { "/api/v1/groups?tournament_id=#{t.event.id}" }
+  }.freeze
+
+  def event = @t1
+  def org_slug = @org.slug
+
+  test "staff without the finances get no amount, and only the desk gets what an unpaid entry owes" do
+    entries_with_amounts
+    # What each role finds in each list. Nil when it can't open the list.
+    {
+      @marshal => { event: [], golfers: nil, teams: [], groups: [] },
+      @raffle_vol => { event: [], golfers: [], teams: [], groups: nil },
+      @golfer_mgr => { event: [], golfers: [], teams: [], groups: nil },
+      @checkin_vol => { event: ["11101"], golfers: [], teams: ["11102"], groups: [] },
+      @coordinator => { event: OWED.first(1) + RECORDED.values_at(0, 1, 3), golfers: ["11101", *RECORDED.first(4)], teams: ["11102", "22205", "22206"], groups: ["11101", *RECORDED.first(4)] }
+    }.each do |user, lists|
+      lists.each do |list, expected|
+        get ENTRY_LISTS[list].call(self), headers: headers_for(user)
+        next assert_response(:forbidden, "#{user.name}: #{list}") if expected.nil?
+
+        assert_response :success, "#{user.name}: #{list}"
+        assert_equal expected.sort, (OWED + RECORDED).select { |amount| response.body.include?(amount) }.sort, "#{user.name}: #{list}"
+      end
+    end
+  end
+
+  test "taking a payment answers with the amount only for people who see the finances" do
+    { @checkin_vol => 0, @coordinator => 1 }.each do |user, shown|
+      golfer, team = entries_with_amounts
+      { "golfers/#{golfer.id}" => "11101", "registrations/#{team.id}" => "11102" }.each do |path, amount|
+        2.times do |nth|
+          post "/api/v1/#{path}/verify_payment", params: { payment_method: "cash", shown_amount_cents: amount.to_i }, headers: headers_for(user), as: :json
+          assert_response :success
+          assert_equal nth == 1, response.parsed_body["already_paid"] == true, path
+          assert_equal shown, response.body.include?(amount) ? 1 : 0, "#{user.name}: #{path}"
+        end
+      end
+      Golfer.where(tournament: @t1).delete_all
+    end
+  end
+
+  test "promoting, checking in and a refused payment tell the desk no recorded amount" do
+    golfer, team = entries_with_amounts
+    golfer.update_columns(registration_status: "waitlist")
+    as_desk = ->(path, **params) { post "/api/v1/#{path}", params: params, headers: headers_for(@checkin_vol), as: :json }
+    as_desk.("golfers/#{golfer.id}/promote_and_checkin", mark_paid: true, payment_method: "cash", shown_amount_cents: 11_101)
+    assert_response :success
+    assert_equal "paid", golfer.reload.payment_status
+    assert_not_includes response.body, "11101"
+    as_desk.("golfers/#{golfer.id}/undo_check_in")
+    assert_response :success
+    assert_not_includes response.body, "11101"
+    team.update_columns(payment_status: "paid")
+    as_desk.("team_members/#{team.team_members.first.id}/check_in")
+    assert_response :success
+    assert_not_includes response.body, "11102"
+    # An older version could set a captured card payment to unpaid. The refusal must not name what was charged.
+    golfer.update_columns(payment_status: "unpaid", stripe_payment_intent_id: "pi_sample")
+    as_desk.("golfers/#{golfer.id}/verify_payment", payment_method: "cash", payment_amount_cents: 5_000, amount_typed: true)
+    assert_response :unprocessable_entity
+    assert_match "a different amount is on record", response.parsed_body["error"]
+    assert_no_match(/111[.]?01/, response.body)
+    post "/api/v1/golfers/#{golfer.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: 5_000, amount_typed: true }, headers: headers_for(@coordinator), as: :json
+    assert_response :unprocessable_entity
+    assert_match "$111.01 is on record", response.parsed_body["error"]
+  end
+
+  test "the activity log keeps amounts from staff without the finances" do
+    golfer, = entries_with_amounts
+    ActivityLog.log(admin: @org_admin, action: "payment_marked", target: golfer, tournament: @t1, details: "Marked #{golfer.name} as paid (cash) - $111.01",
+                    metadata: { payment_method: "cash", payment_amount_cents: 11_101, before: { amount_cents: 11_101 } })
+    text = "Marked #{golfer.name} as paid (cash) - "
+    { @golfer_mgr => ["#{text}[amount hidden]", { "payment_method" => "cash", "before" => {} }],
+      @coordinator => ["#{text}$111.01", { "payment_method" => "cash", "payment_amount_cents" => 11_101, "before" => { "amount_cents" => 11_101 } }] }.each do |user, expected|
+      get "/api/v1/activity_logs?tournament_id=#{@t1.id}", headers: headers_for(user)
+      assert_response :success
+      assert_equal expected, response.parsed_body["activity_logs"].find { |log| log["action"] == "payment_marked" }.then { |log| [log["details"], log["metadata"].except("admin_name", "admin_email")] }, user.name
+    end
+  end
+
+  test "a live update carries amounts only to people who see the finances" do
+    golfer, = entries_with_amounts
+    plain = nil
+    finances = capture_broadcasts("golfers_channel_#{@t1.id}_finances") do
+      plain = capture_broadcasts("golfers_channel_#{@t1.id}") do
+        post "/api/v1/golfers/#{golfer.id}/verify_payment", params: { payment_method: "cash" }, headers: headers_for(@checkin_vol), as: :json
+        assert_response :success
+      end
+    end
+    assert_equal [["updated", "paid"]] * 2, [*plain, *finances].map { |sent| [sent["action"], sent["golfer"]["payment_status"]] }
+    assert_not_includes plain.to_json, "11101"
+    assert_includes finances.to_json, "11101"
   end
 
   test "raffle_volunteer can sell raffle tickets without seeing additional_revenue_cents and gets 403 on draw, waivers, team check-in, and reports" do

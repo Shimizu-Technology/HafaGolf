@@ -1,6 +1,8 @@
 module Api
   module V1
     class PaymentLinksController < ApplicationController
+      include ChargesKnownAmounts
+
       skip_before_action :authenticate_user!, raise: false
       skip_before_action :verify_authenticity_token, raise: false
 
@@ -36,7 +38,10 @@ module Api
         end
 
         tournament = golfer.tournament
-        entry_fee = golfer.expected_entry_fee_cents
+        entry_fee = TenantContext.with_organization(tournament.organization_id) { golfer.amount_due_cents }
+        return if refuse_unknown_amount(entry_fee)
+
+        lines = TenantContext.with_organization(tournament.organization_id) { golfer.amount_lines }
 
         render json: {
           golfer: {
@@ -54,7 +59,9 @@ module Api
             location_name: tournament.location_name
           },
           entry_fee_cents: entry_fee,
-          entry_fee_dollars: entry_fee / 100.0
+          entry_fee_dollars: entry_fee / 100.0,
+          # What the total is made of, for the page to show before anyone pays.
+          amount_lines: lines.as_json
         }
       end
 
@@ -95,6 +102,8 @@ module Api
           return
         end
 
+        return if refuse_unknown_amount(TenantContext.with_organization(organization.id) { golfer.amount_due_cents })
+
         if adapter.test_mode?
           return handle_test_mode(golfer, tournament)
         end
@@ -104,23 +113,13 @@ module Api
           return
         end
 
-        entry_fee = golfer.expected_entry_fee_cents
+        lines = TenantContext.with_organization(tournament.organization_id) { golfer.amount_lines }
 
         begin
           session = adapter.create_checkout_session({
             ui_mode: "embedded",
             payment_method_types: ["card"],
-            line_items: [{
-              price_data: {
-                currency: "usd",
-                product_data: {
-                  name: "#{tournament.name} Entry Fee",
-                  description: "Golf Tournament Registration - #{golfer.name}",
-                },
-                unit_amount: entry_fee,
-              },
-              quantity: 1,
-            }],
+            line_items: stripe_line_items(lines, tournament: tournament, payer_name: golfer.name),
             mode: "payment",
             return_url: OrgUrlBuilder.public_url(organization, "/pay/#{params[:token]}/success?session_id={CHECKOUT_SESSION_ID}"),
             customer_email: golfer.email,
@@ -158,7 +157,7 @@ module Api
       private
 
       def handle_test_mode(golfer, tournament)
-        entry_fee = golfer.expected_entry_fee_cents
+        entry_fee = TenantContext.with_organization(tournament.organization_id) { golfer.amount_due_cents }
         test_session_id = "test_paylink_#{SecureRandom.hex(16)}"
         test_payment_intent_id = "test_pi_paylink_#{SecureRandom.hex(8)}"
         emails_sent = false

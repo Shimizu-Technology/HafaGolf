@@ -93,7 +93,9 @@ class Api::V1::RegistrationsControllerTest < ActionDispatch::IntegrationTest
              team_name: "Foursome One",
              payment_type: "swipe_simple",
              team_members: team_payload(4, prefix: "f1")
-           }
+           },
+           entry_for: "field",
+           expected_total_cents: 160_000
          },
          headers: headers,
          as: :json
@@ -121,7 +123,9 @@ class Api::V1::RegistrationsControllerTest < ActionDispatch::IntegrationTest
              team_name: "Partial Duo",
              payment_type: "stripe",
              team_members: team_payload(2, prefix: "f2")
-           }
+           },
+           entry_for: "field",
+           expected_total_cents: 80_000
          },
          headers: headers,
          as: :json
@@ -138,7 +142,9 @@ class Api::V1::RegistrationsControllerTest < ActionDispatch::IntegrationTest
              team_name: "Overflow Foursome",
              payment_type: "stripe",
              team_members: team_payload(4, prefix: "f3")
-           }
+           },
+           entry_for: "waitlist",
+           expected_total_cents: 160_000
          },
          headers: headers,
          as: :json
@@ -155,7 +161,9 @@ class Api::V1::RegistrationsControllerTest < ActionDispatch::IntegrationTest
     members.last[:waiver_accepted_at] = 1.year.ago.iso8601
     params = {
       waiver_accepted: true,
-      registration: { team_members: members, payment_type: "swipe_simple" }
+      registration: { team_members: members, payment_type: "swipe_simple" },
+      entry_for: "field",
+      expected_total_cents: 80_000
     }
     path = "/api/v1/tournaments/#{@tournament_a.id}/registrations"
     headers = { "X-Tenant-Host" => "alpha.golf.test" }

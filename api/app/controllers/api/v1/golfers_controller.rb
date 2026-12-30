@@ -121,6 +121,9 @@ module Api
             tournament.lock!
 
             golfer = tournament.golfers.new(golfer_params)
+            # Anyone can send this form. It can't say the entry is paid, or that a sponsor covers it.
+            golfer.payment_status = "unpaid"
+            golfer.payment_type = nil if golfer.payment_type == "sponsor"
             if tournament.waiver_enabled? && ActiveModel::Type::Boolean.new.cast(params[:waiver_accepted])
               golfer.waiver_accepted_at = Time.current
             end
@@ -247,7 +250,7 @@ module Api
       # PATCH /api/v1/golfers/:id
       def update
         golfer = Golfer.find(params[:id])
-        old_values = golfer.attributes.slice('group_id', 'payment_status', 'registration_status', 'name', 'email', 'phone', 'company', 'address', 'payment_notes')
+        old_values = nil
         permitted = golfer_update_params
 
         if permitted[:group_id].present? && !golfer.tournament.groups.exists?(id: permitted[:group_id])
@@ -270,7 +273,12 @@ module Api
 
         updated = false
         ActiveRecord::Base.transaction(requires_new: true) do
-          if golfer.update(permitted)
+          # Read it again under the lock, so an amount someone just recorded isn't replaced.
+          golfer.lock!
+          old_values = golfer.attributes.slice('group_id', 'payment_status', 'registration_status', 'name', 'email', 'phone', 'company', 'address', 'payment_notes')
+          golfer.assign_attributes(permitted)
+          golfer.check_payment_edit!(params[:seen_updated_at])
+          if golfer.save
             if permitted.key?(:is_employee) && ActiveModel::Type::Boolean.new.cast(permitted[:is_employee]) == false
               golfer.release_employee_number!
             end
@@ -463,22 +471,14 @@ module Api
       # For non-Stripe payments (cash/check) where refund was processed manually
       def mark_refunded
         golfer = Golfer.find(params[:id])
-
-        if golfer.refunded?
-          render json: { error: "This golfer has already been refunded" }, status: :unprocessable_entity
-          return
-        end
-
-        if golfer.payment_type == "stripe" && golfer.payment_status == "paid"
-          render json: { error: "This golfer paid via Stripe. Use the refund action to process through Stripe." }, status: :unprocessable_entity
-          return
-        end
-
         reason = params[:reason]
-        refund_amount = params[:refund_amount_cents] || golfer.payment_amount_cents || golfer.tournament&.entry_fee
-        old_group = golfer.group
+        refund_amount = nil
+        old_group = nil
 
-        Golfer.transaction do
+        golfer.with_lock do
+          golfer.check_manual_refund!(params[:seen_updated_at])
+          old_group = golfer.group
+          refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
           # CRITICAL: Remove from group first (refunded golfers shouldn't hold spots)
           golfer.clear_group_assignment! if old_group.present?
           golfer.release_employee_number!
@@ -561,37 +561,39 @@ module Api
       def verify_payment
         golfer = Golfer.find(params[:id])
 
-        unless golfer.payment_status == 'paid'
-          golfer.verify_payment!(
+        accepted = golfer.verify_payment!(
+          amount_cents: typed_amount_cents,
+          shown_cents: shown_amount_cents,
+          admin: current_admin,
+          method: params[:payment_method] || 'swipe_simple_confirmed',
+          notes: params[:notes]
+        )
+
+        return render_already_paid(golfer) if accepted == :already_paid
+
+        begin
+          ActivityLog.log(
             admin: current_admin,
-            method: params[:payment_method] || 'swipe_simple_confirmed',
-            notes: params[:notes]
+            action: 'payment_verified',
+            target: golfer,
+            details: "Verified payment for #{golfer.name} (#{params[:payment_method] || 'SwipeSimple'})"
           )
-
-          begin
-            ActivityLog.log(
-              admin: current_admin,
-              action: 'payment_verified',
-              target: golfer,
-              details: "Verified payment for #{golfer.name} (#{params[:payment_method] || 'SwipeSimple'})"
-            )
-          rescue => e
-            Rails.logger.warn("Failed to log payment_verified activity: #{e.message}")
-          end
-
-          if golfer.email.present?
-            GolferMailer.payment_confirmation_email(golfer).deliver_later rescue nil
-          end
-
-          begin
-            golfer.create_raffle_tickets!
-            golfer.create_purchased_raffle_tickets!
-          rescue => e
-            Rails.logger.warn("Failed to create raffle tickets for #{golfer.name}: #{e.message}")
-          end
-
-          broadcast_golfer_update(golfer)
+        rescue => e
+          Rails.logger.warn("Failed to log payment_verified activity: #{e.message}")
         end
+
+        if golfer.email.present?
+          GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later rescue nil
+        end
+
+        begin
+          golfer.create_raffle_tickets!
+          golfer.create_purchased_raffle_tickets!
+        rescue => e
+          Rails.logger.warn("Failed to create raffle tickets for #{golfer.name}: #{e.message}")
+        end
+
+        broadcast_golfer_update(golfer)
 
         render json: golfer
       end
@@ -646,21 +648,18 @@ module Api
       def payment_details
         golfer = Golfer.find(params[:id])
         old_status = golfer.payment_status
-        
-        # Calculate the payment amount
-        payment_amount = golfer.expected_entry_fee_cents
 
-        golfer.update!(
-          golfer.paid_registration_attributes(
-            payment_status: "paid",
-            payment_method: params[:payment_method],
-            receipt_number: params[:receipt_number],
-            payment_notes: params[:payment_notes],
-            payment_amount_cents: payment_amount,
-            paid_at: Time.current
-          )
+        accepted = golfer.accept_payment!(
+          typed_cents: typed_amount_cents,
+          shown_cents: shown_amount_cents,
+          payment_method: params[:payment_method],
+          receipt_number: params[:receipt_number],
+          payment_notes: params[:payment_notes],
+          paid_at: Time.current
         )
+        return render_already_paid(golfer) if accepted == :already_paid
 
+        payment_amount = golfer.payment_amount_cents
         ActivityLog.log(
           admin: current_admin,
           action: 'payment_marked',
@@ -676,7 +675,7 @@ module Api
 
         # Send payment confirmation email
         if golfer.email.present?
-          GolferMailer.payment_confirmation_email(golfer).deliver_later
+          GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later
         end
 
         broadcast_golfer_update(golfer)
@@ -719,6 +718,8 @@ module Api
         golfer = Golfer.includes(:tournament, :group, :employee_number_record).find(params[:id])
         error_response = nil
         newly_paid = false
+        typed_cents = typed_amount_cents
+        shown_cents = shown_amount_cents
 
         ActiveRecord::Base.transaction(requires_new: true) do
           golfer.lock!
@@ -771,35 +772,12 @@ module Api
               raise ActiveRecord::Rollback
             end
 
-            amount_cents = if params.key?(:payment_amount_cents) && params[:payment_amount_cents].present?
-              raw_amount = params[:payment_amount_cents]
-              unless raw_amount.is_a?(Integer) || raw_amount.to_s.match?(/\A\d+\z/)
-                error_response = {
-                  error: "Payment amount must be a non-negative integer (in cents)",
-                  status: :unprocessable_entity
-                }
-                raise ActiveRecord::Rollback
-              end
-              raw_amount.to_i
-            else
-              golfer.payment_amount_cents.presence || golfer.expected_entry_fee_cents
-            end
-
-            if amount_cents.negative?
-              error_response = {
-                error: "Payment amount must be a non-negative integer (in cents)",
-                status: :unprocessable_entity
-              }
-              raise ActiveRecord::Rollback
-            end
-
-            newly_paid = golfer.payment_status != "paid"
+            newly_paid = true
             attrs.merge!(
               payment_status: "paid",
               payment_method: payment_method,
               receipt_number: params[:receipt_number].presence || golfer.receipt_number,
               payment_notes: params[:payment_notes].presence || golfer.payment_notes,
-              payment_amount_cents: amount_cents,
               paid_at: golfer.paid_at || now,
               payment_verified_by_id: current_admin&.id,
               payment_verified_by_name: admin_name,
@@ -808,6 +786,8 @@ module Api
           end
 
           golfer.assign_attributes(attrs)
+          golfer.check_first_payment! if should_mark_paid
+          golfer.record_accepted_amount(typed_cents, shown_cents)
           unless golfer.save
             error_response = {
               error: golfer.errors.full_messages.join(", "),
@@ -832,7 +812,7 @@ module Api
               marked_paid: should_mark_paid,
               payment_method: attrs[:payment_method],
               receipt_number: attrs[:receipt_number],
-              payment_amount_cents: attrs[:payment_amount_cents]
+              payment_amount_cents: (golfer.payment_amount_cents if should_mark_paid)
             }
           )
         end
@@ -910,6 +890,8 @@ module Api
         golfer = Golfer.find(params[:id])
 
         unless golfer.can_send_payment_link?
+          raise PaidAmount::Unknown if golfer.can_owe? && golfer.amount_due_cents.nil?
+
           render json: { error: "Cannot send payment link to this golfer" }, status: :unprocessable_entity
           return
         end
@@ -944,33 +926,38 @@ module Api
       end
 
       # PATCH /api/v1/golfers/:id/mark_paid
+      # `payment_amount_cents` is only for an amount the organizer typed, and comes with `amount_typed: true`.
+      # Otherwise `shown_amount_cents` is what the window showed as owed. A paid entry is left as it is,
+      # unless `correction: true` comes with the right amount and `seen_updated_at`, the entry's version on the page.
       def mark_paid
         golfer = Golfer.find(params[:id])
 
         admin_name = current_admin&.name || current_admin&.email
-        golfer.update!(
-          golfer.paid_registration_attributes(
-            payment_status: "paid",
-            paid_at: Time.current,
-            payment_method: params[:payment_method],
-            payment_notes: params[:payment_notes],
-            receipt_number: params[:receipt_number],
-            payment_amount_cents: params[:payment_amount_cents] || golfer.expected_entry_fee_cents(fallback: 0),
-            payment_verified_by_id: current_admin&.id,
-            payment_verified_by_name: admin_name,
-            payment_verified_at: Time.current
-          )
+        accepted = golfer.accept_payment!(
+          typed_cents: typed_amount_cents,
+          shown_cents: shown_amount_cents,
+          correction: ActiveModel::Type::Boolean.new.cast(params[:correction]),
+          seen_updated_at: params[:seen_updated_at],
+          paid_at: Time.current,
+          payment_method: params[:payment_method],
+          payment_notes: params[:payment_notes],
+          receipt_number: params[:receipt_number],
+          payment_verified_by_id: current_admin&.id,
+          payment_verified_by_name: admin_name,
+          payment_verified_at: Time.current
         )
+        return render_already_paid(golfer) if accepted == :already_paid
 
         begin
           ActivityLog.log(
             admin: current_admin,
             action: 'payment_marked',
             target: golfer,
-            details: "Marked #{golfer.name} as paid (#{params[:payment_method]})",
+            details: accepted == :corrected ? "Corrected the amount paid by #{golfer.name} to $#{format('%.2f', golfer.payment_amount_cents / 100.0)}" : "Marked #{golfer.name} as paid (#{params[:payment_method]})",
             metadata: {
-              payment_method: params[:payment_method],
-              receipt_number: params[:receipt_number]
+              payment_method: golfer.payment_method,
+              receipt_number: golfer.receipt_number,
+              payment_amount_cents: golfer.payment_amount_cents
             }
           )
         rescue => e
@@ -1002,25 +989,20 @@ module Api
         old_status = golfer.payment_status
 
         if new_status == 'unpaid'
-          # Clear payment details when marking as unpaid (but keep payment_type)
-          golfer.update!(
-            payment_status: 'unpaid',
-            payment_method: nil,
-            receipt_number: nil,
-            payment_notes: nil,
-            paid_at: nil
-          )
+          # Clear payment details when marking as unpaid (but keep payment_type). The amount stays on record.
+          golfer.with_lock do
+            old_status = golfer.payment_status
+            golfer.assign_attributes(payment_status: 'unpaid', payment_method: nil, receipt_number: nil, payment_notes: nil)
+            golfer.check_payment_edit!(params[:seen_updated_at])
+            golfer.save!
+          end
         else
-          golfer.update!(
-            golfer.paid_registration_attributes(
-              payment_status: 'paid',
-              paid_at: Time.current
-            )
-          )
-          
+          accepted = golfer.accept_payment!(typed_cents: typed_amount_cents, shown_cents: shown_amount_cents, paid_at: Time.current)
+          return render_already_paid(golfer) if accepted == :already_paid
+
           # Send payment confirmation email when marking as paid
           if golfer.email.present?
-            GolferMailer.payment_confirmation_email(golfer).deliver_later
+            GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later
           end
         end
 
@@ -1029,7 +1011,7 @@ module Api
           action: 'payment_updated',
           target: golfer,
           details: "Changed #{golfer.name} payment status from #{old_status} to #{new_status}",
-          metadata: { previous_status: old_status, new_status: new_status }
+          metadata: { previous_status: old_status, new_status: new_status, payment_amount_cents: golfer.payment_amount_cents }
         )
 
         broadcast_golfer_update(golfer)
@@ -1066,7 +1048,9 @@ module Api
           # Skip if can't send payment link (already paid, cancelled, etc.)
           unless golfer.can_send_payment_link?
             skipped_count += 1
-            reason = if golfer.payment_status == "paid"
+            reason = if golfer.can_owe? && golfer.amount_due_cents.nil?
+              "check the amount"
+            elsif golfer.payment_status == "paid"
               "already paid"
             elsif golfer.payment_status == "refunded"
               "refunded"
@@ -1143,7 +1127,7 @@ module Api
             public_capacity_remaining: tournament.public_capacity_remaining,
             public_at_capacity: tournament.public_at_capacity?,
             registration_open: tournament.can_register?,
-            entry_fee_cents: tournament.entry_fee || 12500,
+            entry_fee_cents: tournament.entry_fee.to_i,
             entry_fee_dollars: tournament.entry_fee_dollars,
             employee_pricing_enabled: Features.for(tournament.organization, tournament).enabled?(:employee_pricing),
             employee_entry_fee_cents: tournament.employee_entry_fee,
@@ -1202,12 +1186,17 @@ module Api
           public_capacity: tournament.public_capacity,
           capacity_remaining: tournament.capacity_remaining,
           at_capacity: tournament.at_capacity?,
-          entry_fee_cents: tournament.entry_fee || 12500,
+          entry_fee_cents: tournament.entry_fee.to_i,
           entry_fee_dollars: tournament.entry_fee_dollars
         }
       end
 
       private
+
+      # Nothing was changed and nothing is sent. The page can say so.
+      def render_already_paid(golfer)
+        render json: GolferSerializer.new(golfer).as_json.merge(already_paid: true)
+      end
 
       def authorize_collection_volunteer_access!
         tournament = find_tournament
@@ -1297,10 +1286,9 @@ module Api
       end
 
       def broadcast_golfer_update(golfer, action: "updated")
-        ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+        GolfersChannel.announce(golfer.tournament_id,
           action: action,
-          golfer: GolferSerializer.new(golfer).as_json
-        })
+          golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
       rescue StandardError => e
         Rails.logger.error("Failed to broadcast golfer update: #{e.message}")
       end
@@ -1358,7 +1346,8 @@ module Api
             details: "Changed #{golfer.name} payment status from #{old_values['payment_status']} to #{golfer.payment_status}",
             metadata: {
               previous_status: old_values['payment_status'],
-              new_status: golfer.payment_status
+              new_status: golfer.payment_status,
+              payment_amount_cents: golfer.payment_amount_cents
             }
           )
         end

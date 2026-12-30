@@ -341,10 +341,9 @@ module Api
         AdminMailer.notify_payment_received(golfer).deliver_later(wait: 2.seconds)
 
         begin
-          ActionCable.server.broadcast("golfers_channel_#{golfer.tournament_id}", {
+          GolfersChannel.announce(golfer.tournament_id,
             action: "payment_confirmed",
-            golfer: GolferSerializer.new(golfer).as_json
-          })
+            golfer: GolferSerializer.new(golfer, amounts: :all).as_json)
         rescue StandardError => e
           Rails.logger.error("Failed to broadcast payment confirmation (webhook): #{e.message}")
         end
@@ -411,10 +410,9 @@ module Api
         end
 
         begin
-          ActionCable.server.broadcast("golfers_channel_#{registration.tournament_id}", {
+          GolfersChannel.announce(registration.tournament_id,
             action: "registration_payment_confirmed",
-            registration: RegistrationSerializer.new(registration.reload).as_json
-          })
+            registration: RegistrationSerializer.new(registration.reload, amounts: :all).as_json)
         rescue StandardError => e
           Rails.logger.error("Failed to broadcast registration payment confirmation (webhook): #{e.message}")
         end
@@ -571,14 +569,14 @@ module Api
 
         golfer = scoped_golfer_relation(scope_organization_id).find_by(stripe_checkout_session_id: session.id)
         if golfer
-          golfer.update(stripe_checkout_session_id: nil)
+          clear_expired_checkout(golfer, session)
           Rails.logger.info("Cleared expired checkout session for golfer #{golfer.id}")
           return
         end
 
         registration = scoped_registration_relation(scope_organization_id).find_by(stripe_checkout_session_id: session.id)
         if registration
-          registration.update(stripe_checkout_session_id: nil)
+          clear_expired_checkout(registration, session)
           Rails.logger.info("Cleared expired checkout session for registration #{registration.id}")
           return
         end
@@ -595,6 +593,12 @@ module Api
           donation.update(payment_status: "expired", stripe_checkout_session_id: nil)
           Rails.logger.info("Expired pending donation checkout #{donation.id}")
         end
+      end
+
+      # A new checkout may have been saved since the record was read. Only the expired one is cleared.
+      def clear_expired_checkout(record, session)
+        record.class.where(id: record.id, stripe_checkout_session_id: session.id)
+              .update_all(stripe_checkout_session_id: nil, updated_at: Time.current)
       end
 
       def handle_payment_intent_failed(payment_intent, scope_organization_id:)

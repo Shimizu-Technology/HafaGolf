@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Registration < ApplicationRecord
+  include PaidAmount
+
   SOURCES = %w[public admin sponsor walk_in].freeze
   STATUSES = %w[confirmed waitlist pending cancelled].freeze
   PAYMENT_TYPES = %w[stripe pay_on_day swipe_simple walk_in sponsor offline comp].freeze
@@ -154,6 +156,22 @@ class Registration < ApplicationRecord
     end
   end
 
+  # What this entry owes: the price it was saved at, add-ons included, until it is paid or cancelled.
+  # A later change to the event's fee never changes it.
+  # Nil when nothing says what is owed: a payment was recorded over that price and then undone. Unless it was the full price.
+  def amount_due_cents
+    full_price = -> { expected_entry_fee_cents + add_ons_total_cents }
+    return payment_amount_cents || full_price.() unless payment_status_in_database.in?(PaidAmount::NOT_PAID)
+    return if card_charged?
+    return payment_amount_cents || full_price.() unless set_back?
+
+    full_price.().then { |cents| cents if payment_amount_cents.nil? || payment_amount_cents == cents }
+  end
+
+  def amount_lines
+    PriceLines.for(self)
+  end
+
   def is_employee?
     active_team_members.any?(&:is_employee?) || employee_number_record.present?
   end
@@ -188,20 +206,17 @@ class Registration < ApplicationRecord
       .map { |item| item.as_summary_json(include_prices: include_prices) }
   end
 
-  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil)
-    attrs = {
-      payment_status: "paid",
+  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil)
+    accept_payment!(
+      typed_cents: amount_cents,
+      shown_cents: shown_cents,
       paid_at: paid_at || Time.current,
       payment_method: method.presence || payment_method,
       payment_notes: notes.presence || payment_notes,
       payment_verified_by_id: admin&.id,
       payment_verified_by_name: admin&.name || admin&.email,
       payment_verified_at: Time.current
-    }
-    attrs[:registration_status] = "confirmed" if registration_status == "pending"
-    attrs[:payment_amount_cents] = amount_cents || payment_amount_cents || (expected_entry_fee_cents + add_ons_total_cents)
-
-    update!(attrs)
+    )
   end
 
   def cancel!(admin: nil, reason: nil)

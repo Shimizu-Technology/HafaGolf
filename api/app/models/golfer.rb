@@ -1,4 +1,6 @@
 class Golfer < ApplicationRecord
+  include PaidAmount
+
   attr_accessor :historical_import
 
   belongs_to :tournament
@@ -212,9 +214,11 @@ class Golfer < ApplicationRecord
     save!(validate: false)
   end
 
-  def verify_payment!(admin:, method: nil, notes: nil)
-    attrs = paid_registration_attributes(
-      payment_status: 'paid',
+  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil)
+    accept_payment!(
+      typed_cents: amount_cents,
+      shown_cents: shown_cents,
+      validate: false,
       paid_at: Time.current,
       payment_method: method,
       payment_notes: notes,
@@ -222,12 +226,15 @@ class Golfer < ApplicationRecord
       payment_verified_by_name: admin.name || admin.email,
       payment_verified_at: Time.current
     )
-    if payment_amount_cents.blank?
-      base_fee = expected_entry_fee_cents(fallback: nil)
-      attrs[:payment_amount_cents] = base_fee.present? ? base_fee + add_ons_total_cents : nil
-    end
-    assign_attributes(attrs)
-    save!(validate: false)
+  end
+
+  # A refund given by hand. Call it in the lock.
+  def check_manual_refund!(seen_updated_at)
+    raise PaidAmount::Invalid, "This golfer has already been refunded" if refunded?
+    raise PaidAmount::Invalid, "This golfer paid via Stripe. Use the refund action to process through Stripe." if payment_type == "stripe" && payment_status == "paid"
+
+    check_page!(seen_updated_at)
+    raise PaidAmount::Invalid, "This golfer hasn't paid, so there is nothing to refund" unless payment_status == "paid"
   end
 
   def add_ons_total_cents
@@ -266,14 +273,82 @@ class Golfer < ApplicationRecord
     name.split.last
   end
 
-  def expected_entry_fee_cents(fallback: 12500)
+  # An event without a fee is shown as Free, so it costs nothing.
+  def expected_entry_fee_cents
     if is_employee? &&
        tournament&.employee_entry_fee.present? &&
        Features.for(tournament.organization, tournament).enabled?(:employee_pricing)
       tournament.employee_entry_fee
     else
-      tournament&.entry_fee || fallback
+      tournament&.entry_fee.to_i
     end
+  end
+
+  # What this golfer owes: the price saved with the entry, add-ons included. A saved $0 is $0; older records may have none.
+  # An imported entry is also a team registration, and that is the one organizers edit, so it decides.
+  # Nil when nothing says what is owed. Then nobody is charged, and staff type the amount.
+  def amount_due_cents
+    return if card_charged? && payment_status_in_database.in?(PaidAmount::NOT_PAID)
+    return registration.amount_due_cents if registration
+
+    (payment_amount_cents unless set_back? || set_back_in_log?) || full_price_cents
+  end
+
+  # What the event charges for this entry today.
+  def full_price_cents
+    expected_entry_fee_cents + add_ons_total_cents
+  end
+
+  OLD_WINDOW_CENTS = 30_000
+
+  # The old payment window filled in $300 by itself, whatever the price was, and hid it unless the method was Check.
+  # Its log entry has the method and no amount. That method counts, not today's: an edit can't show what the window hid.
+  # Until someone confirms what was paid, this counts like a payment without an amount.
+  def filled_in_amount?
+    return false unless payment_amount_cents == OLD_WINDOW_CENTS && payment_status.in?(PaidAmount::CHARGED) && !card_charged?
+    return false if payment_type == "sponsor"
+    return false if (payment_type == "walk_in" ? tournament&.walk_in_price_cents : full_price_cents) == OLD_WINDOW_CENTS
+
+    latest = payment_log.reverse.find { |action, metadata| action != "payment_updated" || metadata.key?("payment_amount_cents") }
+    latest.present? && latest.first == "payment_marked" && !latest.last.key?("payment_amount_cents") && latest.last["payment_method"] != "check"
+  end
+
+  # Reads the payment history of many golfers at once, so a list doesn't ask for each one.
+  def self.preload_payment_log(golfers)
+    logs = payment_logs(golfers.map(&:id))
+    golfers.each { |golfer| golfer.payment_log = logs.fetch(golfer.id, []) }
+  end
+
+  def self.payment_logs(ids)
+    ActivityLog.where(target_type: "Golfer", target_id: ids, action: %w[payment_marked payment_verified golfer_promoted_and_checked_in payment_updated])
+               .order(:id).pluck(:target_id, :action, :metadata)
+               .group_by(&:first).transform_values { |rows| rows.map { |(_, action, metadata)| [action, metadata || {}] } }
+  end
+
+  attr_writer :payment_log
+
+  def reload(...)
+    @payment_log = nil
+    super
+  end
+
+  def payment_log
+    @payment_log ||= self.class.payment_logs([id]).fetch(id, [])
+  end
+
+  # An older version could clear every date when it set a golfer back to unpaid. Its log still says so.
+  def set_back_in_log?
+    return false if payment_amount_cents.nil? || !persisted? || !payment_status_in_database.in?(PaidAmount::NOT_PAID)
+
+    payment_log.any? { |action, metadata| action == "payment_updated" && metadata.values_at("previous_status", "new_status") == %w[paid unpaid] }
+  end
+
+  # The same total as lines to show before paying: the entry, then each extra.
+  # An organizer can set a total below the extras. That one is shown and charged as a single line.
+  def amount_lines
+    return registration.amount_lines if registration
+
+    PriceLines.for(self)
   end
 
   def release_employee_number!
@@ -285,12 +360,6 @@ class Golfer < ApplicationRecord
       assign_attributes(employee_number_record_id: nil, is_employee: false)
       save!(validate: false)
     end
-  end
-
-  def paid_registration_attributes(attributes)
-    return attributes unless registration_status == "pending"
-
-    attributes.merge(registration_status: "confirmed")
   end
 
   def create_raffle_tickets!
@@ -430,8 +499,7 @@ class Golfer < ApplicationRecord
             "Refund in the original Stripe dashboard and use Mark Refunded."
     end
 
-    gross = payment_amount_cents.to_i
-    gross = tournament&.entry_fee.to_i if gross <= 0
+    gross = booked_amount_cents
     remaining = gross.positive? ? [gross - refund_amount_cents.to_i, 0].max : nil
 
     # Process the refund through Stripe OUTSIDE any DB transaction using per-request api_key
@@ -511,6 +579,10 @@ class Golfer < ApplicationRecord
 
   # Check if payment link can be sent
   def can_send_payment_link?
+    can_owe? && !amount_due_cents.nil?
+  end
+
+  def can_owe?
     payment_status != "paid" && payment_status != "refunded" && registration_status != "cancelled"
   end
 

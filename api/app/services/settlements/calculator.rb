@@ -59,7 +59,7 @@ module Settlements
         # payment status, actual Stripe fee, and refund state (e.g. Golfer#process_refund!).
         next if registration.golfer_id.present? && golfer_ids.include?(registration.golfer_id)
 
-        amount = registration_charge_cents(registration)
+        amount = registration.booked_amount_cents
         refund = clamped_refund_cents(registration, amount)
         next if amount <= 0 && refund <= 0
 
@@ -131,7 +131,7 @@ module Settlements
       golfers.each do |golfer|
         next if golfer.payment_type == "sponsor"
 
-        amount = registration_charge_cents(golfer)
+        amount = golfer.booked_amount_cents
         refund = clamped_refund_cents(golfer, amount)
         next if amount <= 0 && refund <= 0
 
@@ -457,7 +457,7 @@ module Settlements
         next if r.golfer_id.present? && golfer_ids.include?(r.golfer_id)
         next unless r.payment_status == "disputed"
 
-        gross = registration_charge_cents(r)
+        gross = r.booked_amount_cents
         disputed_count += 1
         disputed_amount_cents += r.dispute_amount_cents.to_i.positive? ? [r.dispute_amount_cents.to_i, gross].min : gross
       end
@@ -465,7 +465,7 @@ module Settlements
         next if g.payment_type == "sponsor"
         next unless g.payment_status == "disputed"
 
-        gross = registration_charge_cents(g)
+        gross = g.booked_amount_cents
         disputed_count += 1
         disputed_amount_cents += g.dispute_amount_cents.to_i.positive? ? [g.dispute_amount_cents.to_i, gross].min : gross
       end
@@ -607,13 +607,6 @@ module Settlements
       return true if ticket.payment_status == "disputed"
 
       ticket.dispute_id.present? && !%w[won warning_closed].include?(ticket.dispute_status.to_s)
-    end
-
-    def registration_charge_cents(golfer)
-      return golfer.payment_amount_cents.to_i if golfer.payment_amount_cents.to_i.positive?
-      return @tournament.entry_fee.to_i if golfer.payment_status.in?(%w[paid refunded])
-
-      0
     end
 
     def clamped_refund_cents(golfer, gross_amount)

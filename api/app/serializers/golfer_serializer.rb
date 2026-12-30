@@ -1,4 +1,6 @@
 class GolferSerializer < ActiveModel::Serializer
+  prepend EntryAmounts::Row
+
   attributes :id, :tournament_id, :name, :last_name, :company, :address, :phone, :mobile, :email,
              :payment_type, :payment_status, :waiver_accepted_at,
              :checked_in_at, :registration_status, :group_id, :starting_course_key, :starting_course_name, :hole_number,
@@ -7,7 +9,7 @@ class GolferSerializer < ActiveModel::Serializer
              # Payment link
              :payment_token,
              # Refund/payment detail fields
-             :stripe_card_brand, :stripe_card_last4, :payment_amount_cents,
+             :stripe_card_brand, :stripe_card_last4, :payment_amount_cents, :booked_amount_cents,
              :stripe_refund_id, :refund_amount_cents, :refund_reason, :refunded_at,
              :refunded_by_name, :can_refund, :can_cancel, :cancelled, :refunded,
              :formatted_payment_timestamp,

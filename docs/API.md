@@ -243,6 +243,18 @@ Update golfer details.
 **POST** `/golfers/:id/mark_refunded` — Mark cash refund  
 **POST** `/golfers/:id/send_payment_link` — Send payment email
 
+Changing a payment that is already on record needs `seen_updated_at`: the entry's `updated_at` from the page the person
+is looking at. That covers its amount, method, type, receipt number and status, and a refund given by hand. Without it,
+or when the entry changed since, nothing is saved and the answer is 409 `page_outdated`.
+
+What was paid, refunded or disputed is only sent to people who see the finances (`view_reports` or `manage_finances`).
+The check-in desk (`check_in` or `verify_door_payment`) gets what an unpaid entry owes. Other staff get no amounts. This
+covers golfers, teams, groups, the event page, live updates and the activity log.
+
+Taking a payment for an entry that is already paid saves nothing. The answer has `already_paid: true` and the payment on
+record, with its amount for people who see the finances. `correction: true` changes the amount of a paid entry. It needs the amount and `seen_updated_at`, and never takes a
+first payment.
+
 ### Payment Links
 
 **GET** `/payment_links/:token`

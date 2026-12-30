@@ -34,6 +34,18 @@ class GolfersChannelTest < ActionCable::Channel::TestCase
     assert_not_includes subscription.streams, "golfers_channel_#{@t2.id}"
   end
 
+  test "only people who see the finances are on the stream with amounts" do
+    coordinator = User.create!(clerk_id: "clerk_gc_co", email: "co@channel.example.com", role: "tournament_admin")
+    @org.organization_memberships.create!(user: coordinator, role: "coordinator")
+    { coordinator => "_finances", @checkin_vol => "" }.each do |user, stream|
+      [{ tournament_id: @t1.id }, {}].each do |params|
+        stub_connection current_admin: user, current_organization: @org
+        subscribe(params)
+        assert_equal ["golfers_channel_#{@t1.id}#{stream}"], subscription.streams.grep(/_#{@t1.id}(_|\z)/)
+      end
+    end
+  end
+
   test "raffle_volunteer is rejected from GolfersChannel both explicitly and on default stream" do
     stub_connection current_admin: @raffle_vol, current_organization: @org
     subscribe(tournament_id: @t1.id)

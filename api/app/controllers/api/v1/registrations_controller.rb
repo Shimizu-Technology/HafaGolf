@@ -5,8 +5,8 @@ module Api
     class RegistrationsController < BaseController
       PUBLIC_PAYMENT_TYPES = %w[stripe pay_on_day swipe_simple walk_in offline].freeze
 
-      skip_before_action :authenticate_user!, only: [:create]
-      skip_around_action :with_tenant_rls_context, only: [:create, :refund]
+      skip_before_action :authenticate_user!, only: [:create, :resume]
+      skip_around_action :with_tenant_rls_context, only: [:create, :resume, :refund]
 
       before_action :set_tournament_for_index, only: [:index]
       before_action :authorize_tournament_volunteer_or_admin!, only: [:index]
@@ -41,10 +41,9 @@ module Api
 
         registrations = registrations.order(created_at: :desc)
         paginated = paginate(registrations)
-        can_view_finances = can_view_tournament_finances?(@tournament)
 
         render json: {
-          registrations: paginated.map { |reg| RegistrationSerializer.new(reg, include_add_on_prices: can_view_finances).as_json },
+          registrations: paginated.map { |reg| RegistrationSerializer.new(reg).as_json },
           capacity_summary: @tournament.capacity_summary,
           meta: pagination_meta(paginated)
         }
@@ -52,6 +51,11 @@ module Api
 
       # POST /api/v1/tournaments/:tournament_id/registrations
       # Public registration supporting 1, 2, or 4 players (+ partial teams when allowed)
+      #
+      # The page says what the golfer agreed to: `entry_for` ("field" or "waitlist") and
+      # `expected_total_cents`. If either is no longer true, nothing is saved and the answer is a 409
+      # with a `code`, the total as it is now, and the open places. A page that sends neither is an
+      # old one still open somewhere: nothing is saved and it is told to refresh.
       def create
         org = resolve_public_organization
         result = nil
@@ -151,6 +155,14 @@ module Api
               employee_discount: employee_record.present?
             ) + add_ons_result.total_cents
 
+            error_response = agreement_conflict(
+              tournament: tournament,
+              registration: registration,
+              player_count: incoming_player_count,
+              add_ons_total_cents: add_ons_result.total_cents
+            )
+            raise ActiveRecord::Rollback if error_response
+
             if registration.save
               if add_ons_result.items.any?
                 AddOns::SelectionBuilder.attach!(
@@ -173,6 +185,7 @@ module Api
               result = {
                 registration: registration,
                 organization_id: tournament.organization_id,
+                amount_due_cents: registration.amount_due_cents,
                 capacity_summary: tournament.capacity_summary,
                 message: registration.registration_status == "confirmed" ?
                   "Your spot is confirmed!" :
@@ -194,6 +207,7 @@ module Api
           body = { errors: error_response[:errors] }
           body[:error] = error_response[:error] if error_response[:error].present?
           body[:feature] = error_response[:feature] if error_response[:feature].present?
+          body.merge!(error_response.slice(:code, :quote, :capacity_summary))
           render json: body, status: error_response[:status]
         elsif result
           serialized = TenantContext.with_organization(result[:organization_id]) do
@@ -202,17 +216,54 @@ module Api
 
           render json: {
             registration: serialized,
+            amount_due_cents: result[:amount_due_cents],
             capacity_summary: result[:capacity_summary],
             message: result[:message]
           }, status: :created
         end
       end
 
+      # POST /api/v1/tournaments/:tournament_id/registrations/resume
+      # Finds a saved entry again after a reload, by its own payment token and only within its event.
+      # Answers with what the page needs to offer payment, and no contact details.
+      def resume
+        token = params[:payment_token].to_s.strip
+        saved = nil
+        adapter = nil
+        started_checkouts = []
+
+        run_public_create(resolve_public_organization) do |tournament|
+          next if tournament.nil? || token.blank?
+
+          registration = tournament.registrations
+                                   .includes(:team_members, :golfer, golfer_add_ons: :tournament_add_on)
+                                   .find_by(payment_token: token)
+          next unless registration
+
+          saved = saved_entry_json(registration)
+          next unless saved[:state] == "unpaid"
+
+          started_checkouts = entry_records(registration).filter_map(&:stripe_checkout_session_id).uniq
+                                                         .reject { |id| id.start_with?("test_") }
+          adapter = Payments::Resolver.for(tournament.organization, config: tournament.organization.effective_payment_config) if started_checkouts.any?
+        end
+
+        # The processor is asked outside the database transaction.
+        saved[:state] = "checking" unless started_checkouts.all? { |id| checkout_unpaid?(adapter, id) }
+
+        response.set_header("Cache-Control", "no-store")
+        if saved
+          render json: saved
+        else
+          # The code tells the page this is an answer about the entry, not a missing address.
+          render json: { error: "Entry not found", code: "entry_not_found" }, status: :not_found
+        end
+      end
+
       # GET /api/v1/registrations/:id
       def show
-        can_view_finances = can_view_tournament_finances?(@registration.tournament)
         render json: {
-          registration: RegistrationSerializer.new(@registration, include_add_on_prices: can_view_finances).as_json
+          registration: RegistrationSerializer.new(@registration).as_json
         }
       end
 
@@ -235,7 +286,11 @@ module Api
         ActiveRecord::Base.transaction(requires_new: true) do
           target_group.lock! if target_group
           @registration.lock!
-          updated = @registration.update(permitted)
+          correction = ActiveModel::Type::Boolean.new.cast(params[:correction])
+          @registration.check_correction!(PaidAmount.typed(permitted[:payment_amount_cents]), params[:seen_updated_at]) if correction
+          @registration.assign_attributes(permitted)
+          @registration.check_payment_edit!(params[:seen_updated_at], correction: correction)
+          updated = @registration.save
           raise ActiveRecord::Rollback unless updated
 
           if @registration.registration_status == "cancelled"
@@ -261,22 +316,7 @@ module Api
 
       # POST /api/v1/registrations/:id/verify_payment
       def verify_payment
-        amount_cents = nil
-        if params.key?(:payment_amount_cents) && params[:payment_amount_cents].present?
-          raw_amount = params[:payment_amount_cents]
-          parsed = begin
-            Integer(raw_amount.to_s.strip, 10)
-          rescue ArgumentError, TypeError
-            nil
-          end
-
-          if parsed.nil? || parsed.negative?
-            render json: { errors: ["payment_amount_cents must be a non-negative integer"] }, status: :unprocessable_entity
-            return
-          end
-          amount_cents = parsed
-        end
-
+        amount_cents = typed_amount_cents
         verified_now = false
 
         ActiveRecord::Base.transaction(requires_new: true) do
@@ -287,7 +327,8 @@ module Api
             admin: current_user,
             method: params[:payment_method].presence || "swipe_simple_confirmed",
             notes: params[:notes],
-            amount_cents: amount_cents
+            amount_cents: amount_cents,
+            shown_cents: shown_amount_cents
           )
           verified_now = true
         end
@@ -309,8 +350,10 @@ module Api
         end
 
         render json: {
-          registration: RegistrationSerializer.new(@registration.reload).as_json
-        }
+          registration: RegistrationSerializer.new(@registration.reload).as_json,
+          # Someone else recorded a payment first. This one wasn't saved, and the page has to say so.
+          already_paid: (true unless verified_now)
+        }.compact
       end
 
       # POST /api/v1/registrations/:id/assign_group
@@ -431,8 +474,8 @@ module Api
           return
         end
 
-        gross = @registration.payment_amount_cents.to_i
-        gross = @registration.expected_entry_fee_cents + @registration.add_ons_total_cents if gross <= 0
+        # The price comes from the event and the extras, which can only be read inside this block.
+        gross = with_user_rls_context { @registration.payment_amount_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents) }
         remaining = [gross - @registration.refund_amount_cents.to_i, 0].max
 
         unless @registration.payment_status == "paid" && remaining.positive?
@@ -506,7 +549,10 @@ module Api
             refund_status: stripe_refund&.status || "succeeded",
             reason: reason,
             operation_key: client_key
-          )
+          ) do |locked|
+            # Stripe keeps its own record of a card payment. Any other refund needs a page that shows the payment as it is now.
+            locked.check_page!(params[:seen_updated_at]) unless stripe_refund
+          end
         rescue Payments::StripeReconciler::InvalidRefundError => e
           render json: { error: e.message }, status: :unprocessable_entity
           return
@@ -609,13 +655,6 @@ module Api
         render json: { error: "Forbidden: You do not have access to this tournament" }, status: :forbidden
       end
 
-      def can_view_tournament_finances?(tournament)
-        return false unless current_user && tournament
-
-        current_user.can?(:view_reports, organization: tournament.organization, tournament: tournament) ||
-          current_user.can?(:manage_finances, organization: tournament.organization, tournament: tournament)
-      end
-
       def run_public_create(org)
         if org.present?
           TenantContext.with_organization(org) do
@@ -634,6 +673,99 @@ module Api
             yield nil
           end
         end
+      end
+
+      # An imported entry is also a golfer record with the same token. Payment may be on either one.
+      def entry_records(registration)
+        golfer = registration.golfer
+        [registration, (golfer if golfer && golfer.payment_token == registration.payment_token)].compact
+      end
+
+      # True only when the processor itself says this checkout has not been paid.
+      def checkout_unpaid?(adapter, session_id)
+        return false unless adapter.configured?
+
+        session = adapter.retrieve_checkout_session(session_id)
+        session.payment_status != "paid" && session.status.in?(%w[open expired])
+      rescue Stripe::StripeError => e
+        Rails.logger.warn("Could not check a started checkout: #{e.message}")
+        false
+      end
+
+      # Called under the tournament lock, before saving. Nil when the golfer agreed to what would be saved.
+      def agreement_conflict(tournament:, registration:, player_count:, add_ons_total_cents:)
+        if params[:entry_for].blank? || params[:expected_total_cents].blank?
+          return {
+            code: "page_outdated",
+            errors: ["This page has been updated since you opened it. Refresh it, then fill it in again. Nothing was saved."],
+            status: :conflict
+          }
+        end
+
+        status = tournament.registration_status_for_new_entry(
+          player_count: player_count,
+          registration_source: "public",
+          payment_type: registration.payment_type
+        )
+        outcome = status == "waitlist" ? "waitlist" : "field"
+        asked_for = params[:entry_for].to_s
+        total = registration.payment_amount_cents
+
+        code, message =
+          if asked_for != outcome
+            if outcome == "field"
+              ["spot_available", "A spot is open, so this would not be a waitlist entry. Nothing was saved."]
+            else
+              ["waitlist_only", "Only the waitlist has room for this entry now. Nothing was saved."]
+            end
+          elsif params[:expected_total_cents].to_s != total.to_s
+            ["total_changed", "The total has changed. Nothing was saved."]
+          end
+        return unless code
+
+        {
+          code: code,
+          errors: [message],
+          quote: {
+            entry_fee_cents: total - add_ons_total_cents,
+            add_ons_total_cents: add_ons_total_cents,
+            total_cents: total
+          },
+          capacity_summary: tournament.capacity_summary,
+          status: :conflict
+        }
+      end
+
+      def saved_entry_json(registration)
+        records = entry_records(registration)
+        entered = records.map(&:registration_status)
+        paid = records.map(&:payment_status)
+        state =
+          if entered.include?("cancelled") then "cancelled"
+          elsif paid.include?("paid") then "paid"
+          elsif paid.intersect?(%w[refunded disputed]) then "closed"
+          elsif entered.include?("waitlist") then "waitlist"
+          # Sent to an outside payment page. Only the organizer can see whether it was paid there.
+          elsif paid.include?("pending") then "checking"
+          # What it owes isn't known, so only the organizer can take the payment.
+          elsif records.any? { |record| record.amount_due_cents.nil? } then "closed"
+          else "unpaid"
+          end
+
+        {
+          state: state,
+          registration: {
+            id: registration.id,
+            registration_status: registration.registration_status,
+            payment_status: registration.payment_status,
+            payment_amount_cents: registration.amount_due_cents,
+            payment_token: registration.payment_token,
+            display_team_name: registration.display_team_name,
+            add_ons_summary: registration.add_ons_summary,
+            team_members: registration.team_members.sort_by { |member| member.position || 99 }
+                                      .map { |member| { name: member.name, position: member.position } }
+          }
+        }
       end
 
       def public_registration_attributes(tournament: nil)
