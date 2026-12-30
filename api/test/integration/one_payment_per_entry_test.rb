@@ -436,6 +436,17 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
       2.times { notice("refund.failed", id: "re_2", payment_intent: "pi_cs_second", amount: 10_000, status: "failed", metadata: second.metadata) }
       assert_equal "second_payment", listed.sole["review_reason"]
       assert_equal ["paid", 0], [golfer.reload.payment_status, golfer.refund_amount_cents.to_i]
+
+      # The notice from before it failed arrives late. The money is still with the organizer.
+      notice("charge.refunded", id: "ch_2", payment_intent: "pi_cs_second", amount: 10_000, amount_refunded: 10_000, metadata: second.metadata, refunds: { data: [] })
+      assert_equal "second_payment", listed.sole["review_reason"]
+
+      # Once the organizer has dealt with it, only another failed refund brings it back.
+      PaymentAttempt.find_by!(payment_intent_id: "pi_cs_second").update!(reviewed_at: Time.current)
+      notice("refund.failed", id: "re_2", payment_intent: "pi_cs_second", amount: 10_000, status: "failed", metadata: second.metadata)
+      assert_empty listed
+      notice("refund.failed", id: "re_3", payment_intent: "pi_cs_second", amount: 10_000, status: "failed", metadata: second.metadata)
+      assert_equal "second_payment", listed.sole["review_reason"]
     end
   end
 
