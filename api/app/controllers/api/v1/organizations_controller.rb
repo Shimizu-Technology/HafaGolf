@@ -739,6 +739,7 @@ module Api
               "starting_hole_description" => g.group&.starting_hole_description,
               "sponsor_display_name" => g.sponsor_name.presence || g.sponsor&.name,
               "add_ons_summary" => g.add_ons_summary,
+              "card_charged" => g.card_charged?,
               "add_ons" => g.add_ons_breakdown(include_prices: can_view_finances)
             )
             if can_view_finances
@@ -755,7 +756,7 @@ module Api
           teams: teams.map { |team|
             row = team.as_json(only: [:id, :contact_name, :contact_email, :contact_phone, :company, :registration_status, :payment_status,
                                       :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at, :updated_at])
-                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name),
+                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name), "card_charged" => team.card_charged?,
                              "amount_due_cents" => team.amount_due_cents, "payment_amount_cents" => team.payment_amount_cents,
                              "booked_amount_cents" => team.booked_amount_cents)
             # The key for what it owes is always there. See the golfers above.
@@ -928,7 +929,9 @@ module Api
 
         old_group = golfer.group
 
-        Golfer.transaction do
+        golfer.with_entry_lock do
+          # A page from before this release doesn't say which version it showed.
+          golfer.check_page!(params[:seen_updated_at]) if params.key?(:seen_updated_at)
           golfer.clear_group_assignment! if old_group.present?
           golfer.cancel!(admin: current_admin, reason: reason)
         end

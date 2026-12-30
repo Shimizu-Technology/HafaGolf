@@ -12,6 +12,7 @@
       "payment_type": "pay_on_day",
       "checked_in_at": null,
       "created_at": "2027-01-02T03:04:05.678+10:00",
+      "card_charged": false,
       "updated_at": "2027-01-02T03:04:05.678+10:00",
       "paid_at": "2027-01-02T03:04:05.678+10:00",
       "payment_verified_by_name": null,
@@ -65,6 +66,7 @@
       "receipt_number": null,
       "payment_notes": null,
       "created_at": "2027-01-02T03:04:05.678+10:00",
+      "card_charged": false,
       "updated_at": "2027-01-02T03:04:05.678+10:00",
       "name": "Sample Team",
       "players": [

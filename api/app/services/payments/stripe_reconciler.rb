@@ -321,7 +321,8 @@ module Payments
 
             attrs = {
               refund_amount_cents: clamped_total,
-              refunded_at: record.refunded_at || refunded_at,
+              # Cancelling an entry dates it too, so that day is only the refund's when money was already given back.
+              refunded_at: (record.refunded_at if record.refund_amount_cents.to_i.positive?) || refunded_at,
               stripe_refund_ids: refund_map
             }
             attrs[:stripe_refund_id] = refund_id if refund_id.present? && record.respond_to?(:stripe_refund_id=)

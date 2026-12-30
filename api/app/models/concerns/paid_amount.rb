@@ -217,6 +217,17 @@ module PaidAmount
     raise EntryChanged unless seen_updated_at.to_s.in?([updated_at_in_database.iso8601(3), updated_at_in_database.utc.iso8601(3)])
   end
 
+  # A refund given by hand. The same for a golfer and a team. Call it in the lock.
+  def check_manual_refund!(seen_updated_at)
+    who = is_a?(Golfer) ? "golfer" : "team"
+    raise Invalid, "This #{who} has already been refunded" if payment_status == "refunded"
+    raise Invalid, "This #{who} paid via Stripe. Use the refund action to process through Stripe." if card_charged? && payment_status == "paid"
+    raise Invalid, COMP_HAS_NO_REFUND if paid_comp?
+
+    check_page!(seen_updated_at)
+    raise Invalid, "This #{who} hasn't paid, so there is nothing to refund" unless payment_status == "paid"
+  end
+
   # A correction changes the amount of a payment that is on record, from the page that shows it. It never takes a first
   # payment. Call it in the lock, before assigning anything.
   def check_correction!(cents, seen_updated_at)

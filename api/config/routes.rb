@@ -164,6 +164,7 @@ Rails.application.routes.draw do
           post :update_payment_status
           post :assign_group
           post :sync_raffle_tickets
+          post :cancel
           post :refund
         end
       end
