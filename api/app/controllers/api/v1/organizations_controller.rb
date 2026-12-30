@@ -662,7 +662,7 @@ module Api
                                               registration: [:tournament, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
 
         # Teams from the sign-up form. They count with the golfers, and are listed for taking their payment.
-        teams = tournament.registrations.without_golfer.includes(:tournament, :team_members, :golfer_add_ons, :employee_number_record).order(created_at: :desc).to_a
+        teams = tournament.registrations.without_golfer.includes(:tournament, :team_members, :card_payments, :golfer_add_ons, :employee_number_record).order(created_at: :desc).to_a
         entries = golfers + teams
 
         hole_labels = bulk_hole_position_labels(tournament.id, golfers)
@@ -759,7 +759,7 @@ module Api
           teams: teams.map { |team|
             row = team.as_json(only: [:id, :contact_name, :contact_email, :contact_phone, :company, :registration_status, :payment_status,
                                       :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at, :updated_at])
-                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name), "card_charged" => team.card_charged?,
+                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name), "card_charged" => team.team_paid_by_card?,
                              "amount_due_cents" => team.amount_due_cents, "payment_amount_cents" => team.payment_amount_cents,
                              "booked_amount_cents" => team.booked_amount_cents)
             # The key for what it owes is always there. See the golfers above.

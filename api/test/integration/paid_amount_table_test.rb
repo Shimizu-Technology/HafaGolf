@@ -1344,12 +1344,86 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     assert_equal({ team.id => false, card.id => true }, response.parsed_body["teams"].to_h { |row| row.values_at("id", "card_charged") })
   end
 
+  test "a team with any sign of a card payment is never refunded by hand, and one that only opened the card page is" do
+    skip if recording?
+    event(fee: FEE)
+    paid = { payment_status: "paid", payment_type: "stripe" }
+    attempt = lambda do |team, **attributes|
+      PaymentAttempt.create!(organization: @org, tournament: @event, registration: team, kind: "stripe", amount_cents: 20_000, **attributes)
+      team
+    end
+    second = { status: "paid", paid_amount_cents: 20_000, payment_intent_id: "pi_second", review_reason: "second_payment" }
+    by_card = {
+      "a payment number, whatever its type says" => team_only(20_000, payment_status: "paid", stripe_payment_intent_id: "pi_sample"),
+      "card digits" => team_only(20_000, **paid, stripe_card_last4: "4242"),
+      "saved as paid through Stripe" => team_only(20_000, **paid, payment_method: "stripe"),
+      "a card payment beside the cash" => attempt.(team_only(20_000, **paid, payment_method: "cash"), **second),
+      "that payment given back in part" => attempt.(team_only(20_000, **paid, payment_method: "cash"), **second, refunded_cents: 5_000)
+    }
+    pair = imported(20_000, team: 20_000)
+    [pair, pair.registration].each { |record| record.update_columns(payment_status: "paid", payment_method: "cash") }
+    pair.registration.update_columns(stripe_payment_intent_id: "pi_pair")
+    by_card.merge("the team of an imported golfer" => pair, "an imported golfer's team" => pair.registration).each do |name, entry|
+      before = entry.reload.attributes
+      doors = [-> { leave(entry, "refund") }]
+      doors << -> { post "/api/v1/golfers/#{entry.id}/mark_refunded", params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json } if entry.is_a?(Golfer)
+      doors.each do |door|
+        door.call
+        assert_response :unprocessable_entity, name
+        assert_match "Refund it in Stripe", response.parsed_body["error"], name
+        assert_equal before, entry.reload.attributes, name
+      end
+    end
+
+    by_hand = {
+      "a card page left open until it closed" => attempt.(team_only(20_000, **paid, payment_method: "cash", stripe_checkout_session_id: "cs_left"),
+                                                          status: "closed", checkout_session_id: "cs_left"),
+      "a second payment given back in full" => attempt.(team_only(20_000, **paid, payment_method: "cash"), **second, refunded_cents: 20_000)
+    }
+    get admin_event_path, headers: auth_headers
+    rows = response.parsed_body["teams"].to_h { |row| row.values_at("id", "card_charged") }
+    assert_equal by_card.values.to_h { |team| [team.id, true] }.merge(by_hand.values.to_h { |team| [team.id, false] }), rows
+    by_hand.each do |name, team|
+      leave(team, "refund")
+      assert_response :success, "#{name}: #{response.body.first(200)}"
+      assert_equal ["refunded", 20_000], team.reload.values_at(:payment_status, :refund_amount_cents), name
+    end
+  end
+
+  test "after the event's categories changed, a team can still be refunded, cancelled or set to unpaid" do
+    skip if recording?
+    event(fee: FEE)
+    teams = Array.new(4) { team_only(20_000, team_category: "Male") }
+    teams.first(3).each { |team| mark_paid_by_hand(team) }
+    by_hand, in_part, undone, by_card = teams
+    by_card.update_columns(payment_status: "paid", payment_type: "stripe", payment_method: "stripe", stripe_payment_intent_id: "pi_sample")
+    @event.update!(config: (@event.config || {}).merge("team_categories" => ["Open"]))
+
+    leave(by_hand.reload, "refund")
+    assert_response :success, response.body.first(200)
+    post "/api/v1/registrations/#{in_part.id}/refund", params: { seen_updated_at: seen(in_part.reload), amount_cents: 5_000 }, headers: auth_headers, as: :json
+    assert_response :success, response.body.first(200)
+    patch "/api/v1/registrations/#{undone.id}", params: { registration: { payment_status: "unpaid" }, seen_updated_at: seen(undone.reload) }, headers: auth_headers, as: :json
+    assert_response :success, response.body.first(200)
+    # What Stripe answered is saved, so the team isn't left as paid after its money went back.
+    Payments::StripeReconciler.apply_admin_refund!(record: by_card.reload, amount_cents: 20_000, admin: users(:super_admin), refund_id: "re_sample", refund_status: "succeeded")
+    assert_equal [%w[cancelled refunded], %w[confirmed paid], %w[confirmed unpaid], %w[cancelled refunded]],
+                 teams.map { |team| team.reload.values_at(:registration_status, :payment_status) }
+    leave(undone, "cancel")
+    assert_response :success, response.body.first(200)
+
+    # The rule still holds for a new team, and for one whose category is changed.
+    assert_match "must be one of: Open", assert_raises(ActiveRecord::RecordInvalid) { team_only(20_000, team_category: "Male") }.message
+    assert_not in_part.update(team_category: "Female")
+    assert in_part.reload.update(team_category: "Open")
+  end
+
   test "a team is cancelled even when it no longer fits the event's rules, and frees its place" do
     skip if recording?
     event(fee: FEE)
-    team = team_only(20_000, team_category: "Male")
-    team.update_columns(group_id: @event.groups.create!(group_number: 1).id)
-    @event.update!(config: (@event.config || {}).merge("team_categories" => ["Open"]))
+    team = team_only(20_000)
+    # Saved before emails were checked, for example.
+    team.update_columns(group_id: @event.groups.create!(group_number: 1).id, contact_email: "no email")
     assert_not_predicate team.reload, :valid?
     leave(team, "cancel")
     assert_response :success, response.body.first(200)

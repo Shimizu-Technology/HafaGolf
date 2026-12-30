@@ -397,6 +397,8 @@ class Registration < ApplicationRecord
     return unless tournament
     # legacy_source is not permitted in controller params; imported historical rows keep their original category.
     return if sponsored? || legacy_source.present?
+    # As for a golfer: an organizer who changes the event's categories can still refund, cancel or edit the teams that are in it.
+    return unless new_record? || will_save_change_to_team_category?
 
     categories = tournament.team_categories
     return if categories.empty?

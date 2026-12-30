@@ -81,6 +81,7 @@ module PaidAmount
     validates :payment_amount_cents,
               numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: MOST_CENTS },
               allow_nil: true, if: :will_save_change_to_payment_amount_cents?
+    has_many :card_payments, -> { card_money_kept }, class_name: "PaymentAttempt", inverse_of: false
     before_update :date_the_undone_payment
     after_update :carry_to_linked
     # The one rule for which comps count, in every report: marked paid, and still in the event. See `counted_comp?`.
@@ -221,7 +222,8 @@ module PaidAmount
   def check_manual_refund!(seen_updated_at)
     who = is_a?(Golfer) ? "golfer" : "team"
     raise Invalid, "This #{who} has already been refunded" if payment_status == "refunded"
-    raise Invalid, "This #{who} paid via Stripe. Use the refund action to process through Stripe." if card_charged? && payment_status == "paid"
+    raise Invalid, "This #{who} paid via Stripe. Use the refund action to process through Stripe." if is_a?(Golfer) && card_charged? && payment_status == "paid"
+    raise Invalid, PAID_BY_CARD if team_paid_by_card? && payment_status == "paid"
     raise Invalid, COMP_HAS_NO_REFUND if paid_comp?
 
     check_page!(seen_updated_at)
@@ -301,6 +303,15 @@ module PaidAmount
 
   # Saved only when a card payment went through.
   def card_charged? = stripe_payment_intent_id.present?
+
+  # Any sign of a card payment for a team, on either record of its entry. Then the money goes back in Stripe, never by hand.
+  # A checkout someone opened and left is no payment, and neither is one that was given back in full beside another payment.
+  def team_paid_by_card?
+    records = [self, linked_entry].compact
+    records.any?(Registration) && records.any? do |record|
+      record.card_charged? || record.stripe_card_last4.present? || record.payment_method == "stripe" || record.card_payments.any?
+    end
+  end
 
   # Only golfers were paid through the old window. See Golfer.
   def filled_in_amount? = false
