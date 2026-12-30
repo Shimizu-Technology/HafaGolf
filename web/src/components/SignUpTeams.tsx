@@ -67,7 +67,7 @@ export function SignUpTeams({ teams, paymentsPath, busy, canLeave, onLeave }: Pr
                   {players && <p className="break-words text-sm text-gray-600">{players}</p>}
                   {team.contact_email && <p className="break-all text-sm text-gray-500">{team.contact_email}</p>}
                 </div>
-                <p className="flex-shrink-0 text-right text-sm text-gray-600">
+                <p className="max-w-[7.25rem] flex-shrink-0 text-right text-sm text-gray-600 sm:max-w-none">
                   {STATUS[team.registration_status] ?? team.registration_status}
                   <span className={`block font-medium ${payment === 'Paid' ? 'text-green-700' : 'text-amber-700'}`}>{payment}</span>
                 </p>
