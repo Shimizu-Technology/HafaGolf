@@ -57,11 +57,13 @@ module Api
         require_org_admin!(organization)
         return if performed?
 
-        attrs = tournament_params.except(:organization_id, :course_configs, :teams_per_start_position, :start_positions_per_hole, :raffle_include_with_registration, :raffle_hold_winner_on_screen, :team_categories, :registration_opens_at)
+        attrs = tournament_params.except(:organization_id, :course_configs, :teams_per_start_position, :start_positions_per_hole, :raffle_include_with_registration, :raffle_hold_winner_on_screen, :team_categories, :registration_opens_at, *Tournament::TENTATIVE_DETAILS)
         if params[:tournament]&.key?(:registration_opens_at)
           opens = tournament_params[:registration_opens_at].to_s.strip.presence
           attrs[:config] = (attrs[:config] || {}).merge('registration_opens_at' => opens) if opens
         end
+        tentative = tentative_params
+        attrs[:config] = (attrs[:config] || {}).merge(tentative) if tentative.any?
         if params[:tournament]&.key?(:team_categories)
           attrs[:config] = (attrs[:config] || {}).merge(
             'team_categories' => Array(tournament_params[:team_categories]).map { |c| c.to_s.strip }.reject(&:blank?).uniq
@@ -115,7 +117,7 @@ module Api
         attrs = tournament_params.except(:organization_id, :sponsor_tiers,
                                          :raffle_include_with_registration, :raffle_hold_winner_on_screen, :raffle_bundles,
                                          :course_configs, :teams_per_start_position, :start_positions_per_hole, :team_categories,
-                                         :registration_opens_at)
+                                         :registration_opens_at, *Tournament::TENTATIVE_DETAILS)
 
         merged_config = (@tournament.config || {}).deep_dup
 
@@ -127,6 +129,8 @@ module Api
             merged_config.delete('registration_opens_at')
           end
         end
+
+        merged_config.merge!(tentative_params)
 
         if params[:tournament]&.key?(:team_categories)
           merged_config['team_categories'] = Array(tournament_params[:team_categories]).map { |c| c.to_s.strip }.reject(&:blank?).uniq
@@ -271,6 +275,12 @@ module Api
           return
         end
 
+        # Asked before anything is closed below, so a refusal changes nothing.
+        if @tournament.tentative_details?
+          render json: { error: @tournament.tentative_details_message }, status: :unprocessable_entity
+          return
+        end
+
         # Close any other open tournaments in the same organization first
         Tournament.where(status: 'open', organization_id: @tournament.organization_id)
                   .where.not(id: @tournament.id)
@@ -395,6 +405,12 @@ module Api
         end
       end
 
+      # Only the switches that were sent, as true or false.
+      def tentative_params
+        tournament_params.slice(*Tournament::TENTATIVE_DETAILS).to_h
+                         .transform_values { |value| ActiveModel::Type::Boolean.new.cast(value) == true }
+      end
+
       def tournament_params
         raw = params.require(:tournament)
         attributes = raw.except(:story_photos, :homepage_config).permit(
@@ -408,6 +424,7 @@ module Api
           :format_name, :fee_includes, :checks_payable_to,
           :contact_name, :contact_phone, :contact_email,
           :registration_open, :registration_opens_at, :registration_deadline,
+          :tentative_date, :tentative_price,
           :waitlist_enabled, :waitlist_max,
           :swipe_simple_url, :walkin_swipe_simple_url,
           :entry_fee_display,

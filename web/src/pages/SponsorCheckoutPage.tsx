@@ -21,7 +21,7 @@ import {
   Tournament,
 } from '../services/api';
 import { useApplyBranding } from '../utils/branding';
-import { formatEventDate } from '../utils/dates';
+import { eventDateText } from '../utils/tentativeDetails';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
@@ -312,7 +312,7 @@ export function SponsorCheckoutPage() {
           links={siteNav(tournament, lineLinks)}
           backTo={lineLinks.event}
           backLabel={tournament.name}
-          eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
+          eyebrow={eventDateText(tournament) || undefined}
           title={played ? 'Your sponsorship' : 'Become a Sponsor'}
           subtitle={played ? undefined
             : `Support ${organization?.name || tournament.name}. Pick a tier, see what it includes, and reserve it online.`}
@@ -369,7 +369,7 @@ export function SponsorCheckoutPage() {
                   </h2>
                   <p className="text-sm text-neutral-600 mt-0.5">
                     {generatedInvoice.tournament_name}
-                    {generatedInvoice.event_date ? ` · ${formatEventDate(generatedInvoice.event_date)}` : ''}
+                    {generatedInvoice.event_date ? ` · ${eventDateText({ ...tournament, event_date: generatedInvoice.event_date })}` : ''}
                   </p>
                   {generatedInvoice.location_name && (
                     <p className="text-xs text-neutral-500">{generatedInvoice.location_name}</p>

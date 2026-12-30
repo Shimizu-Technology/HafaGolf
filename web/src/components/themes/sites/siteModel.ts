@@ -1,7 +1,8 @@
 import type { PricedSponsorTier, Sponsor, Tournament } from '../../../services/api';
 import { getPublicFacingCapacitySummary } from '../../../utils/capacity';
 import { getTournamentPublicStatus, shouldShowRegistrationProgress, type TournamentPublicStatus } from '../../../utils/tournamentStatus';
-import { lineDateParts, type LineDateParts } from '../line/lineContent';
+import { isDateTentative } from '../../../utils/tentativeDetails';
+import { eventDateParts, lineDateParts, type LineDateParts } from '../line/lineContent';
 
 /** Everything the public templates say about an event, built only from its own data. */
 
@@ -260,7 +261,7 @@ export function holesTaken(tier: PricedSponsorTier | null, totalHoles: number): 
 }
 
 export type { LineDateParts };
-export { lineDateParts };
+export { eventDateParts, lineDateParts };
 
 /** The event's own pages, in the order someone needs them. Nothing is sold once play starts. */
 export function siteNav(tournament: Tournament, links: Pick<SiteLinks, 'event' | 'sponsor' | 'donate' | 'raffle' | 'leaderboard'>): SiteAction[] {
@@ -293,18 +294,21 @@ function calendarEntry(tournament: Tournament, eventUrl?: string) {
   const stamp = (value: Date) => `${value.getFullYear()}${String(value.getMonth() + 1).padStart(2, '0')}${String(value.getDate()).padStart(2, '0')}`;
   const next = new Date(day);
   next.setDate(day.getDate() + 1);
+  const tentative = isDateTentative(tournament);
   return {
+    // It stays in someone's calendar after the page changes, so it says so itself.
+    title: tentative ? `${tournament.name} (tentative date)` : tournament.name,
     start: stamp(day),
     end: stamp(next),
     place: [tournament.location_name, tournament.location_address].filter(Boolean).join(', '),
-    notes: [dayTimes(tournament)?.replace(/\u00a0/g, ' '), eventUrl].filter(Boolean).join('\n'),
+    notes: [tentative ? 'The date is tentative and may change.' : null, dayTimes(tournament)?.replace(/\u00a0/g, ' '), eventUrl].filter(Boolean).join('\n'),
   };
 }
 
 export function calendarLink(tournament: Tournament, eventUrl?: string): string | null {
   const entry = calendarEntry(tournament, eventUrl);
   if (!entry) return null;
-  const query = new URLSearchParams({ action: 'TEMPLATE', text: tournament.name, dates: `${entry.start}/${entry.end}` });
+  const query = new URLSearchParams({ action: 'TEMPLATE', text: entry.title, dates: `${entry.start}/${entry.end}` });
   if (entry.place) query.set('location', entry.place);
   if (entry.notes) query.set('details', entry.notes);
   return `https://calendar.google.com/calendar/render?${query}`;
@@ -318,7 +322,7 @@ export function calendarFile(tournament: Tournament, eventUrl: string, now = new
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HafaGolf//Event//EN', 'BEGIN:VEVENT',
     `UID:event-${tournament.id}@hafagolf`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, '')}`,
-    `DTSTART;VALUE=DATE:${entry.start}`, `DTEND;VALUE=DATE:${entry.end}`, `SUMMARY:${text(tournament.name)}`,
+    `DTSTART;VALUE=DATE:${entry.start}`, `DTEND;VALUE=DATE:${entry.end}`, `SUMMARY:${text(entry.title)}`,
     entry.place && `LOCATION:${text(entry.place)}`, entry.notes && `DESCRIPTION:${text(entry.notes)}`, `URL:${eventUrl}`,
     'END:VEVENT', 'END:VCALENDAR',
   ].filter(Boolean).join('\r\n') + '\r\n';

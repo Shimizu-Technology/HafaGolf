@@ -347,6 +347,9 @@ module Tournaments
         end
       end
 
+      # The copy gets a date of its own. It keeps the price, and with it whether that is tentative.
+      raw.delete("tentative_date")
+
       if cross_org?
         CROSS_ORG_STRIPPED_CONFIG_KEYS.each { |key| raw.delete(key) }
       end

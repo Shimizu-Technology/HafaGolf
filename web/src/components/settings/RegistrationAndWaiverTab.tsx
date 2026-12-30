@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { LiabilityWaiver } from '../LiabilityWaiver';
 import { SettingsCheckbox, SettingsInput, SettingsSection, SettingsSelect, SettingsTextarea, settingsButton } from './SettingsFields';
 import { TournamentAddOnsPanel } from './TournamentAddOnsPanel';
+import { TentativeCheckbox } from './TentativeCheckbox';
+import { tentativeNote } from '../../utils/tentativeDetails';
 import type { RegistrationMode, TournamentDraftProps } from './settingsForm';
 
 export function RegistrationAndWaiverTab({ tournamentSettings: event, handleTournamentChange: change, organizationName, sponsorReservedTeams, sponsorReservedSlots }: TournamentDraftProps & {
@@ -11,6 +13,7 @@ export function RegistrationAndWaiverTab({ tournamentSettings: event, handleTour
 }) {
   const [showPreview, setShowPreview] = useState(false);
   const entryUnit = event.capacity_unit === 'teams' && Number(event.team_size) > 1 ? 'team' : 'player';
+  const notConfirmed = tentativeNote(event);
   const reserved = event.capacity_unit === 'players' ? sponsorReservedSlots : sponsorReservedTeams;
 
   return (
@@ -18,10 +21,11 @@ export function RegistrationAndWaiverTab({ tournamentSettings: event, handleTour
       <SettingsSection title="Registration">
         <SettingsSelect label="Who can register" value={event.registration_mode}
           onChange={(input) => change('registration_mode', input.target.value as RegistrationMode)}>
-          <option value="regular">Online registration is open</option>
+          <option value="regular" disabled={Boolean(notConfirmed)}>Online registration is open</option>
           <option value="walkin">Walk-ins only</option>
           <option value="closed">Registration is closed</option>
         </SettingsSelect>
+        {notConfirmed && <p className="text-sm text-gray-600">{notConfirmed}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <SettingsInput label={`Entry fee per ${entryUnit} ($)`} type="number" min={0} step="0.01" value={event.entry_fee_dollars}
             onChange={(value) => change('entry_fee_dollars', value)} help={entryUnit === 'team' ? 'One fee covers the whole team.' : 'Each entered player is charged this fee.'} />
@@ -40,6 +44,7 @@ export function RegistrationAndWaiverTab({ tournamentSettings: event, handleTour
               onChange={(value) => change('walkin_fee', value)} />
           )}
         </div>
+        <TentativeCheckbox what="price" event={event} change={change} />
         <SettingsInput label="What the entry fee includes" value={event.fee_includes} onChange={(value) => change('fee_includes', value)} />
       </SettingsSection>
       <SettingsSection title="Teams, capacity, and waitlist">

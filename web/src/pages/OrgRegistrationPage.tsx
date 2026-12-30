@@ -22,7 +22,7 @@ import {
 import { api, ApiError, Tournament, type RegistrationConflict, type RegistrationQuote, type SavedEntry, type SavedEntryState, type TournamentAddOn } from '../services/api';
 import { forgetEntry, rememberEntry, rememberedEntry } from '../utils/savedEntry';
 import { useOrganization } from '../components/OrganizationProvider';
-import { formatEventDate } from '../utils/dates';
+import { eventDateText } from '../utils/tentativeDetails';
 import { getTournamentPublicStatus } from '../utils/tournamentStatus';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { getPublicFacingCapacitySummary, isAtCapacity, isPublicAtCapacity, publicPlacesOpen, registrationFit, waitlistPlacesOpen } from '../utils/capacity';
@@ -956,7 +956,7 @@ export const OrgRegistrationPage: React.FC = () => {
             links={siteNav(tournament, lineLinks)}
             backTo={lineLinks.event}
             backLabel={tournament.name}
-            eyebrow={[tournament.event_date ? formatEventDate(tournament.event_date) : null, tournament.location_name]
+            eyebrow={[eventDateText(tournament) || null, tournament.location_name]
               .filter(Boolean)
               .join(' · ') || undefined}
             title="Register"
@@ -1881,7 +1881,7 @@ export const OrgRegistrationPage: React.FC = () => {
                   {tournament.event_date && (
                     <div className="flex items-center gap-3">
                       <Calendar className="w-5 h-5 shrink-0 text-brand-600" strokeWidth={1.5} />
-                      <p className="text-sm text-neutral-600">{formatEventDate(tournament.event_date)}</p>
+                      <p className="text-sm text-neutral-600">{eventDateText(tournament)}</p>
                     </div>
                   )}
                   {tournament.location_name && (

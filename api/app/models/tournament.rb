@@ -40,6 +40,7 @@ class Tournament < ApplicationRecord
   validates :event_type, presence: true, inclusion: { in: %w[golf_tournament gala] }
   validate :course_configs_are_valid
   validate :registration_opens_at_is_valid_date
+  validate :tentative_details_keep_registration_closed
 
   # Callbacks
   before_validation :generate_slug, on: :create
@@ -379,6 +380,31 @@ class Tournament < ApplicationRecord
     self.config = next_config
   end
 
+  # The organizer has not confirmed the date or the price yet. The public pages say so,
+  # and online registration stays closed until both are confirmed.
+  TENTATIVE_DETAILS = %w[tentative_date tentative_price].freeze
+
+  def tentative_date
+    config&.dig('tentative_date') == true
+  end
+
+  def tentative_price
+    config&.dig('tentative_price') == true
+  end
+
+  def tentative_details?
+    tentative_date || tentative_price
+  end
+
+  # Why online registration can't open, in words for the organizer. Nil when nothing is tentative.
+  def tentative_details_message
+    return unless tentative_details?
+
+    what = [('date' if tentative_date), ('price' if tentative_price)].compact
+    "The event #{what.join(' and ')} #{what.one? ? 'is' : 'are'} marked tentative. " \
+      "Confirm #{what.one? ? 'it' : 'them'} before opening online registration."
+  end
+
   def pre_open?
     return false if registration_open? || walkin_registration_open? || in_progress? || completed? || archived?
     return false if registration_deadline_passed?
@@ -589,6 +615,7 @@ class Tournament < ApplicationRecord
 
   def can_accept_public_registration?(player_count: 1)
     return false unless open? && registration_open? && !registration_deadline_passed?
+    return false if tentative_details?
     return true if public_capacity_available_for?(player_count: player_count)
     return false unless waitlist_enabled?
 
@@ -746,6 +773,10 @@ class Tournament < ApplicationRecord
 
   def course_configs_are_valid
     validate_raw_course_configs_input if @course_configs_input_present
+  end
+
+  def tentative_details_keep_registration_closed
+    errors.add(:base, tentative_details_message) if registration_open? && tentative_details?
   end
 
   def registration_opens_at_is_valid_date

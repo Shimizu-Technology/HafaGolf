@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useHref } from 'react-router-dom';
 import { CalendarDays, CalendarPlus, Check, Share2 } from 'lucide-react';
 import type { Tournament } from '../../../services/api';
+import { isDateTentative } from '../../../utils/tentativeDetails';
 import { calendarFile, calendarLink } from './siteModel';
 
 /** Two things worth doing before an event opens: keep the day, and tell a partner. */
@@ -38,21 +39,24 @@ export function SaveTheDate({ tournament, eventPath, quiet = false }: {
     }
   };
   return (
-    <div className="st-save">
-      {calendar && (
-        <a className={`line-btn line-btn--${quiet ? 'ghost' : 'brand'}`} href={calendar} target="_blank" rel="noopener noreferrer">
-          <CalendarPlus className="h-5 w-5 shrink-0" aria-hidden="true" /><span>Add to Google Calendar</span>
-        </a>
-      )}
-      {calendar && (
-        <button type="button" className="line-btn line-btn--ghost" onClick={download}>
-          <CalendarDays className="h-5 w-5 shrink-0" aria-hidden="true" /><span>Apple or Outlook calendar</span>
+    <>
+      {isDateTentative(tournament) && <p className="st-lead">The date is tentative and may change.</p>}
+      <div className="st-save">
+        {calendar && (
+          <a className={`line-btn line-btn--${quiet ? 'ghost' : 'brand'}`} href={calendar} target="_blank" rel="noopener noreferrer">
+            <CalendarPlus className="h-5 w-5 shrink-0" aria-hidden="true" /><span>Add to Google Calendar</span>
+          </a>
+        )}
+        {calendar && (
+          <button type="button" className="line-btn line-btn--ghost" onClick={download}>
+            <CalendarDays className="h-5 w-5 shrink-0" aria-hidden="true" /><span>Apple or Outlook calendar</span>
+          </button>
+        )}
+        <button type="button" className="line-btn line-btn--ghost" onClick={share}>
+          {copied ? <Check className="h-5 w-5 shrink-0" aria-hidden="true" /> : <Share2 className="h-5 w-5 shrink-0" aria-hidden="true" />}
+          <span aria-live="polite">{copied ? 'Link copied' : 'Share the event'}</span>
         </button>
-      )}
-      <button type="button" className="line-btn line-btn--ghost" onClick={share}>
-        {copied ? <Check className="h-5 w-5 shrink-0" aria-hidden="true" /> : <Share2 className="h-5 w-5 shrink-0" aria-hidden="true" />}
-        <span aria-live="polite">{copied ? 'Link copied' : 'Share the event'}</span>
-      </button>
-    </div>
+      </div>
+    </>
   );
 }

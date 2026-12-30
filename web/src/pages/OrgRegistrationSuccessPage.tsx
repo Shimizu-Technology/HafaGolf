@@ -4,7 +4,7 @@ import { useOrganization } from '../components/OrganizationProvider';
 import { CheckCircle, Calendar, MapPin, Mail, CreditCard, ArrowLeft, Share2, Check, Users, Clock } from 'lucide-react';
 import { Button, Card } from '../components/ui';
 import confetti from 'canvas-confetti';
-import { formatEventDate } from '../utils/dates';
+import { eventDateText } from '../utils/tentativeDetails';
 import { SignedInAdminBar } from '../components/SignedInAdminBar';
 import { useApplyBranding } from '../utils/branding';
 import { getDefaultOrgSlug } from '../utils/tenant';
@@ -148,7 +148,7 @@ export function OrgRegistrationSuccessPage() {
             <div className="flex items-start gap-3">
               <Calendar className="text-neutral-400 mt-1" size={20} />
               <div>
-                <p className="font-medium text-neutral-900">{formatEventDate(tournament.event_date) || 'Date TBA'}</p>
+                <p className="font-medium text-neutral-900">{eventDateText(tournament) || 'Date TBA'}</p>
                 {tournament.registration_time && (
                   <p className="text-neutral-500 text-sm">Registration: {tournament.registration_time}</p>
                 )}
@@ -266,7 +266,7 @@ export function OrgRegistrationSuccessPage() {
                 </li>
                 <li className="flex items-start gap-3">
                   <span className="bg-brand-600/10 text-brand-600 rounded-full w-6 h-6 flex items-center justify-center text-sm font-semibold flex-shrink-0">2</span>
-                  <span>Mark your calendar for {formatEventDate(tournament.event_date)}</span>
+                  <span>Mark your calendar for {eventDateText(tournament)}</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <span className="bg-brand-600/10 text-brand-600 rounded-full w-6 h-6 flex items-center justify-center text-sm font-semibold flex-shrink-0">3</span>
