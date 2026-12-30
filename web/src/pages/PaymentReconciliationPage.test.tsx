@@ -378,7 +378,7 @@ describe('marking an entry paid by hand', () => {
   it('shows no totals and exports nothing while an older server still counts comps as money', async () => {
     const rows = [{ ...golfer, payment_status: 'paid', payment_method: 'comp', booked_amount_cents: 15_000 }];
     await open(rows, undefined, [], { revenue: 15_000 });
-    expect(mount.textContent).toContain('RevenueNot ready');
+    expect(mount.textContent).toContain('Revenue—');
     expect(mount.textContent).toContain('the payment totals aren’t ready');
     await press(/^summary/i);
     expect([...mount.querySelectorAll('button')].find((b) => /export csv/i.test(b.textContent ?? ''))!.disabled).toBe(true);

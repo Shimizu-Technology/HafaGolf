@@ -103,7 +103,7 @@ describe('the paid list in Reports', () => {
         return report as never;
       });
       expect(mount.textContent).toContain('We couldn’t load: payment totals.');
-      expect(mount.textContent).toContain('Total CollectedNot ready');
+      expect(mount.textContent).toContain('Total Collected—');
       expect(mount.textContent).toContain('Player One');
       expect(exportButton().disabled).toBe(true);
       works = true;
@@ -114,7 +114,7 @@ describe('the paid list in Reports', () => {
 
     it('shows no totals while an older server still counts comps as money', async () => {
       await openPayments([comp], async () => report as never);
-      expect(mount.textContent).toContain('Registration RevenueNot ready');
+      expect(mount.textContent).toContain('Registration Revenue—');
       expect(mount.textContent).toContain('The system is being updated');
       expect(exportButton().disabled).toBe(true);
     });

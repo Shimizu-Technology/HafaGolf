@@ -865,10 +865,10 @@ function PaymentsTab({ totalsUnknown, paid, unpaid, report, stats, timingFilter,
     <div>
       {/* Summary cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 p-4 border-b border-gray-100">
-        <MiniCard label="Registration Revenue" value={totalsUnknown ? 'Not ready' : report ? formatCents(report.summary.registration_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub={totalsUnknown ? 'payment report' : `${report?.summary.registration_paid_count ?? stats.totalPaid} paid`} color="green" />
-        <MiniCard label="Raffle Revenue" value={totalsUnknown ? 'Not ready' : report ? formatCents(report.summary.raffle_revenue_cents) : 'Loading'} sub={report ? `${report.summary.raffle_purchased_ticket_count} paid tickets` : 'payment report'} color="blue" />
-        <MiniCard label="Total Collected" value={totalsUnknown ? 'Not ready' : report ? formatCents(report.summary.total_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub="registrations + raffle" color="amber" />
-        <MiniCard label="Outstanding" value={totalsUnknown ? 'Not ready' : `${report?.summary.registration_pending_count ?? stats.unpaid}`} sub="pending registrations" color="red" />
+        <MiniCard label="Registration Revenue" value={totalsUnknown ? '—' : report ? formatCents(report.summary.registration_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub={totalsUnknown ? 'not ready' : `${report?.summary.registration_paid_count ?? stats.totalPaid} paid`} color="green" />
+        <MiniCard label="Raffle Revenue" value={totalsUnknown ? '—' : report ? formatCents(report.summary.raffle_revenue_cents) : 'Loading'} sub={report ? `${report.summary.raffle_purchased_ticket_count} paid tickets` : 'payment report'} color="blue" />
+        <MiniCard label="Total Collected" value={totalsUnknown ? '—' : report ? formatCents(report.summary.total_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub="registrations + raffle" color="amber" />
+        <MiniCard label="Outstanding" value={totalsUnknown ? '—' : `${report?.summary.registration_pending_count ?? stats.unpaid}`} sub="pending registrations" color="red" />
       </div>
 
       {report && (

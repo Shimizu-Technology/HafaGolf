@@ -620,7 +620,7 @@ export const PaymentReconciliationPage: React.FC = () => {
   const outstanding = owing.reduce((sum, g) => sum + (g.amount_due_cents === undefined ? entryFee : g.amount_due_cents ?? 0), 0);
   const unknownDue = owing.filter((g) => g.amount_due_cents === null).length;
   const totalsUnknown = serverCountsComps && comps > 0;
-  const total = (cents: number) => (totalsUnknown ? 'Not ready' : formatCurrency(cents));
+  const total = (cents: number) => (totalsUnknown ? '—' : formatCurrency(cents));
 
   // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows what they owe, if that is known.
   const csvAmount = (g: Golfer) => {
