@@ -1,2 +1,4 @@
+# Page files are renamed by every release. One that is gone is missing, not the app page.
+/assets/*    /missing-file.txt   404
 # SPA fallback
 /*    /index.html   200

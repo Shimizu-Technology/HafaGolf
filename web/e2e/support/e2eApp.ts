@@ -1,14 +1,60 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { build, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import type { Page } from '@playwright/test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const WEB_ROOT = path.resolve(__dirname, '../..');
+export const WEB_ROOT = path.resolve(__dirname, '../..');
 
 export const E2E_ORIGIN = 'http://localhost:4173';
 export const E2E_API_ORIGIN = 'http://api.e2e.test';
+
+export const e2eDefines = {
+  'import.meta.env.VITE_CLERK_PUBLISHABLE_KEY': JSON.stringify('pk_test_e2e_fixture'),
+  'import.meta.env.VITE_API_URL': JSON.stringify(E2E_API_ORIGIN),
+  'import.meta.env.VITE_WS_URL': JSON.stringify('ws://api.e2e.test/cable'),
+  'import.meta.env.VITE_ADMIN_ORIGIN': JSON.stringify(E2E_ORIGIN),
+  'import.meta.env.VITE_DEFAULT_ORG_SLUG': JSON.stringify('island-golf'),
+};
+
+/** Signs in a made-up organizer without loading Clerk. */
+export const clerkFixture: Plugin = {
+  name: 'e2e-clerk-fixture',
+  enforce: 'pre',
+  resolveId(id) {
+    if (id === '@clerk/react') return '\0e2e-clerk-fixture';
+    return undefined;
+  },
+  load(id) {
+    if (id !== '\0e2e-clerk-fixture') return undefined;
+    return `
+      import React from 'react';
+      const auth = { isLoaded: true, isSignedIn: true, getToken: async () => 'e2e-admin-token' };
+      const userState = {
+        isLoaded: true,
+        isSignedIn: true,
+        user: {
+          id: 'user_e2e_admin',
+          firstName: 'E2E',
+          lastName: 'Organizer',
+          fullName: 'E2E Organizer',
+          primaryEmailAddress: { emailAddress: 'organizer@example.test' },
+          emailAddresses: [{ emailAddress: 'organizer@example.test' }],
+        },
+      };
+      const clerk = { signOut: async () => undefined };
+      export const ClerkProvider = ({ children }) => React.createElement(React.Fragment, null, children);
+      export const useAuth = () => auth;
+      export const useUser = () => userState;
+      export const useClerk = () => clerk;
+      export const SignIn = () => React.createElement('div', { 'data-testid': 'clerk-sign-in' }, 'Sign In');
+      export const UserButton = () => React.createElement('div', { 'data-testid': 'clerk-user-button' }, 'EO');
+      export const SignedIn = ({ children }) => React.createElement(React.Fragment, null, children);
+      export const SignedOut = () => null;
+    `;
+  },
+};
 
 export interface CompiledE2eApp {
   html: string;
@@ -31,51 +77,10 @@ export function buildE2eApp(): Promise<CompiledE2eApp> {
       envFile: false,
       publicDir: false,
       logLevel: 'silent',
-      define: {
-        'import.meta.env.VITE_CLERK_PUBLISHABLE_KEY': JSON.stringify('pk_test_e2e_fixture'),
-        'import.meta.env.VITE_API_URL': JSON.stringify(E2E_API_ORIGIN),
-        'import.meta.env.VITE_WS_URL': JSON.stringify('ws://api.e2e.test/cable'),
-        'import.meta.env.VITE_ADMIN_ORIGIN': JSON.stringify(E2E_ORIGIN),
-        'import.meta.env.VITE_DEFAULT_ORG_SLUG': JSON.stringify('island-golf'),
-      },
+      define: e2eDefines,
       plugins: [
         react(),
-        {
-          name: 'e2e-clerk-fixture',
-          enforce: 'pre',
-          resolveId(id) {
-            if (id === '@clerk/react') return '\0e2e-clerk-fixture';
-            return undefined;
-          },
-          load(id) {
-            if (id !== '\0e2e-clerk-fixture') return undefined;
-            return `
-              import React from 'react';
-              const auth = { isLoaded: true, isSignedIn: true, getToken: async () => 'e2e-admin-token' };
-              const userState = {
-                isLoaded: true,
-                isSignedIn: true,
-                user: {
-                  id: 'user_e2e_admin',
-                  firstName: 'E2E',
-                  lastName: 'Organizer',
-                  fullName: 'E2E Organizer',
-                  primaryEmailAddress: { emailAddress: 'organizer@example.test' },
-                  emailAddresses: [{ emailAddress: 'organizer@example.test' }],
-                },
-              };
-              const clerk = { signOut: async () => undefined };
-              export const ClerkProvider = ({ children }) => React.createElement(React.Fragment, null, children);
-              export const useAuth = () => auth;
-              export const useUser = () => userState;
-              export const useClerk = () => clerk;
-              export const SignIn = () => React.createElement('div', { 'data-testid': 'clerk-sign-in' }, 'Sign In');
-              export const UserButton = () => React.createElement('div', { 'data-testid': 'clerk-user-button' }, 'EO');
-              export const SignedIn = ({ children }) => React.createElement(React.Fragment, null, children);
-              export const SignedOut = () => null;
-            `;
-          },
-        },
+        clerkFixture,
       ],
       build: {
         write: false,
@@ -196,6 +201,22 @@ export function createInitialE2eState(): E2eState {
 export async function installE2eHarness(page: Page, state: E2eState): Promise<void> {
   const app = await buildE2eApp();
 
+  // Intercept app origin to serve compiled Vite bundle & SPA HTML
+  await page.route(`${E2E_ORIGIN}/**`, async (route) => {
+    const reqUrl = new URL(route.request().url());
+    const asset = app.assets.get(reqUrl.pathname);
+    if (asset) {
+      await route.fulfill({ status: 200, contentType: asset.contentType, body: asset.body });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: app.html });
+  });
+
+  await installE2eApi(page, state);
+}
+
+/** Answers for the API only, for tests that serve the site themselves. */
+export async function installE2eApi(page: Page, state: E2eState): Promise<void> {
   const org = {
     id: 'org-e2e-1',
     name: 'Island Golf Club',
@@ -409,17 +430,6 @@ export async function installE2eHarness(page: Page, state: E2eState): Promise<vo
           },
         }
       : {}),
-  });
-
-  // Intercept app origin to serve compiled Vite bundle & SPA HTML
-  await page.route(`${E2E_ORIGIN}/**`, async (route) => {
-    const reqUrl = new URL(route.request().url());
-    const asset = app.assets.get(reqUrl.pathname);
-    if (asset) {
-      await route.fulfill({ status: 200, contentType: asset.contentType, body: asset.body });
-      return;
-    }
-    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: app.html });
   });
 
   // Intercept API origin with stateful handler

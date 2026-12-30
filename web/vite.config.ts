@@ -2,6 +2,21 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/**
+ * The newest page when the site answers, the saved one when it can't. Page files are renamed by every release, so
+ * opening a saved page first would ask for files that are gone. Runs inside the service worker: use nothing from here.
+ */
+const newestPage = async ({ request }: { request: Request }) => {
+  const savedPage = () => caches.match('/index.html', { ignoreSearch: true, ignoreVary: true });
+  const fetched = fetch(request).catch(() => undefined);
+  const inTime = await Promise.race([
+    fetched,
+    new Promise<undefined>((resolve) => { setTimeout(() => resolve(undefined), 4000); }),
+  ]);
+  if (inTime && inTime.status < 500) return inTime;
+  return (await savedPage()) ?? (await fetched) ?? Response.error();
+};
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
@@ -46,10 +61,17 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        // These two are answered per address by a Netlify edge function, not by the app.
-        navigateFallbackDenylist: [/^\/(?:robots\.txt|sitemap\.xml)$/],
+        // Off, so that newestPage below answers for every page, "/" included.
+        navigateFallback: null,
+        directoryIndex: null,
         globIgnores: ['**/AdminRoutesApp-*.js', '**/admin-*.js'],
         runtimeCaching: [
+          {
+            // The two named files are answered per address by a Netlify edge function, not by the app.
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' && !/^\/(?:robots\.txt|sitemap\.xml)$/.test(url.pathname),
+            handler: newestPage,
+          },
           {
             // Keep checked ticket numbers and results out of the service worker cache.
             urlPattern: ({ url }) => /^\/api\/v1\/tournaments\/[^/]+\/raffle\/check_ticket(?:\.[^/]+)?\/?$/.test(url.pathname),
