@@ -56,6 +56,24 @@ describe('the page behind an emailed payment link', () => {
     expect(mount.querySelector('a[href="#payment-page"]')).not.toBeNull();
   });
 
+  it('says when the date or the price is not confirmed, and still sends the amount on the button', async () => {
+    const page = () => mount.textContent ?? '';
+    await open({ ...link, tournament: { ...link.tournament, status: 'closed', tentative_date: true, tentative_price: true } });
+    expect(page()).toContain('May 1, 2027 (tentative)');
+    expect(page()).toContain('$110 (tentative)');
+    expect(payButton()!.textContent).toBe('Pay $110');
+  });
+
+  it.each([
+    ['the switches are off', { status: 'closed', tentative_date: false, tentative_price: false }],
+    ['play has started', { status: 'in_progress', tentative_date: true, tentative_price: true }],
+    ['the API is an older one', {}],
+  ])('gives the date and the price plainly when %s', async (_, details) => {
+    await open({ ...link, tournament: { ...link.tournament, ...details } });
+    expect(mount.textContent).toContain('May 1, 2027');
+    expect(mount.textContent).not.toContain('tentative');
+  });
+
   it('shows a changed total and waits for another press', async () => {
     const pay = vi.spyOn(api, 'openPaymentLink').mockRejectedValue(new ApiError('changed', 409, { code: 'total_changed' }));
     const read = await open(link);

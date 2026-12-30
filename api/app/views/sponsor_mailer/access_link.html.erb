@@ -11,7 +11,7 @@
   deadline_text = if @tournament&.sponsor_edit_deadline.present?
     @tournament.sponsor_edit_deadline.strftime('%B %-d, %Y at %-I:%M %p')
   elsif @tournament&.check_in_time.present? && @tournament&.event_date.present?
-    "#{@tournament.check_in_time} on #{@tournament.event_date.is_a?(Date) ? @tournament.event_date.strftime('%B %-d, %Y') : @tournament.event_date}"
+    "#{@tournament.check_in_time} on #{@tournament.date_text(@tournament.event_date.is_a?(Date) ? @tournament.event_date.strftime('%B %-d, %Y') : @tournament.event_date)}"
   else
     nil
   end

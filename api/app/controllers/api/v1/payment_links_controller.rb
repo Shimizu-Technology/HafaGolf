@@ -25,7 +25,9 @@ module Api
           tournament = entry.tournament
           {
             golfer: { id: record.id, name: entry.primary.name, registration_status: entry.primary.registration_status },
-            tournament: { id: tournament.id, name: tournament.name, slug: tournament.slug, event_date: tournament.event_date, location_name: tournament.location_name,
+            tournament: { id: tournament.id, name: tournament.name, slug: tournament.slug, location_name: tournament.location_name,
+                          event_date: tournament.event_date, status: tournament.status,
+                          tentative_date: tournament.tentative_date, tentative_price: tournament.tentative_price,
                           contact_name: tournament.contact_name, contact_phone: tournament.contact_phone, contact_email: tournament.contact_email },
             state: state_of(entry),
             pay_with: way_to_pay(entry),
