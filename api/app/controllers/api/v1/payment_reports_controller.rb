@@ -54,6 +54,7 @@ module Api
 
       def registration_payment_row(entry)
         amount_cents = entry.booked_amount_cents
+        comp = entry.comp? && PaidAmount::NOT_PAID.exclude?(entry.payment_status)
         {
           id: entry.id,
           type: entry.is_a?(Registration) ? "team" : "registration",
@@ -65,7 +66,7 @@ module Api
           payment_method: entry.payment_method,
           payment_method_label: payment_method_label(entry.payment_method.presence || entry.payment_type),
           amount_cents: amount_cents,
-          comp: entry.comp? && PaidAmount::NOT_PAID.exclude?(entry.payment_status),
+          comp: comp,
           paid_at: entry.paid_at&.iso8601,
           verified_at: entry.payment_verified_at&.iso8601,
           verified_by_name: entry.payment_verified_by_name,
@@ -73,7 +74,8 @@ module Api
           payment_notes: entry.payment_notes,
           source: entry.registration_source,
           created_at: entry.created_at&.iso8601,
-          refund_amount_cents: entry.refund_amount_cents,
+          # An older version could refund a comp at its price. No money came in, so none went back.
+          refund_amount_cents: comp ? 0 : entry.refund_amount_cents,
           refunded_at: entry.refunded_at&.iso8601,
           refund_reason: entry.refund_reason
         }
@@ -245,7 +247,7 @@ module Api
           raffle_revenue_cents: raffle_revenue_cents,
           total_revenue_cents: registration_revenue_cents + raffle_revenue_cents,
           registration_paid_count: paid_registration_rows.count,
-          registration_comp_count: comp_rows.count,
+          registration_comp_count: comp_rows.count { |row| row[:registration_status] != "cancelled" }, # As `counted_comp?`.
           registration_pending_count: registration_payments.count { |row| %w[pending unpaid].include?(row[:payment_status]) && row[:registration_status] != "cancelled" },
           sponsored_registration_count: sponsored_registrations.count { |row| row[:registration_status] == "confirmed" },
           raffle_paid_ticket_count: raffle_sales.count { |row| row[:payment_status] == "paid" },

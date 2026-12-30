@@ -569,6 +569,8 @@ module Api
                                              .pluck(:tournament_id, :golfer_id, :payment_status, :payment_type, :payment_method, :payment_amount_cents)
                                              .group_by(&:first)
 
+        comps = [Golfer, Registration.without_golfer].map { |entries| entries.counted_comps.where(tournament_id: tournament_ids).group(:tournament_id).count }
+
         tournament_data = loaded.map do |t|
           golfer_ids = bridged_golfer_ids_by_tournament.fetch(t.id, Set.new)
           standalone_regs = reg_rows_by_tournament.fetch(t.id, []).reject { |(_, gid)| gid.present? && golfer_ids.include?(gid) }
@@ -582,7 +584,7 @@ module Api
           tournament_revenue = paid_rows.sum do |type, method, cents|
             PaidAmount.booked(amount_cents: cents, payment_status: "paid", payment_type: type, payment_method: method, entry_fee: t.entry_fee)
           end
-          comp_count = paid_rows.count { |type, method, _| type != "sponsor" && PaidAmount.comp?(method, type) }
+          comp_count = comps.sum { |counts| counts.fetch(t.id, 0) }
           sponsor_teams = t.read_attribute(:sponsor_teams_count).to_i
 
           row = {
@@ -707,7 +709,7 @@ module Api
         }
         if can_view_finances
           stats[:revenue] = entries.select { |g| g.payment_status == 'paid' }.sum(&:booked_amount_cents)
-          stats[:comp] = entries.count(&:paid_comp?)
+          stats[:comp] = entries.count(&:counted_comp?)
         end
 
         golfer_fields = [
@@ -876,7 +878,7 @@ module Api
         golfer = tournament.golfers.find(params[:golfer_id])
 
         # Read it again under the lock, so an amount someone just recorded isn't replaced.
-        saved = golfer.with_lock do
+        saved = golfer.with_entry_lock do
           golfer.assign_attributes(golfer_params)
           golfer.check_payment_edit!(params[:seen_updated_at])
           golfer.save
@@ -1021,7 +1023,7 @@ module Api
         else
           response_payload = nil
 
-          golfer.with_lock do
+          golfer.with_entry_lock do
             golfer.check_manual_refund!(params[:seen_updated_at])
 
             old_group = golfer.group

@@ -51,6 +51,10 @@ interface PaidRow {
 /** Let in for free. How it was marked paid decides, not how it was going to be paid. */
 export const isComp = (row: PaidRow) => row.payment_type !== 'sponsor' && (row.payment_method || row.payment_type) === 'comp';
 
+/** The one rule for which comps count: marked paid, and still in the event. The server counts them the same way. */
+export const isCountedComp = (row: PaidRow & { payment_status?: string | null; registration_status?: string | null }) =>
+  row.payment_status === 'paid' && row.registration_status !== 'cancelled' && isComp(row);
+
 /** Goes next to every total of money, so nobody wonders why the entries don't add up to it. */
 export const compsText = (count?: number) => (count ? `+ ${count} comp${count === 1 ? '' : 's'}, no money` : '');
 

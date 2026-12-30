@@ -67,6 +67,25 @@ describe('payments to check', () => {
     expect(labels()).toEqual(buttons);
   });
 
+  it('waits until nobody can pay on a page Stripe can’t tell us about before offering another', async () => {
+    const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    await show([{ ...row, state: 'unreadable', problem: 'Stripe didn’t answer', page_closes_at: at(2) }]);
+    expect(mount.textContent).toContain('someone can still pay on that page');
+    expect(labels()).toEqual(['Ask Stripe again']);
+
+    act(() => root.unmount());
+    root = createRoot(mount);
+    await show([{ ...row, state: 'unreadable', problem: 'Stripe didn’t answer', page_closes_at: at(-2) }]);
+    expect(mount.textContent).toContain('look in the Stripe account for $125');
+    expect(labels()).toEqual(['Ask Stripe again', 'Not paid. Let them pay again']);
+  });
+
+  it('says which attempt the organizer looked for', async () => {
+    const sent = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ result: 'closed', message: '', payments: [] }));
+    await api.letThemPayAgain(21, row);
+    expect(JSON.parse(String(sent.mock.calls[0][1]?.body))).toMatchObject({ attempt_id: 5, golfer_id: 7, account_checked: true });
+  });
+
   it.each([
     ['second_payment', 'Paid twice'],
     ['paid_after_cancel', 'after the entry was cancelled'],

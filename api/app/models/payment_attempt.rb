@@ -25,6 +25,8 @@ class PaymentAttempt < ApplicationRecord
   scope :open, -> { where(status: "open") }
   scope :needing_review, -> { where(status: "paid", reviewed_at: nil).where.not(review_reason: nil).where("refunded_cents < COALESCE(paid_amount_cents, 0)") }
 
+  # Nobody can pay on its page after this. A checkout from before attempts were kept didn't save its own time.
+  def page_closes_at = (expires_at || created_at + 24.hours if stripe?)
   def processing? = open? && problem == PROCESSING
   def open? = status == "open"
   def paid? = status == "paid"

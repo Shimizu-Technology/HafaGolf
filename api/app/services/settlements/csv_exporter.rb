@@ -33,6 +33,8 @@ module Settlements
         csv << ["Status", @settlement.status]
         csv << ["Calculated At", @settlement.calculated_at&.iso8601]
         csv << ["Finalized At", @settlement.finalized_at&.iso8601]
+        # A statement saved before comps were counted doesn't say, so its export doesn't either.
+        csv << ["Comps (entries, no money)", breakdown.dig("comps", "count").to_i] if breakdown.key?("comps")
         csv << []
 
         csv << ["Summary Metric", "Amount (USD)", "Cents"]

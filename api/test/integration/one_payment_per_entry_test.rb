@@ -170,6 +170,16 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
 
       release(team, account_checked: false)
       assert_response :unprocessable_entity
+
+      # Someone can still pay on that page, so a new one would make two.
+      release(team)
+      assert_equal "still_payable", body["result"]
+      assert_match(/until/, body["message"])
+      assert_equal [row], body["payments"]
+      pay(team)
+      assert_response :conflict
+
+      travel 25.hours
       release(team)
       assert_response :success
       assert_equal "closed", body["result"]
@@ -413,20 +423,61 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
     assert_equal %w[entry_removed paid_after_cancel], listed.pluck("review_reason").sort
   end
 
-  test "a released checkout that is paid after all is saved, and the newer one is closed" do
-    team = team_entry
+  test "a payment page Stripe can't tell us about is never replaced while someone can still pay on it" do
+    team, older = team_entry, team_entry
+    older.update_columns(stripe_checkout_session_id: "cs_older")
+    @stripe.add("cs_older", account: PLATFORM_KEY)
     @stripe.use do
       pay(team)
-      earlier = body["session_id"]
       @stripe.fail[:retrieve] = Stripe::APIConnectionError.new("no answer")
-      release(team)
+      [team, older].each do |entry|
+        check(entry)
+        release(entry)
+        assert_equal "still_payable", body["result"]
+        assert_equal 1, attempts(entry).open.count
+      end
+      travel 25.hours
+      [team, older].each do |entry|
+        release(entry)
+        assert_equal "closed", body["result"]
+      end
       @stripe.fail.clear
+
+      # Stripe kept the payment to itself until now. It is saved all the same.
       pay(team)
-      assert_equal 2, @stripe.payable.size
-      webhook(@stripe.pay(earlier))
+      webhook(@stripe.pay(attempts(team).order(:id).first.checkout_session_id))
     end
     assert_equal "paid", team.reload.payment_status
-    assert_empty @stripe.payable
+    assert_equal %w[closed paid], attempts(team).pluck(:status).sort
+  end
+
+  test "letting someone pay again closes the attempt the organizer looked for, and no later one" do
+    @tournament.update!(swipe_simple_url: "https://pay.example.test/event")
+    recorded, before_the_deploy = golfer_entry, golfer_entry
+    pay_outside(recorded)
+    before_the_deploy.update_columns(payment_status: "pending", payment_type: "swipe_simple")
+
+    [recorded, before_the_deploy].each do |golfer|
+      # Two organizers have this row on their screen.
+      row = listed.find { |line| line["golfer_id"] == golfer.id }
+      release(golfer, attempt_id: row["id"])
+      assert_equal "closed", body["result"]
+      pay_outside(golfer)
+      assert_response :success
+
+      release(golfer, attempt_id: row["id"])
+      assert_equal "changed", body["result"]
+      assert_match(/gone to pay again/, body["message"])
+      assert_equal 1, attempts(golfer).open.count
+      assert_equal "pending", golfer.reload.payment_status
+      assert_includes body["payments"].pluck("id"), attempts(golfer).open.sole.id
+
+      release(golfer, attempt_id: attempts(golfer).open.sole.id)
+      assert_equal "closed", body["result"]
+      # Pressed twice, with nothing sent out since.
+      release(golfer, attempt_id: row["id"])
+      assert_equal "closed", body["result"]
+    end
   end
 
   # --- Checkouts from before attempts were kept --------------------------------
@@ -720,7 +771,10 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
 
   def ref(record) = { (record.is_a?(Golfer) ? :golfer_id : :registration_id) => record.id }
   def check(record) = admin_post("#{attempts_path}/check", **ref(record))
-  def release(record, account_checked: true) = admin_post("#{attempts_path}/release", account_checked: account_checked, **ref(record))
+  # The page sends the attempt it shows. One from before attempts were kept has no id.
+  def release(record, account_checked: true, attempt_id: attempts(record).open.pick(:id))
+    admin_post("#{attempts_path}/release", account_checked: account_checked, attempt_id: attempt_id, **ref(record))
+  end
 
   def golfer_entry(cents: 10_000)
     golfer = @tournament.golfers.create!(

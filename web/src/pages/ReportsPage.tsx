@@ -33,7 +33,7 @@ import {
 import { useGolferChannel } from '../hooks/useGolferChannel';
 import { useTournament } from '../contexts';
 import { formatDate, formatDateTime, formatShortDate } from '../utils/dates';
-import { bookedCents, compsText, isComp } from '../utils/paidAmount';
+import { bookedCents, compsText, isComp, isCountedComp } from '../utils/paidAmount';
 
 type ReportTab = 'registrations' | 'checkin' | 'payments' | 'payouts' | 'groups' | 'contacts';
 type PaymentReportSection = 'registrations' | 'sponsors' | 'raffle' | 'included' | 'ledger';
@@ -197,7 +197,7 @@ export function ReportsPage() {
     const dayOf = paid.filter((g) => g.payment_timing === 'day_of');
     return {
       totalPaid: paid.length,
-      comps: allPaidConfirmed.length - paid.length,
+      comps: golfers.filter(isCountedComp).length,
       totalAmount: totalAmount / 100,
       prePaid: prePaid.length,
       prePaidAmount: prePaid.reduce((s, g) => s + bookedCents(g), 0) / 100,

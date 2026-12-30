@@ -19,7 +19,8 @@
 #   Payments recorded before it was kept have none. Then a golfer owes what the event charges today, extras included.
 #   For a team, or for a captured card payment, nothing says what is owed: `amount_due_cents` is nil, nobody can pay
 #   online, and staff type the amount.
-# - An imported golfer and its team registration are one entry: paid on one is paid on both, and so is unpaid.
+# - An imported golfer and its team registration are one entry: paid, unpaid, refunded or cancelled on one is the same
+#   on both. The team's price is the entry's price.
 # - Every change by hand goes through `accept_payment!` or `check_payment_edit!`, in the entry's lock. A payment on
 #   record changes only from a page that shows the entry as it is now (`check_page!`). A first payment needs no such
 #   version: it is only taken while the entry isn't paid, at the amount the page showed, so a check-in or a waiver
@@ -30,9 +31,11 @@ module PaidAmount
   MOST_CENTS = 2_147_483_647 # What the column holds.
   CHARGED = %w[paid refunded].freeze
   NOT_PAID = [nil, "", "unpaid", "pending"].freeze
-  # What says how an entry was paid. It is the same on a linked golfer and registration.
+  # What says how an entry was paid, or left. It is the same on a linked golfer and registration.
+  LEAVING_COLUMNS = %w[refund_reason refunded_at refunded_by_id].freeze
   PAYMENT_COLUMNS = %w[payment_status payment_amount_cents agreed_amount_cents payment_method receipt_number payment_notes
-                       paid_at payment_verified_at payment_verified_by_id payment_verified_by_name].freeze
+                       paid_at payment_verified_at payment_verified_by_id payment_verified_by_name
+                       refund_amount_cents].freeze + LEAVING_COLUMNS
   PAYMENT_FACTS = %w[payment_status payment_amount_cents payment_method payment_type receipt_number].freeze
 
   CHECK_AMOUNT = "Check the amount: an earlier payment was recorded for this entry and then undone, so what it owes isn't known. " \
@@ -78,7 +81,13 @@ module PaidAmount
               numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: MOST_CENTS },
               allow_nil: true, if: :will_save_change_to_payment_amount_cents?
     before_update :date_the_undone_payment
-    after_update :carry_payment_to_linked
+    after_update :carry_to_linked
+    # The one rule for which comps count, in every report: marked paid, and still in the event. See `counted_comp?`.
+    scope :counted_comps, lambda {
+      where(payment_status: "paid").where("#{table_name}.registration_status IS DISTINCT FROM 'cancelled'")
+                                   .where("#{table_name}.payment_type IS DISTINCT FROM 'sponsor'")
+                                   .where("COALESCE(NULLIF(#{table_name}.payment_method, ''), #{table_name}.payment_type) = 'comp'")
+    }
     attr_accessor :historical_import # Set by the importers, which copy what another system recorded.
   end
 
@@ -123,21 +132,32 @@ module PaidAmount
 
   def comp? = PaidAmount.comp?(payment_method, payment_type)
 
-  # Counted on its own line in every report.
   def paid_comp? = payment_status == "paid" && payment_type != "sponsor" && comp?
+
+  # Counted on its own line in every report. The same rule as the `counted_comps` scope.
+  def counted_comp? = paid_comp? && !cancelled?
+
+  # Locks both records of the entry and reads them again. Use it for any change that also reaches the other one.
+  def with_entry_lock
+    transaction(requires_new: true) do
+      Payments::Entry.for(self).lock!
+      yield
+    end
+  end
 
   # Marks the entry paid by hand and saves it. Answers :accepted, :corrected or :already_paid.
   # `details` are the other columns to save with the payment.
   def accept_payment!(typed_cents: nil, shown_cents: nil, correction: false, seen_updated_at: nil, validate: true, **details)
-    transaction do
-      # A linked golfer and registration are one entry, locked in the same order as an online payment does.
-      Payments::Entry.for(self).lock!
+    with_entry_lock do
       if correction
         check_correction!(typed_cents, seen_updated_at)
         raise Invalid, PAID_BY_CARD if paid_by_card?
         raise Invalid, COMP_HAS_NO_AMOUNT if comp?
 
-        [self, linked_entry].compact.each { |record| record.update_columns(payment_amount_cents: typed_cents, updated_at: Time.current) }
+        update_columns(payment_amount_cents: typed_cents, updated_at: Time.current)
+        other = linked_entry
+        # Unpaid means it was paid on one record only, before the two were kept in step. Then it takes the whole payment.
+        other&.payment_on_record? ? other.update_columns(payment_amount_cents: typed_cents, updated_at: Time.current) : other&.take_payment_of(self)
         :corrected
       elsif payment_status != "paid"
         check_first_payment!
@@ -233,6 +253,10 @@ module PaidAmount
 
   # Takes over the payment recorded on the linked golfer or registration.
   def take_payment_of(other)
+    # A payment from before agreed prices were kept must not replace what the team still owed.
+    if is_a?(Registration) && !payment_on_record? && other.agreed_amount_cents.nil?
+      other.update_columns(agreed_amount_cents: amount_due_cents)
+    end
     columns = other.attributes.slice(*PAYMENT_COLUMNS)
     columns["registration_status"] = "confirmed" if columns["payment_status"] == "paid" && registration_status == "pending"
     update_columns(columns.merge("updated_at" => Time.current))
@@ -250,14 +274,28 @@ module PaidAmount
 
   def paid_by_card? = [self, linked_entry].compact.any?(&:card_charged?)
 
-  def carry_payment_to_linked
-    return if settling_payment || !saved_change_to_payment_status? || (other = linked_entry).nil?
+  def carry_to_linked
+    return if settling_payment || !(saved_change_to_payment_status? || saved_change_to_registration_status?) || (other = linked_entry).nil?
 
-    if payment_status == "paid"
-      other.take_payment_of(self) unless other.payment_on_record?
-    elsif payment_status.in?(NOT_PAID) && other.payment_on_record?
-      other.take_payment_of(self)
-    end
+    carry_payment_to(other) if saved_change_to_payment_status?
+    carry_cancellation_to(other) if saved_change_to_registration_status?
+  end
+
+  def carry_payment_to(other)
+    carried = case payment_status
+              # Two payments recorded apart are left alone. A refund that is taken back is taken back on both.
+              when "paid" then !other.payment_on_record? || other.payment_status == payment_status_before_last_save
+              when "refunded" then other.payment_status != "refunded"
+              when *NOT_PAID then other.payment_on_record?
+              end
+    other.take_payment_of(self) if carried
+  end
+
+  def carry_cancellation_to(other)
+    return if cancelled? == other.cancelled? || !(cancelled? || registration_status_before_last_save == "cancelled")
+
+    other.leave_place! if cancelled?
+    other.update_columns(**attributes.slice(*LEAVING_COLUMNS), registration_status: registration_status, updated_at: Time.current)
   end
 
   # An edit that marks the entry paid is this person's payment, not the one of whoever took an earlier, undone one.

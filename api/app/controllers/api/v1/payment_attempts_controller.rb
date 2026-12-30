@@ -35,18 +35,20 @@ module Api
       end
 
       # POST /api/v1/tournaments/:tournament_id/payment_attempts/release   (golfer_id or registration_id, account_checked: true)
-      # "Not paid. Let them pay again."
+      # "Not paid. Let them pay again." `attempt_id` is the `id` of the row it was pressed on.
       def release
         unless ActiveModel::Type::Boolean.new.cast(params[:account_checked])
           return render json: { error: "Check the payment account first, then confirm that there is no payment for this entry.", code: "check_account_first" }, status: :unprocessable_entity
         end
 
         with_payments do |payments|
-          answer = payments.release(admin: current_user)
+          answer = payments.release(admin: current_user, attempt_id: params[:attempt_id].presence)
           render_result(answer, {
             closed: "They can pay again.",
             paid: "Stripe says this was paid, so it's saved as paid. They can't pay again.",
-            open: "Stripe answered: not paid, and the payment page is still open. They can go back to it, so nothing needed changing."
+            open: "Stripe answered: not paid, and the payment page is still open. They can go back to it, so nothing needed changing.",
+            changed: "Nothing was changed. They have gone to pay again since you opened this list. Look for that payment first.",
+            still_payable: "Nothing was changed. Someone can still pay on that page until #{closing_time(answer.attempt)}. After that you can let them pay again."
           })
         end
       end
@@ -91,6 +93,8 @@ module Api
 
         yield Payments::EntryPayments.for(record, organization_id: @tournament.organization_id)
       end
+
+      def closing_time(attempt) = attempt&.page_closes_at&.in_time_zone("Pacific/Guam")&.strftime("%B %-d at %-I:%M %p (Guam time)")
 
       def render_result(answer, messages)
         message = messages[answer.code] ||
@@ -143,7 +147,7 @@ module Api
           name: entry ? entry.deciding.name : "Deleted entry",
           amount_cents: attempt&.amount_cents || entry&.amount_due_cents,
           started_at: attempt&.created_at&.iso8601,
-          page_closes_at: (attempt.expires_at&.iso8601 if attempt&.stripe?),
+          page_closes_at: attempt&.page_closes_at&.iso8601,
           problem: attempt&.problem,
           review_reason: (attempt&.review_reason if state == "review"),
           agreed_cents: entry&.agreed_cents,

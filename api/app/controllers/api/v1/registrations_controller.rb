@@ -14,6 +14,7 @@ module Api
       before_action :set_registration, only: [:show, :update, :verify_payment, :assign_group, :sync_raffle_tickets, :refund]
       before_action :authorize_registration_volunteer_or_admin!, only: [:show, :verify_payment]
       before_action :authorize_registration_admin!, only: [:update, :assign_group, :sync_raffle_tickets]
+      before_action :authorize_correction!, only: [:update, :verify_payment], if: :correction?
       before_action :authorize_registration_org_admin!, only: [:refund]
 
       # GET /api/v1/tournaments/:tournament_id/registrations
@@ -283,7 +284,7 @@ module Api
           # A linked golfer is locked first, in the same order as a payment does.
           Payments::Entry.for(@registration).lock!
           # The amount of a paid team is corrected through verify_payment, which also corrects a linked golfer.
-          @registration.check_correction!(PaidAmount.typed(permitted[:payment_amount_cents]), params[:seen_updated_at]) if ActiveModel::Type::Boolean.new.cast(params[:correction])
+          @registration.check_correction!(PaidAmount.typed(permitted[:payment_amount_cents]), params[:seen_updated_at]) if correction?
           @registration.assign_attributes(permitted)
           @registration.check_payment_edit!(params[:seen_updated_at])
           updated = @registration.save
@@ -317,7 +318,7 @@ module Api
         entry = @registration.golfer || @registration
         method = params[:payment_method].presence || "swipe_simple_confirmed"
 
-        accepted = if ActiveModel::Type::Boolean.new.cast(params[:correction])
+        accepted = if correction?
                      # The page shows the team's row, so that is the version it sends. Both rows are corrected.
                      @registration.accept_payment!(typed_cents: typed_amount_cents, correction: true, seen_updated_at: params[:seen_updated_at])
                    else
@@ -649,6 +650,13 @@ module Api
         return if performed?
 
         verify_tenant_match!(@registration.organization_id, status: :forbidden, message: "Forbidden: Cross-organization access denied")
+      end
+
+      def correction? = ActiveModel::Type::Boolean.new.cast(params[:correction]) == true
+
+      # Taking a payment at the desk is one thing. Changing one that is on record takes finance access.
+      def authorize_correction!
+        require_capability!(:manage_finances, tournament: @registration.tournament)
       end
 
       def authorize_registration_org_admin!

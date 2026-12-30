@@ -22,6 +22,8 @@ module Payments
     #   :retry           the processor didn't answer. Nobody was given a page to pay on, so trying again is safe.
     #   :rejected        the processor refused to make a checkout
     #   :open, :closed   for reading and closing
+    #   :changed         letting them pay again was about an earlier attempt
+    #   :still_payable   that page can still be paid, so a second one isn't opened next to it
     #   :not_payable, :refunded, :online_off, :outside_off, :not_configured
     Answer = Struct.new(:code, :attempt, :session, :url, :amount_due_cents, :problem, keyword_init: true)
     Receipt = Struct.new(:code, :record, :attempt, keyword_init: true) # :new, :already, :extra or :unknown
@@ -90,14 +92,18 @@ module Payments
     end
 
     # "Not paid. Let them pay again". The organizer has checked the payment account.
-    # A checkout Stripe can tell us about is never released: Stripe's answer decides.
-    def release(admin:)
+    # A checkout Stripe can tell us about is never released: Stripe's answer decides. One it can't tell us about
+    # is only released once nobody can pay on it any more.
+    # `attempt_id` is the attempt they looked for. Nil is a trip to an outside page from before attempts were kept.
+    def release(admin:, attempt_id:)
+      attempt_id ||= locked { open_attempt&.id if entry.attempts.open.none? }
       outcome = look
       return outcome unless outcome.code == :checking && outcome.attempt
 
       locked do
         attempt = outcome.attempt.lock!
-        next Answer.new(code: :closed) unless attempt.open?
+        next Answer.new(code: entry.attempts.open.exists? ? :changed : :closed) unless attempt.open? && attempt.id == attempt_id.to_i
+        next Answer.new(code: :still_payable, attempt: attempt) if attempt.page_closes_at&.future?
 
         attempt.update!(status: "closed", closed_reason: "released", closed_at: Time.current, checkout_params: nil,
                         closed_by_id: admin&.id, closed_by_name: admin&.name.presence || admin&.email)

@@ -355,6 +355,12 @@ class Golfer < ApplicationRecord
     PriceLines.for(self)
   end
 
+  # A cancelled golfer holds no starting position and no employee number.
+  def leave_place!
+    clear_group_assignment!
+    release_employee_number!
+  end
+
   def release_employee_number!
     record = employee_number_record || EmployeeNumber.find_by(used_by_golfer_id: id)
     if record
@@ -458,7 +464,7 @@ class Golfer < ApplicationRecord
 
   # Cancel a golfer's registration (without refund - for unpaid or non-Stripe payments)
   def cancel!(admin: nil, reason: nil)
-    ActiveRecord::Base.transaction(requires_new: true) do
+    with_entry_lock do
       release_employee_number!
       assign_attributes(
         registration_status: "cancelled",

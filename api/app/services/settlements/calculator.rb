@@ -52,7 +52,7 @@ module Settlements
       platform_reg_charges = []
       direct_reg_totals = { count: 0, billable_registrant_count: 0, gross_cents: 0, refund_cents: 0 }
       # Comps are entries and no money, so they are counted here and nowhere else in the statement.
-      comp_count = 0
+      comps = []
       line_items = []
       digest_rows = []
 
@@ -62,7 +62,7 @@ module Settlements
         # payment status, actual Stripe fee, and refund state (e.g. Golfer#process_refund!).
         next if registration.golfer_id.present? && golfer_ids.include?(registration.golfer_id)
 
-        comp_count += 1 if registration.paid_comp? && registration.registration_status != "cancelled"
+        comps << ["team_registration", registration.id] if registration.counted_comp?
         amount = registration.booked_amount_cents
         refund = clamped_refund_cents(registration, amount)
         next if amount <= 0 && refund <= 0
@@ -135,7 +135,7 @@ module Settlements
       golfers.each do |golfer|
         next if golfer.payment_type == "sponsor"
 
-        comp_count += 1 if golfer.paid_comp? && golfer.registration_status != "cancelled"
+        comps << ["golfer", golfer.id] if golfer.counted_comp?
         amount = golfer.booked_amount_cents
         refund = clamped_refund_cents(golfer, amount)
         next if amount <= 0 && refund <= 0
@@ -507,7 +507,7 @@ module Settlements
       breakdown = {
         "payment_mode" => @payment_config.payment_mode,
         "settlement_direction" => settlement_direction,
-        "comps" => { "count" => comp_count },
+        "comps" => { "count" => comps.size },
         "registrations" => {
           "charge_count" => platform_reg_charges.size,
           "billable_registrant_count" => billable_registrant_count,
@@ -569,6 +569,7 @@ module Settlements
         adjustment_cents: @adjustment_cents,
         rows: digest_rows
       }
+      digest_payload[:comps] = comps if comps.any?
       source_digest = Digest::SHA256.hexdigest(JSON.generate(digest_payload))
 
       Result.new(

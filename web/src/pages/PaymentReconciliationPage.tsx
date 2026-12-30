@@ -22,7 +22,7 @@ import { adminEventPath } from '../utils/adminRoutes';
 import { PaymentsToCheck } from '../components/PaymentsToCheck';
 import { ReloadFailed } from '../components/ReloadFailed';
 import { formatDateTime } from '../utils/dates';
-import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, compsText, isComp, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, compsText, isComp, isCountedComp, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -507,7 +507,7 @@ export const PaymentReconciliationPage: React.FC = () => {
     (g) => g.payment_status === 'pending' || g.payment_status === 'unpaid'
   );
   const paidGolfers = golfers.filter((g) => g.payment_status === 'paid');
-  const comps = paidGolfers.filter(isComp).length;
+  const comps = golfers.filter(isCountedComp).length;
   const toConfirm = paidGolfers.filter((g) => g.amount_to_confirm_cents != null);
   const walkinGolfers = golfers.filter((g) => g.payment_type === 'walk_in');
   const totalRevenue = paidGolfers.reduce(

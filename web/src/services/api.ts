@@ -1515,11 +1515,11 @@ export class ApiClient {
     });
   }
 
-  /** "Not paid. Let them pay again". Only after the organizer has looked in the payment account. */
+  /** "Not paid. Let them pay again". Only after the organizer has looked in the payment account, and only for the attempt they saw. */
   async letThemPayAgain(tournamentId: number, row: PaymentToCheck): Promise<PaymentCheckResult> {
     return this.request(`/api/v1/tournaments/${tournamentId}/payment_attempts/release`, {
       method: 'POST',
-      body: JSON.stringify({ golfer_id: row.golfer_id, registration_id: row.registration_id, account_checked: true }),
+      body: JSON.stringify({ golfer_id: row.golfer_id, registration_id: row.registration_id, attempt_id: row.id, account_checked: true }),
     });
   }
 

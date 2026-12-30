@@ -226,7 +226,7 @@ class Registration < ApplicationRecord
   end
 
   def cancel!(admin: nil, reason: nil)
-    ActiveRecord::Base.transaction(requires_new: true) do
+    with_entry_lock do
       update!(
         group_id: nil,
         registration_status: "cancelled",
@@ -236,6 +236,12 @@ class Registration < ApplicationRecord
       )
       release_claimed_employee_numbers!
     end
+  end
+
+  # A cancelled team holds no starting position and no employee numbers.
+  def leave_place!
+    update_columns(group_id: nil)
+    release_claimed_employee_numbers!
   end
 
   def release_claimed_employee_numbers!

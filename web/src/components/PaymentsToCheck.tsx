@@ -11,6 +11,9 @@ import { formatUsdFromCents } from '../utils/employeePricing';
 const money = (cents: number | null) => (cents == null ? 'an unknown amount' : formatUsdFromCents(cents));
 const on = (date: string | null) => (date ? ` on ${formatDateTime(date)}` : '');
 
+/** Someone can still pay on that page, so a new one would make two. The server refuses it too. */
+const stillPayable = (row: PaymentToCheck) => row.state === 'unreadable' && row.page_closes_at != null && new Date(row.page_closes_at) > new Date();
+
 /** What happened and what to do about it, in that order. */
 function explain(row: PaymentToCheck): string {
   switch (row.state) {
@@ -21,7 +24,9 @@ function explain(row: PaymentToCheck): string {
     case 'still_open':
       return `Already paid, but another payment page for this entry is still open${row.page_closes_at ? ` until ${formatDateTime(row.page_closes_at)}` : ''}. Ask Stripe again to close it.`;
     case 'unreadable':
-      return `${row.problem}. Until that’s cleared up, they can’t pay for this entry. Ask Stripe again first. If it still can’t answer, look in the Stripe account for ${money(row.amount_cents)}.`;
+      return `${row.problem}. Until that’s cleared up, they can’t pay for this entry. Ask Stripe again first. ${stillPayable(row)
+        ? `If it still can’t answer, come back after ${formatDateTime(row.page_closes_at!)}. Until then someone can still pay on that page.`
+        : `If it still can’t answer, look in the Stripe account for ${money(row.amount_cents)}.`}`;
     case 'review':
       switch (row.review_reason) {
         case 'second_payment':
@@ -124,7 +129,7 @@ export function PaymentsToCheck({ tournamentId, refreshKey, onChanged }: {
               {row.state !== 'outside' && row.state !== 'review' && (
                 <button type="button" disabled={busy} onClick={() => void act(() => api.askStripeAboutPayment(tournamentId, row))} className={quiet}>Ask Stripe again</button>
               )}
-              {(row.state === 'outside' || row.state === 'unreadable') && (
+              {(row.state === 'outside' || (row.state === 'unreadable' && !stillPayable(row))) && (
                 <button type="button" disabled={busy} onClick={() => void letThemPay(row)} className={quiet}>Not paid. Let them pay again</button>
               )}
               {row.state === 'review' && row.id != null && (

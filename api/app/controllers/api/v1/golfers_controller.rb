@@ -272,9 +272,8 @@ module Api
 
         updated = false
         old_values = nil
-        ActiveRecord::Base.transaction(requires_new: true) do
-          # Read it again under the lock, so an amount someone just recorded isn't replaced or logged as this edit's.
-          golfer.lock!
+        # Read it again under the lock, so an amount someone just recorded isn't replaced or logged as this edit's.
+        golfer.with_entry_lock do
           old_values = golfer.attributes.slice('group_id', 'payment_status', 'registration_status', 'name', 'email', 'phone', 'company', 'address', 'payment_notes')
           golfer.assign_attributes(permitted)
           golfer.check_payment_edit!(params[:seen_updated_at])
@@ -475,7 +474,7 @@ module Api
         refund_amount = nil
         old_group = nil
 
-        golfer.with_lock do
+        golfer.with_entry_lock do
           golfer.check_manual_refund!(params[:seen_updated_at])
           old_group = golfer.group
           refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
@@ -993,7 +992,7 @@ module Api
 
         if new_status == 'unpaid'
           # Clear payment details when marking as unpaid (but keep payment_type). The amount stays on record.
-          golfer.with_lock do
+          golfer.with_entry_lock do
             old_status = golfer.payment_status
             golfer.assign_attributes(payment_status: 'unpaid', payment_method: nil, receipt_number: nil, payment_notes: nil)
             golfer.check_payment_edit!(params[:seen_updated_at])
