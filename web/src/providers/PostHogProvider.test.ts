@@ -18,6 +18,13 @@ describe('PostHogProvider URL sanitization', () => {
     expect(isSensitiveAnalyticsRoute('/summer-open', '?org=highland')).toBe(false);
   });
 
+  it('drops the token from a payment link, which other pages get as their referrer', () => {
+    expect(sanitizePostHogProperties({ $referrer: 'https://club.example.com/pay/secret123?org=highland' }))
+      .toEqual({ $referrer: 'https://club.example.com/pay?org=highland' });
+    expect(sanitizeUrlForAnalytics('/pay/secret123')).toBe('/pay');
+    expect(sanitizeUrlForAnalytics('https://club.example.com/payment/success')).toBe('https://club.example.com/payment/success');
+  });
+
   it('strips token parameters while keeping safe query parameters', () => {
     expect(sanitizeUrlForAnalytics('https://club.example.com/sponsor-portal?token=secret123&org=highland'))
       .toBe('https://club.example.com/sponsor-portal?org=highland');

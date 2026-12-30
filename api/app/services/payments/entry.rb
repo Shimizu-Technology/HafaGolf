@@ -39,6 +39,13 @@ module Payments
       records.each { |record| record.class.unscoped.where(id: record.id).lock.pick(:id) }
     end
 
+    # The organizer's own payment page for this entry. A walk-in has its own, and nobody else is sent there.
+    def outside_page_url(config)
+      walk_in = primary.payment_type == "walk_in" || (!tournament.registration_open? && tournament.walkin_registration_open?)
+      (tournament.walkin_swipe_simple_url.presence if walk_in) || tournament.swipe_simple_url.presence ||
+        (config.external_walkin_url.presence if walk_in) || config.external_checkout_url.presence
+    end
+
     def paid? = payment_status?("paid")
     def refunded? = payment_status?("refunded", "disputed")
     def settled? = paid? || refunded?

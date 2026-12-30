@@ -52,11 +52,11 @@ module PayableEntry
 
   def checkout_ending_change
     was_settled = SETTLED.include?(payment_status_in_database)
-    if will_save_change_to_payment_status? && payment_status == "paid"
-      :paid_by_hand
-    elsif will_save_change_to_registration_status? && %w[cancelled waitlist].include?(registration_status)
+    if will_save_change_to_registration_status? && %w[cancelled waitlist].include?(registration_status)
       # A refund of a payment that is in also cancels the entry. Nothing is left to pay.
       registration_status == "cancelled" && was_settled && %w[refunded disputed].include?(payment_status) ? nil : :ended
+    elsif will_save_change_to_payment_status? && payment_status == "paid"
+      :paid_by_hand
     elsif will_save_change_to_payment_amount_cents? && !was_settled
       :price
     end

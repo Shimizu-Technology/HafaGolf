@@ -872,7 +872,7 @@ export interface PaymentToCheck {
   started_at: string | null;
   page_closes_at: string | null;
   problem: string | null;
-  review_reason: 'second_payment' | 'paid_after_cancel' | 'paid_on_waitlist' | 'amount_differs' | null;
+  review_reason: 'second_payment' | 'paid_after_cancel' | 'paid_on_waitlist' | 'amount_differs' | 'entry_removed' | null;
   agreed_cents: number | null;
   paid_cents: number | null;
   paid_at: string | null;
@@ -1491,8 +1491,9 @@ export class ApiClient {
     });
   }
 
+  // A saved copy could offer to pay again after the payment went in, so both reads only take the server's own answer.
   async getPaymentLink(token: string): Promise<PaymentLink> {
-    return this.request(`/api/v1/payment_links/${encodeURIComponent(token)}`, {}, false);
+    return this.request(`/api/v1/payment_links/${encodeURIComponent(token)}?fresh=${Date.now()}`, { cache: 'no-store' }, false);
   }
 
   // `expectedAmountCents` is the amount on the Pay button. The API answers 409 if it is not the amount due.
@@ -1505,7 +1506,7 @@ export class ApiClient {
 
   // Payments the organizer has to look at
   async getPaymentsToCheck(tournamentId: number): Promise<{ payments: PaymentToCheck[] }> {
-    return this.request(`/api/v1/tournaments/${tournamentId}/payment_attempts`);
+    return this.request(`/api/v1/tournaments/${tournamentId}/payment_attempts?fresh=${Date.now()}`, { cache: 'no-store' });
   }
 
   async askStripeAboutPayment(tournamentId: number, row: PaymentToCheck): Promise<PaymentCheckResult> {

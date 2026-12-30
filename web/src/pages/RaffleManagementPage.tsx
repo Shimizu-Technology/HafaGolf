@@ -1362,8 +1362,10 @@ export const RaffleManagementPage: React.FC = () => {
         }
       );
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || 'The ticket was not marked paid. Try again.');
-      toast.success(`Ticket #${ticket.ticket_number} is paid`);
+      if (res.ok) toast.success(`Ticket #${ticket.ticket_number} is paid`);
+      else toast.error(data?.error || 'The ticket was not marked paid. Try again.');
+      // 409: another desk got to it first, so the row shows what it is now.
+      if (!res.ok && res.status !== 409) return;
       const request = currentTicketRequest.current;
       if (request?.scope === raffleScope && request.tournamentId === tournament.id) await request.fetch();
     } catch (err) {
@@ -2245,7 +2247,10 @@ export const RaffleManagementPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="inline-flex items-center justify-end gap-1">
-                          {ticket.payment_status === 'pending' && (
+                          {ticket.payment_status === 'pending' && !canManagePrizes && (
+                            <span className="text-xs text-slate-600">Not paid. Ask a raffle manager.</span>
+                          )}
+                          {ticket.payment_status === 'pending' && canManagePrizes && (
                             <button
                               type="button"
                               onClick={() => handleTakePayment(ticket)}

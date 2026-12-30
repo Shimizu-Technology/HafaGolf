@@ -44,6 +44,11 @@ export function sanitizeUrlForAnalytics(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl, 'http://localhost');
     let stripped = false;
+    // A payment link carries its token in the path, and reaches other pages as their referrer.
+    if (/^\/pay\/./i.test(parsed.pathname)) {
+      parsed.pathname = '/pay';
+      stripped = true;
+    }
     for (const key of Array.from(parsed.searchParams.keys())) {
       if (SENSITIVE_QUERY_KEYS.has(key.toLowerCase())) {
         parsed.searchParams.delete(key);

@@ -69,6 +69,15 @@ const teamRows = (registrations: Registration[]) => registrations
     checked_in: team.all_checked_in,
   }) as unknown as Golfer);
 
+const PAYMENT_TOTALS = 'payment totals';
+
+/** An event can have more rows than one answer holds. */
+async function everyPage<Answer extends { meta?: { total_pages?: number } }>(read: (page: number) => Promise<Answer>): Promise<Answer[]> {
+  const answers = [await read(1)];
+  while (answers.length < (answers[0].meta?.total_pages ?? 1)) answers.push(await read(answers.length + 1));
+  return answers;
+}
+
 export function ReportsPage() {
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const {
@@ -86,6 +95,8 @@ export function ReportsPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [stats, setStats] = useState<GolferStats | null>(null);
   const [paymentReport, setPaymentReport] = useState<PaymentReport | null>(null);
+  /** What couldn't be read. The rest is still shown, and never as a zero that isn't one. */
+  const [missing, setMissing] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<ReportTab>('registrations');
   const [searchTerm, setSearchTerm] = useState('');
@@ -113,21 +124,25 @@ export function ReportsPage() {
         return;
       }
 
-      const [golfersRes, groupsData, statsData, paymentReportData, teamsRes] = await Promise.all([
-        api.getGolfers({ per_page: 1000, ...(tournamentId ? { tournament_id: tournamentId } : {}) }),
+      const [golferPages, groupsData, statsData, paymentReportData, teamPages] = await Promise.allSettled([
+        everyPage((page) => api.getGolfers({ per_page: 1000, page, ...(tournamentId ? { tournament_id: tournamentId } : {}) })),
         api.getGroups(tournamentId),
         api.getGolferStats(tournamentId),
         api.getPaymentReport(tournamentId),
-        tournamentId ? api.getTournamentRegistrations(tournamentId, { per_page: 1000 }) : null,
+        tournamentId ? everyPage((page) => api.getTournamentRegistrations(tournamentId, { per_page: 1000, page })) : [],
       ]);
       if (!isCurrent()) return;
-      setGolfers([...golfersRes.golfers, ...teamRows(teamsRes?.registrations ?? [])]);
-      setGroups(groupsData);
-      setStats(statsData);
-      setPaymentReport(paymentReportData);
-    } catch (err) {
-      if (!isCurrent()) return;
-      console.error('Failed to load reports data:', err);
+      const read = <T, F>(answer: PromiseSettledResult<T>, otherwise: F) => (answer.status === 'fulfilled' ? answer.value : otherwise);
+      setGolfers([
+        ...read(golferPages, []).flatMap((answer) => answer.golfers),
+        ...teamRows(read(teamPages, []).flatMap((answer) => answer.registrations)),
+      ]);
+      setGroups(read(groupsData, []));
+      setStats(read(statsData, null));
+      setPaymentReport(read(paymentReportData, null));
+      setMissing(([
+        [golferPages, 'golfers'], [teamPages, 'teams from the sign-up form'], [groupsData, 'groups'], [statsData, 'event counts'], [paymentReportData, PAYMENT_TOTALS],
+      ] as const).filter(([answer]) => answer.status === 'rejected').map(([, name]) => name));
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -206,6 +221,11 @@ export function ReportsPage() {
       unpaid: golfers.filter((g) => g.registration_status === 'confirmed' && g.payment_status !== 'paid').length,
     };
   }, [allPaidConfirmed, golfers]);
+
+  // During an update this page can be ahead of the server. That one still counts comps as money, so its totals can't be used.
+  const serverBehind = paymentReport != null && paymentReport.summary.registration_comp_count === undefined && paymentStats.comps > 0;
+  const totalsUnknown = serverBehind || missing.includes(PAYMENT_TOTALS);
+  const exportOff = missing.length > 0 || (serverBehind && activeTab === 'payments');
 
   const groupsByStart = useMemo(() => {
     const courseOrder = new Map<string, number>(
@@ -415,13 +435,23 @@ export function ReportsPage() {
           </button>
           <button
             onClick={handleExport}
-            className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition"
+            disabled={exportOff}
+            className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition disabled:opacity-40"
             title="Export to Excel"
           >
             <Download size={16} />
           </button>
         </div>
       </div>
+
+      {(missing.length > 0 || serverBehind) && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          {missing.length > 0
+            ? `We couldn’t load: ${missing.join(', ')}. Lists and counts here are incomplete, so nothing can be exported yet.`
+            : 'The system is being updated, so the payment totals aren’t ready. Try again in a few minutes.'}
+          <button type="button" onClick={() => void fetchData()} className="min-h-[44px] rounded-lg px-3 font-semibold underline">Try again</button>
+        </div>
+      )}
 
       {/* Stats cards */}
       {stats && (
@@ -525,6 +555,7 @@ export function ReportsPage() {
         )}
         {activeTab === 'payments' && (
           <PaymentsTab
+            totalsUnknown={totalsUnknown}
             paid={paidGolfers}
             unpaid={unpaidGolfers}
             stats={paymentStats}
@@ -793,6 +824,7 @@ function ledgerExportRow(row: CombinedLedgerReportRow) {
 }
 
 interface PaymentsTabProps {
+  totalsUnknown: boolean;
   paid: Golfer[];
   unpaid: Golfer[];
   report: PaymentReport | null;
@@ -812,7 +844,7 @@ interface PaymentsTabProps {
   onChannelChange: (v: string) => void;
 }
 
-function PaymentsTab({ paid, unpaid, report, stats, timingFilter, channelFilter, onTimingChange, onChannelChange }: PaymentsTabProps) {
+function PaymentsTab({ totalsUnknown, paid, unpaid, report, stats, timingFilter, channelFilter, onTimingChange, onChannelChange }: PaymentsTabProps) {
   const [activePaymentSection, setActivePaymentSection] = useState<PaymentReportSection>('registrations');
   const hasFilter = timingFilter !== 'all' || channelFilter !== 'all';
   const paidRaffleSales = report?.raffle_sales.filter((row) => row.payment_status === 'paid' && row.amount_cents > 0) || [];
@@ -833,10 +865,10 @@ function PaymentsTab({ paid, unpaid, report, stats, timingFilter, channelFilter,
     <div>
       {/* Summary cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 p-4 border-b border-gray-100">
-        <MiniCard label="Registration Revenue" value={report ? formatCents(report.summary.registration_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub={`${report?.summary.registration_paid_count ?? stats.totalPaid} paid`} color="green" />
-        <MiniCard label="Raffle Revenue" value={report ? formatCents(report.summary.raffle_revenue_cents) : 'Loading'} sub={report ? `${report.summary.raffle_purchased_ticket_count} paid tickets` : 'payment report'} color="blue" />
-        <MiniCard label="Total Collected" value={report ? formatCents(report.summary.total_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub="registrations + raffle" color="amber" />
-        <MiniCard label="Outstanding" value={`${report?.summary.registration_pending_count ?? stats.unpaid}`} sub="pending registrations" color="red" />
+        <MiniCard label="Registration Revenue" value={totalsUnknown ? 'Not ready' : report ? formatCents(report.summary.registration_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub={totalsUnknown ? 'payment report' : `${report?.summary.registration_paid_count ?? stats.totalPaid} paid`} color="green" />
+        <MiniCard label="Raffle Revenue" value={totalsUnknown ? 'Not ready' : report ? formatCents(report.summary.raffle_revenue_cents) : 'Loading'} sub={report ? `${report.summary.raffle_purchased_ticket_count} paid tickets` : 'payment report'} color="blue" />
+        <MiniCard label="Total Collected" value={totalsUnknown ? 'Not ready' : report ? formatCents(report.summary.total_revenue_cents) : formatCents(Math.round(stats.totalAmount * 100))} sub="registrations + raffle" color="amber" />
+        <MiniCard label="Outstanding" value={totalsUnknown ? 'Not ready' : `${report?.summary.registration_pending_count ?? stats.unpaid}`} sub="pending registrations" color="red" />
       </div>
 
       {report && (

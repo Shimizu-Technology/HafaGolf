@@ -217,7 +217,7 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
             <select
               value={method}
               onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+              className="min-h-[44px] w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
             >
               {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -371,6 +371,90 @@ const ConfirmAmountRow: React.FC<{ golfer: Golfer; onConfirm: (cents: number) =>
 };
 
 // ---------------------------------------------------------------------------
+// Changing a payment that is on record
+// ---------------------------------------------------------------------------
+
+const ChangePaymentModal: React.FC<{
+  row: Golfer;
+  shownCents: number;
+  onClose: () => void;
+  onSaveAmount: (cents: number) => Promise<void>;
+  onSetUnpaid: () => Promise<void>;
+}> = ({ row, shownCents, onClose, onSaveAmount, onSetUnpaid }) => {
+  const [amount, setAmount] = useState('');
+  const [saving, setSaving] = useState(false);
+  const comp = isComp(row);
+
+  const run = async (save: () => Promise<void>, otherwise: string) => {
+    setSaving(true);
+    try {
+      await save();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : otherwise);
+      setSaving(false);
+    }
+  };
+
+  const saveAmount = (event: React.FormEvent) => {
+    event.preventDefault();
+    const { sent, problem } = amountToSend(amount, null);
+    if (!sent || !('payment_amount_cents' in sent)) {
+      toast.error(problem ?? 'Type the amount paid.');
+      return;
+    }
+    void run(() => onSaveAmount(sent.payment_amount_cents), 'The amount was not saved. Try again.');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="change-payment-title" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl bg-white shadow-xl">
+        <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-6 py-3">
+          <h3 id="change-payment-title" className="min-w-0 break-words text-lg font-semibold text-gray-900">{row.name}</h3>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg transition hover:bg-gray-100 disabled:opacity-50">
+            <X className="h-5 w-5 text-gray-500" />
+          </button>
+        </div>
+        <div className="space-y-5 px-6 py-4">
+          <p className="text-sm text-gray-700">
+            {comp ? 'Recorded as a comp, no money.' : `${formatCurrency(shownCents)} is recorded${PAYMENT_METHOD_LABELS[row.payment_method as PaymentMethod] ? `, ${PAYMENT_METHOD_LABELS[row.payment_method as PaymentMethod]}` : ''}.`}
+          </p>
+          {!comp && (
+            <form onSubmit={saveAmount}>
+              <label htmlFor="change-payment-amount" className="mb-1 block text-sm font-medium text-gray-700">Amount that was paid ($)</label>
+              <div className="flex gap-2">
+                <input
+                  id="change-payment-amount"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="min-h-[44px] w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+                <button type="submit" disabled={saving} className="min-h-[44px] flex-shrink-0 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition hover:bg-brand-700 disabled:opacity-50">Save amount</button>
+              </div>
+            </form>
+          )}
+          <div className="border-t border-gray-200 pt-4">
+            <p className="text-sm text-gray-700">
+              Marked paid by mistake? Set it back to unpaid. It goes back to Pending Payments, and its receipt number and payment notes are cleared.
+            </p>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void run(onSetUnpaid, 'Nothing was changed. Try again.')}
+              className="mt-3 min-h-[44px] w-full rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-800 transition hover:bg-gray-50 disabled:opacity-50"
+            >
+              Set to unpaid
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
 // Main Page Component
 // ---------------------------------------------------------------------------
 
@@ -389,6 +473,9 @@ export const PaymentReconciliationPage: React.FC = () => {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [markingPaid, setMarkingPaid] = useState<Golfer | null>(null);
+  const [changing, setChanging] = useState<Golfer | null>(null);
+  /** During an update this page can be ahead of the server. That one still counts comps as money. */
+  const [serverCountsComps, setServerCountsComps] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
 
   const startRefresh = useLatestRequest(`${organization?.slug}/${tournamentSlug}`);
@@ -422,6 +509,7 @@ export const PaymentReconciliationPage: React.FC = () => {
         (g: Golfer) => g.registration_status !== 'cancelled'
       );
       setGolfers(confirmed);
+      setServerCountsComps(data.stats?.revenue !== undefined && data.stats.comp === undefined);
       setLoaded(true);
       setError(null);
     } catch (err) {
@@ -484,23 +572,35 @@ export const PaymentReconciliationPage: React.FC = () => {
     void fetchData();
   };
 
-  const handleConfirmAmount = async (golfer: Golfer, cents: number) => {
+  /** Changes a payment on record. The server changes only the payment seen here. If it was undone or changed since, nothing is saved. */
+  const changePayment = async (row: Golfer, [method, path]: [string, string], change: object, said: string, otherwise: string) => {
     const token = await getToken();
     if (!token) throw new Error('Not authenticated');
 
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/golfers/${golfer.id}/mark_paid`, {
-      method: 'PATCH',
+    const response = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/${row.isTeam ? 'registrations' : 'golfers'}/${row.id}/${path}`, {
+      method,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      // The server corrects only the payment seen here. If it was undone or changed since, nothing is saved.
-      body: JSON.stringify({ correction: true, payment_amount_cents: cents, amount_typed: true, seen_updated_at: golfer.updated_at }),
+      body: JSON.stringify({ ...change, seen_updated_at: row.updated_at }),
     });
     const answer = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(refusalReason(answer, 'The amount was not saved. Try again.'));
+    if (!response.ok) throw new Error(refusalReason(answer, otherwise));
 
-    toast.success(`${golfer.name}: ${formatCurrency(cents)} saved`);
-    setGolfers((prev) => prev.map((row) => (rowKey(row) === rowKey(golfer) ? { ...row, ...answer } : row)));
+    toast.success(said);
+    setChanging(null);
+    const saved = row.isTeam ? answer?.registration : answer;
+    setGolfers((prev) => prev.map((other) => (rowKey(other) === rowKey(row) ? { ...other, ...saved, name: other.name } : other)));
     void fetchData();
   };
+
+  const correctAmount = (row: Golfer, cents: number) => changePayment(
+    row, row.isTeam ? ['POST', 'verify_payment'] : ['PATCH', 'mark_paid'],
+    { correction: true, payment_amount_cents: cents, amount_typed: true },
+    `${row.name}: ${formatCurrency(cents)} saved`, 'The amount was not saved. Try again.',
+  );
+
+  const setUnpaid = (row: Golfer) => changePayment(
+    row, ['POST', 'update_payment_status'], { payment_status: 'unpaid' }, `${row.name} is set to unpaid`, 'Nothing was changed. Try again.',
+  );
 
   // Derived data
   const pendingGolfers = golfers.filter(
@@ -514,8 +614,13 @@ export const PaymentReconciliationPage: React.FC = () => {
     (sum, g) => sum + bookedCents(g, entryFee),
     0
   );
-  // Each entry owes its own price. An older API doesn't send it, so the event's fee stands in.
-  const outstanding = pendingGolfers.reduce((sum, g) => sum + (g.payment_type === 'sponsor' ? 0 : g.amount_due_cents ?? entryFee), 0);
+  // Each entry owes its own price. An older API doesn't send it, so the event's fee stands in. When nothing says what is
+  // owed, no figure is made up: the entry is counted beside the total.
+  const owing = pendingGolfers.filter((g) => g.payment_type !== 'sponsor');
+  const outstanding = owing.reduce((sum, g) => sum + (g.amount_due_cents === undefined ? entryFee : g.amount_due_cents ?? 0), 0);
+  const unknownDue = owing.filter((g) => g.amount_due_cents === null).length;
+  const totalsUnknown = serverCountsComps && comps > 0;
+  const total = (cents: number) => (totalsUnknown ? 'Not ready' : formatCurrency(cents));
 
   // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows what they owe, if that is known.
   const csvAmount = (g: Golfer) => {
@@ -640,11 +745,17 @@ export const PaymentReconciliationPage: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm text-gray-500">Revenue</p>
-                <p className="text-xl sm:text-2xl font-bold text-gray-900 truncate">{formatCurrency(totalRevenue)}</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900 truncate">{total(totalRevenue)}</p>
               </div>
             </div>
           </div>
         </div>
+
+        {totalsUnknown && (
+          <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            The system is being updated, so the payment totals aren’t ready. Refresh in a few minutes.
+          </p>
+        )}
 
         {toConfirm.length > 0 && (
           <section aria-labelledby="amounts-to-check" className="mb-5 overflow-hidden rounded-xl border border-amber-200 bg-amber-50 sm:mb-6">
@@ -662,7 +773,7 @@ export const PaymentReconciliationPage: React.FC = () => {
             </div>
             <ul className="divide-y divide-amber-200 border-t border-amber-200">
               {toConfirm.map((golfer) => (
-                <ConfirmAmountRow key={golfer.id} golfer={golfer} onConfirm={(cents) => handleConfirmAmount(golfer, cents)} />
+                <ConfirmAmountRow key={rowKey(golfer)} golfer={golfer} onConfirm={(cents) => correctAmount(golfer, cents)} />
               ))}
             </ul>
           </section>
@@ -794,6 +905,16 @@ export const PaymentReconciliationPage: React.FC = () => {
                               <p className="text-sm text-gray-500">{playersOf(golfer)}</p>
                             )}
                             <p className="text-xs text-gray-400">{golfer.email}</p>
+                            {golfer.payment_type !== 'sponsor' && golfer.payment_method !== 'stripe' && (
+                              <button
+                                type="button"
+                                onClick={() => setChanging(golfer)}
+                                aria-label={`Change the payment of ${golfer.name}`}
+                                className="-ml-2 min-h-[44px] rounded-lg px-2 text-sm font-medium text-brand-600 transition hover:bg-brand-50"
+                              >
+                                Change
+                              </button>
+                            )}
                           </td>
                           <td className="px-6 py-4">
                             {getPaymentBadge(golfer.payment_type === 'sponsor' ? 'sponsor' : golfer.payment_method)}
@@ -852,16 +973,21 @@ export const PaymentReconciliationPage: React.FC = () => {
                 <div className="space-y-4">
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Revenue (Paid)</span>
-                    <span className="font-bold text-2xl text-green-600">{formatCurrency(totalRevenue)}</span>
+                    <span className="font-bold text-2xl text-green-600">{total(totalRevenue)}</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Expected (All)</span>
-                    <span className="font-semibold text-gray-900">{formatCurrency(totalRevenue + outstanding)}</span>
+                    <span className="font-semibold text-gray-900">{total(totalRevenue + outstanding)}</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Outstanding</span>
-                    <span className="font-semibold text-amber-600">{formatCurrency(outstanding)}</span>
+                    <span className="font-semibold text-amber-600">{total(outstanding)}</span>
                   </div>
+                  {unknownDue > 0 && (
+                    <p className="text-sm text-amber-700">
+                      {unknownDue === 1 ? '1 entry has no known price, so it isn’t' : `${unknownDue} entries have no known price, so they aren’t`} in Expected or Outstanding.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -892,7 +1018,8 @@ export const PaymentReconciliationPage: React.FC = () => {
             <div className="flex justify-end">
               <button
                 onClick={handleExportCSV}
-                className="flex items-center gap-2 px-6 py-3 bg-brand-600 text-white rounded-xl hover:bg-brand-700 transition font-medium"
+                disabled={totalsUnknown}
+                className="flex items-center gap-2 px-6 py-3 bg-brand-600 text-white rounded-xl hover:bg-brand-700 transition font-medium disabled:opacity-50"
               >
                 <Download className="w-5 h-5" />
                 Export CSV
@@ -908,6 +1035,16 @@ export const PaymentReconciliationPage: React.FC = () => {
           golfer={markingPaid}
           onClose={() => setMarkingPaid(null)}
           onConfirm={(data) => handleMarkPaid(markingPaid, data)}
+        />
+      )}
+
+      {changing && (
+        <ChangePaymentModal
+          row={changing}
+          shownCents={bookedCents(changing, entryFee)}
+          onClose={() => setChanging(null)}
+          onSaveAmount={(cents) => correctAmount(changing, cents)}
+          onSetUnpaid={() => setUnpaid(changing)}
         />
       )}
     </div>

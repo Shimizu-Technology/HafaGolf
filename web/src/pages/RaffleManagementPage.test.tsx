@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import toast from 'react-hot-toast';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockDialog } from '../test/mockDialog';
@@ -13,6 +14,8 @@ vi.mock('../components/OrganizationProvider', () => {
   return { useOrganization: () => ({ organization }) };
 });
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+const admin = vi.hoisted(() => ({ current: { currentAdmin: null as object | null, can: (() => true) as (permission: string) => boolean } }));
+vi.mock('../contexts', () => ({ useAdmin: () => admin.current }));
 mockDialog();
 
 const tournament = {
@@ -240,6 +243,34 @@ describe('Raffle Management', () => {
     await act(async () => button('Mark $5.00 paid', dialog).click());
     expect(mutation.mock.calls[0][0]).toMatch(/\/raffle\/tickets\/11\/mark_paid$/);
     expect(JSON.parse(mutation.mock.calls[0][1].body as string)).toEqual({ payment_method: 'check' });
+  });
+
+  it('offers taking the money only to someone the server will let take it', async () => {
+    ticketRows = [{ ...ticketRows[0], payment_status: 'pending' }];
+    admin.current = { currentAdmin: { id: 1 }, can: (permission) => permission === 'raffle_draw' };
+    try {
+      await act(async () => button('Tickets (0)').click());
+      await act(async () => button('Included').click());
+      expect(mount.querySelector('table')!.textContent).toContain('Ask a raffle manager');
+      expect(mount.querySelector('table')!.textContent).not.toContain('Take payment');
+    } finally {
+      admin.current = { currentAdmin: null, can: () => true };
+    }
+  });
+
+  it('shows what a ticket is now when another desk took the money first', async () => {
+    ticketRows = [{ ...ticketRows[0], payment_status: 'pending' }];
+    await act(async () => button('Tickets (0)').click());
+    await act(async () => button('Included').click());
+    mutation.mockImplementationOnce(async () => {
+      ticketRows = [{ ...ticketRows[0], payment_status: 'paid' }];
+      return Response.json({ error: 'This ticket is already paid.', code: 'ticket_changed' }, { status: 409 });
+    });
+    act(() => button('Take payment').click());
+    await act(async () => button('Mark $5.00 paid', document.querySelector<HTMLElement>('dialog[open]')!).click());
+    expect(toast.error).toHaveBeenCalledWith('This ticket is already paid.');
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(mount.querySelector('table')!.textContent).not.toContain('not paid');
   });
 
   it('refreshes the current filter when a void completes after switching filters', async () => {

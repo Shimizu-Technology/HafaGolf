@@ -82,7 +82,7 @@ module Api
       def way_to_pay(entry)
         config = Organization.find(entry.tournament.organization_id).effective_payment_config
         if config.stripe_mode? then "card"
-        elsif config.external_checkout_url.present? || entry.tournament.swipe_simple_url.present? then "outside_page"
+        elsif entry.outside_page_url(config) then "outside_page"
         else "organizer"
         end
       end

@@ -159,14 +159,19 @@ module PaidAmount
         # Unpaid means it was paid on one record only, before the two were kept in step. Then it takes the whole payment.
         other&.payment_on_record? ? other.update_columns(payment_amount_cents: typed_cents, updated_at: Time.current) : other&.take_payment_of(self)
         :corrected
-      elsif payment_status != "paid"
+      elsif payment_status == "paid"
+        linked_entry.take_payment_of(self) if linked_entry && !linked_entry.payment_on_record?
+        :already_paid
+      elsif !payment_on_record? && linked_entry&.payment_status == "paid"
+        # Paid on the other record only, before the two were kept in step.
+        take_payment_of(linked_entry)
+        :already_paid
+      else
         check_first_payment!
         assign_attributes(paid_registration_attributes(details.merge(payment_status: "paid")))
         record_accepted_amount(typed_cents, shown_cents)
         save!(validate: validate)
         :accepted
-      else
-        :already_paid
       end
     end
   end
@@ -219,7 +224,11 @@ module PaidAmount
   # For new entries, and for edits that may also mark the entry paid. Call it after assigning and before saving.
   def record_accepted_amount(typed_cents = nil, shown_cents = nil)
     return if payment_status != "paid" || payment_status_in_database == "paid" || payment_type == "sponsor"
-    return restore_card_payment(typed_cents) if paid_by_card?
+    if paid_by_card?
+      raise Invalid, PAID_BY_CARD if comp?
+
+      return restore_card_payment(typed_cents)
+    end
     return record_comp if comp?
 
     # An edit that sends the amount empty typed none, so the saved one still stands.
@@ -308,6 +317,8 @@ module PaidAmount
   def record_comp
     self.agreed_amount_cents = new_record? ? amount_due_cents : price_owed(payment_amount_cents_in_database)
     self.payment_amount_cents = 0
+    # The method is what a linked record takes over, so it has to say so itself.
+    self.payment_method = "comp"
   end
 
   # An older version let a captured card payment be set to unpaid. Marking it paid again brings back what was charged.

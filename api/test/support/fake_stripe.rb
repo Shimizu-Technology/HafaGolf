@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# A pretend Stripe for tests. Nothing here reaches the network. It keeps checkouts per account, answers the same
+# A pretend Stripe for tests. Nothing here reaches the network. It keeps checkouts per account, answers an account's
 # idempotency key with the same checkout, and refuses what the real one refuses.
 class FakeStripe
   Checkout = Struct.new(:id, :account, :url, :status, :payment_status, :amount_total, :payment_intent, :metadata, :params, :client_secret, keyword_init: true)
@@ -20,7 +20,7 @@ class FakeStripe
     raise fail[:create] if fail[:create].is_a?(Exception)
 
     checkout = @lock.synchronize do
-      seen = keys[opts[:idempotency_key]] if opts[:idempotency_key]
+      seen = keys[opts.values_at(:api_key, :idempotency_key)] if opts[:idempotency_key]
       if seen
         raise Stripe::IdempotencyError.new("Same key, other parameters") unless seen[:params] == params.to_json
         next seen[:checkout]
@@ -32,7 +32,7 @@ class FakeStripe
                           amount_total: total, metadata: params[:metadata], params: params)
       created << made
       checkouts[id] = made
-      keys[opts[:idempotency_key]] = { params: params.to_json, checkout: made } if opts[:idempotency_key]
+      keys[opts.values_at(:api_key, :idempotency_key)] = { params: params.to_json, checkout: made } if opts[:idempotency_key]
       made
     end
     sleep(fail[:slow]) if fail[:slow]

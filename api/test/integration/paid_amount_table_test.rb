@@ -982,6 +982,88 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an entry whose team was paid before the two were kept in step isn't paid a second time" do
+    skip if recording?
+    doors = {
+      "team" => ->(entry) { post "/api/v1/registrations/#{entry.registration.id}/verify_payment", params: { payment_method: "check", payment_amount_cents: 9_000, amount_typed: true }, headers: auth_headers, as: :json },
+      "golfer" => ->(entry) { patch "/api/v1/golfers/#{entry.id}/mark_paid", params: { payment_method: "check", payment_amount_cents: 9_000, amount_typed: true }, headers: auth_headers, as: :json }
+    }
+    doors.each do |door, request|
+      event(fee: FEE)
+      entry = imported(8_000, team: 8_000)
+      Registration.where(id: entry.registration.id).update_all(payment_status: "paid", payment_method: "cash", payment_amount_cents: 7_000)
+      request.call(entry)
+      assert_response :success, door
+      assert response.parsed_body["already_paid"], door
+      assert_equal [["paid", 7_000]] * 2, both(entry), door
+    end
+  end
+
+  test "a captured card payment main set back to unpaid can't come back as a comp" do
+    skip if recording?
+    event(fee: FEE)
+    entry = golfer(payment_amount_cents: 20_000, stripe_payment_intent_id: "pi_sample")
+    patch "/api/v1/golfers/#{entry.id}/mark_paid", params: { payment_method: "comp" }, headers: auth_headers, as: :json
+    assert_response :unprocessable_entity
+    assert_equal ["unpaid", 20_000], entry.reload.values_at(:payment_status, :payment_amount_cents)
+  end
+
+  test "a team edited to a paid comp by its type alone is a comp on its golfer too" do
+    skip if recording?
+    event(fee: FEE)
+    entry = imported(8_000, team: 8_000)
+    patch "/api/v1/registrations/#{entry.registration.id}", params: { registration: { payment_type: "comp", payment_status: "paid", payment_method: "" }, seen_updated_at: seen(entry.registration) }, headers: auth_headers, as: :json
+    assert_response :success
+    assert_equal [1] * 5, comp_counts.values
+    assert_equal EVEN.(0), totals.values
+  end
+
+  test "someone with finance access can set a team's payment back to unpaid, from a page that shows it" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(20_000)
+    path = "/api/v1/registrations/#{team.id}/update_payment_status"
+    post "/api/v1/registrations/#{team.id}/verify_payment", params: { payment_method: "comp" }, headers: auth_headers, as: :json
+    people = { "treasurer" => { "manage_finances" => true }, "desk" => { "verify_door_payment" => true } }.to_h do |name, permissions|
+      person = User.create!(email: "#{name}-#{SecureRandom.hex(4)}@example.test", name: "Sample Person", clerk_id: "clerk_#{SecureRandom.hex(6)}", role: "org_admin")
+      @org.add_member(person, role: "member").update!(permissions: permissions)
+      [name, { "Authorization" => "Bearer test_token_#{person.id}" }]
+    end
+    stranger = User.create!(email: "other-#{SecureRandom.hex(4)}@example.test", name: "Sample Stranger", clerk_id: "clerk_#{SecureRandom.hex(6)}", role: "org_admin")
+    Organization.create!(name: "Other Club", slug: "other-#{SecureRandom.hex(4)}").add_admin(stranger)
+
+    [people["desk"], { "Authorization" => "Bearer test_token_#{stranger.id}" }].each do |who|
+      post path, params: { payment_status: "unpaid", seen_updated_at: seen(team) }, headers: who, as: :json
+      assert_includes [403, 404], response.status
+    end
+    post path, params: { payment_status: "unpaid" }, headers: people["treasurer"], as: :json
+    assert_response :conflict
+    post path, params: { payment_status: "paid", seen_updated_at: seen(team) }, headers: people["treasurer"], as: :json
+    assert_response :unprocessable_entity
+    assert_equal "paid", team.reload.payment_status
+
+    post path, params: { payment_status: "unpaid", seen_updated_at: seen(team) }, headers: people["treasurer"], as: :json
+    assert_response :success
+    assert_equal ["unpaid", 20_000], response.parsed_body["registration"].values_at("payment_status", "amount_due_cents")
+    post "/api/v1/registrations/#{team.id}/verify_payment", params: { payment_method: "cash", shown_amount_cents: 20_000 }, headers: auth_headers, as: :json
+    assert_equal EVEN.(20_000), totals.values
+  end
+
+  test "a raffle ticket is paid once, and a voided one stays out of the drawing" do
+    skip if recording?
+    event(fee: FEE, raffle_enabled: true)
+    take = ->(ticket) { post "/api/v1/tournaments/#{@event.id}/raffle/tickets/#{ticket.id}/mark_paid", params: { payment_method: "cash" }, headers: auth_headers, as: :json }
+    %w[voided paid refunded].each do |status|
+      ticket = @event.raffle_tickets.create!(purchaser_name: "Sample Buyer", price_cents: 500, payment_status: "pending")
+      ticket.update!(payment_status: status, payment_method: "check")
+      before = ticket.reload.attributes
+      take.call(ticket)
+      assert_equal ["409", "ticket_changed"], [response.code, response.parsed_body["code"]], status
+      assert_match status, response.parsed_body["error"]
+      assert_equal before, ticket.reload.attributes, status
+    end
+  end
+
   # Every way staff can refund or cancel one of the two records.
   REFUNDS = {
     "event page" => ->(t, e) { t.post "#{t.admin_golfers_path(e.id)}/refund", params: { reason: "Sample", seen_updated_at: t.seen(e) }, headers: t.auth_headers, as: :json },

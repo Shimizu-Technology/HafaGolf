@@ -104,7 +104,9 @@ module Payments
         refund_reason = fetch_field(refund, :reason).to_s.strip.presence
         event_time = timestamp_from(fetch_field(refund, :created)) || Time.current
 
-        return [] if refund_id.blank? || extra_payment?(payment_intent_id, scope_organization_id)
+        # A refund that failed left the second payment with the organizer. It goes back on their list until it is refunded.
+        given_back = 0 if refund_status.in?(REVERSED_REFUND_STATUSES)
+        return [] if refund_id.blank? || extra_payment?(payment_intent_id, scope_organization_id, refunded_cents: given_back)
 
         records = find_matching_records(
           payment_intent_id: payment_intent_id,
@@ -1247,6 +1249,7 @@ module Payments
         return false unless extra.exists?
 
         extra.update_all(refunded_cents: refunded_cents, updated_at: Time.current) if refunded_cents
+        extra.update_all(reviewed_at: nil) if refunded_cents&.zero?
         true
       end
 

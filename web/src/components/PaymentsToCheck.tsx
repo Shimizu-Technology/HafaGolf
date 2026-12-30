@@ -35,6 +35,8 @@ function explain(row: PaymentToCheck): string {
           return `Paid ${money(row.paid_cents)}${on(row.paid_at)}, after the entry was cancelled. Refund it in Stripe, or put them back in.`;
         case 'paid_on_waitlist':
           return `Paid ${money(row.paid_cents)}${on(row.paid_at)} while on the waitlist. Give them a spot, or refund it in Stripe.`;
+        case 'entry_removed':
+          return `Paid ${money(row.paid_cents)}${on(row.paid_at)} for an entry that was deleted. Refund it in Stripe, or add them again and mark them paid.`;
         default:
           return `Paid ${money(row.paid_cents)}${on(row.paid_at)}, but the agreed price is ${money(row.agreed_cents)}. Settle the difference with them.`;
       }

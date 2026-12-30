@@ -76,4 +76,57 @@ describe('the paid list in Reports', () => {
     expect(mount.textContent).toContain('Player Two, Player Three');
     expect(mount.textContent).not.toContain('Imported Team');
   });
+
+  describe('when the numbers can’t be trusted', () => {
+    const report = { summary: { registration_paid_count: 1, registration_revenue_cents: 8_000, raffle_revenue_cents: 0, total_revenue_cents: 8_000 }, raffle_sales: [], raffle_sale_groups: [], sponsored_registrations: [], registration_payments: [], combined_ledger: [] };
+    const comp = { ...golfer, id: 1, name: 'Free Player', payment_method: 'comp', booked_amount_cents: 15_000 };
+    const exportButton = () => mount.querySelector<HTMLButtonElement>('button[title^="Export"]')!;
+
+    async function openPayments(golfers: object[], answer: () => Promise<never>) {
+      vi.spyOn(api, 'getGolfers').mockResolvedValue({ golfers } as never);
+      vi.spyOn(api, 'getTournamentRegistrations').mockResolvedValue({ registrations: [] } as never);
+      vi.spyOn(api, 'getGroups').mockResolvedValue([]);
+      vi.spyOn(api, 'getGolferStats').mockResolvedValue({} as never);
+      vi.spyOn(api, 'getPaymentReport').mockImplementation(answer);
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={['/admin/events/spring-open/reports']}>
+          <Routes><Route path="/admin/events/:tournamentSlug/reports" element={<ReportsPage />} /></Routes>
+        </MemoryRouter>,
+      ));
+      await act(async () => [...mount.querySelectorAll('button')].find((b) => /^payment summary/i.test(b.textContent?.trim() ?? ''))!.click());
+    }
+
+    it('says the payment totals are missing instead of $0, keeps the lists, exports nothing, and can try again', async () => {
+      let works = false;
+      await openPayments([{ ...golfer, id: 1, name: 'Player One', booked_amount_cents: 8_000 }], async () => {
+        if (!works) throw new Error('unreachable');
+        return report as never;
+      });
+      expect(mount.textContent).toContain('We couldn’t load: payment totals.');
+      expect(mount.textContent).toContain('Total CollectedNot ready');
+      expect(mount.textContent).toContain('Player One');
+      expect(exportButton().disabled).toBe(true);
+      works = true;
+      await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click());
+      expect(mount.textContent).toContain('Total Collected$80');
+      expect(exportButton().disabled).toBe(false);
+    });
+
+    it('shows no totals while an older server still counts comps as money', async () => {
+      await openPayments([comp], async () => report as never);
+      expect(mount.textContent).toContain('Registration RevenueNot ready');
+      expect(mount.textContent).toContain('The system is being updated');
+      expect(exportButton().disabled).toBe(true);
+    });
+
+    it('reads every page of golfers and teams', async () => {
+      const read = vi.spyOn(api, 'getGolfers');
+      const teams = vi.spyOn(api, 'getTournamentRegistrations');
+      await openPayments([], async () => report as never);
+      read.mockImplementation(async (params) => ({ golfers: [{ ...golfer, id: params!.page, name: `Player ${params!.page}` }], meta: { total_pages: 2 } }) as never);
+      teams.mockImplementation(async (_id, params) => ({ registrations: [{ ...golfer, id: params!.page, display_team_name: `Team ${params!.page}`, team_members: [] }], meta: { total_pages: 2 } }) as never);
+      await act(async () => mount.querySelector<HTMLButtonElement>('button[title="Refresh"], button[title^="Refresh"]')!.click());
+      for (const name of ['Player 1', 'Player 2', 'Team 1', 'Team 2']) expect(mount.textContent).toContain(name);
+    });
+  });
 });

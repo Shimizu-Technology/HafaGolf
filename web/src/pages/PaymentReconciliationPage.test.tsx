@@ -41,14 +41,14 @@ describe('marking an entry paid by hand', () => {
     vi.unstubAllGlobals();
   });
 
-  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 }), teams?: object[]) {
+  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 }), teams?: object[], stats?: object) {
     const sent: Array<Record<string, unknown>> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (/\/(mark_paid|registrations\/\d+\/verify_payment)$/.test(url)) {
+      if (/\/(mark_paid|registrations\/\d+\/verify_payment|update_payment_status)$/.test(url)) {
         sent.push(JSON.parse(String(init?.body)));
         return answer(sent[sent.length - 1]);
       }
-      return Response.json({ tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: rows, teams });
+      return Response.json({ tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: rows, teams, stats });
     }));
     const router = createMemoryRouter([{
       path: '/admin/events/:tournamentSlug/payments',
@@ -319,5 +319,80 @@ describe('marking an entry paid by hand', () => {
     await act(async () => list.querySelector('form')!.requestSubmit());
     expect(failed).toHaveBeenCalledWith('This entry changed. Reload the page.');
     expect(said).not.toHaveBeenCalled();
+  });
+
+  describe('changing a payment that is on record', () => {
+    const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 8_000, booked_amount_cents: 8_000, updated_at: '2027-01-02T03:04:05.678Z' };
+    const team = { ...paid, name: 'Sample Team', players: ['Player Two'], contact_email: null, contact_phone: null, booked_amount_cents: 20_000 };
+    const lastCall = () => { const [url, init] = vi.mocked(fetch).mock.calls.filter(([, i]) => i?.body).pop()!; return [init!.method, String(url).replace(/.*\/api\/v1/, ''), JSON.parse(String(init!.body))]; };
+
+    it.each([['golfer', 'PATCH', '/golfers/7/mark_paid'], ['team', 'POST', '/registrations/7/verify_payment']])('corrects the amount of a %s', async (kind, method, path) => {
+      const said = vi.spyOn(toast, 'success').mockReturnValue('');
+      const saved = { id: 7, payment_status: 'paid', payment_amount_cents: 6_500, booked_amount_cents: 6_500 };
+      await open(kind === 'golfer' ? [paid] : [], () => Response.json(kind === 'golfer' ? saved : { registration: saved }), kind === 'team' ? [team] : []);
+      await press(/paid teams/i);
+      await press(/^change$/i);
+      await type(mount.querySelector<HTMLInputElement>('#change-payment-amount')!, '65');
+      await press(/save amount/i);
+      expect(lastCall()).toEqual([method, path, { correction: true, payment_amount_cents: 6_500, amount_typed: true, seen_updated_at: paid.updated_at }]);
+      expect(said).toHaveBeenCalledWith(expect.stringContaining('$65.00 saved'));
+      expect(mount.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it.each([['golfer', '/golfers/7/update_payment_status'], ['team', '/registrations/7/update_payment_status']])('sets a %s back to unpaid, where it can be marked paid again', async (kind, path) => {
+      vi.spyOn(toast, 'success').mockReturnValue('');
+      const saved = { id: 7, payment_status: 'unpaid', payment_method: null, booked_amount_cents: 0, amount_due_cents: 20_000 };
+      await open(kind === 'golfer' ? [paid] : [], () => Response.json(kind === 'golfer' ? saved : { registration: saved }), kind === 'team' ? [team] : []);
+      const normally = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((url, init) => (init?.body ? normally(url, init) : new Promise<Response>(() => {})));
+      await press(/paid teams/i);
+      await press(/^change$/i);
+      await press(/set to unpaid/i);
+      expect(lastCall()).toEqual(['POST', path, { payment_status: 'unpaid', seen_updated_at: paid.updated_at }]);
+      expect(mount.textContent).toContain('No payments recorded yet');
+      await press(/pending payments/i);
+      await press(/mark as paid/i);
+      expect(amountBox().value).toBe('200.00');
+    });
+
+    it('keeps the window and says why when the payment changed meanwhile', async () => {
+      const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+      await open([paid], () => Response.json({ error: 'This entry changed. Reload the page.', code: 'page_outdated' }, { status: 409 }));
+      await press(/paid teams/i);
+      await press(/^change$/i);
+      await press(/set to unpaid/i);
+      expect(failed).toHaveBeenCalledWith('This entry changed. Reload the page.');
+      expect(mount.querySelector('[role="dialog"]')).not.toBeNull();
+    });
+
+    it('asks a comp for no amount, and offers no change for a card payment or a sponsored entry', async () => {
+      await open([{ ...paid, payment_method: 'comp', booked_amount_cents: 0 }, { ...paid, id: 8, payment_method: 'stripe' }, { ...paid, id: 9, payment_type: 'sponsor' }]);
+      await press(/paid teams/i);
+      expect([...mount.querySelectorAll('button')].filter((b) => b.textContent === 'Change')).toHaveLength(1);
+      await press(/^change$/i);
+      expect(mount.querySelector('#change-payment-amount')).toBeNull();
+      expect(mount.querySelector('[role="dialog"]')!.textContent).toContain('Set to unpaid');
+    });
+  });
+
+  it('shows no totals and exports nothing while an older server still counts comps as money', async () => {
+    const rows = [{ ...golfer, payment_status: 'paid', payment_method: 'comp', booked_amount_cents: 15_000 }];
+    await open(rows, undefined, [], { revenue: 15_000 });
+    expect(mount.textContent).toContain('RevenueNot ready');
+    expect(mount.textContent).toContain('the payment totals aren’t ready');
+    await press(/^summary/i);
+    expect([...mount.querySelectorAll('button')].find((b) => /export csv/i.test(b.textContent ?? ''))!.disabled).toBe(true);
+  });
+
+  it('shows the totals once the server says how many comps there are', async () => {
+    await open([{ ...golfer, payment_status: 'paid', payment_method: 'comp', booked_amount_cents: 0 }], undefined, [], { revenue: 0, comp: 1 });
+    expect(mount.textContent).toContain('Revenue$0.00');
+  });
+
+  it('makes up no price for an entry nobody knows the price of', async () => {
+    await open([{ ...golfer, amount_due_cents: null }, { ...golfer, id: 8, amount_due_cents: 8_000 }]);
+    await press(/^summary/i);
+    expect(mount.textContent).toMatch(/Outstanding\$80\.00/);
+    expect(mount.textContent).toContain('1 entry has no known price');
   });
 });

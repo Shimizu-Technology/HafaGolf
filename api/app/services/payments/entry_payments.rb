@@ -165,7 +165,7 @@ module Payments
 
       config = organization.effective_payment_config
       adapter = Resolver.for(organization, config: config)
-      outside_url = outside_page_url(config)
+      outside_url = entry.outside_page_url(config)
       return Answer.new(code: :online_off) if kind == "stripe" && !config.stripe_mode?
       return Answer.new(code: :outside_off) if kind == "external" && outside_url.blank?
 
@@ -239,13 +239,6 @@ module Payments
       Answer.new(code: :settled, amount_due_cents: 0)
     end
 
-    def outside_page_url(config)
-      tournament = entry.tournament
-      walk_in = entry.primary.payment_type == "walk_in" || (!tournament.registration_open? && tournament.walkin_registration_open?)
-      (tournament.walkin_swipe_simple_url.presence if walk_in) || tournament.swipe_simple_url.presence ||
-        (config.external_walkin_url.presence if walk_in) || config.external_checkout_url.presence
-    end
-
     # --- Asking the processor ----------------------------------------------------
 
     # Makes the checkout for a saved attempt. Nobody has its address until this answers.
@@ -290,7 +283,7 @@ module Payments
       case session.status
       when "expired" then close(attempt, "expired")
       when "open"
-        if keep_amount && session.amount_total == keep_amount && session.url.present?
+        if keep_amount && session.amount_total == keep_amount && session.url.present? && in_use?(adapter)
           clear_problem(attempt)
           Answer.new(code: :checkout, attempt: attempt, session: session, url: session.url, amount_due_cents: keep_amount)
         elsif close
@@ -312,6 +305,9 @@ module Payments
     rescue Unreadable => e
       blocked(attempt, :checking, e.message)
     end
+
+    # An older checkout doesn't say its account until it is read. One on another account is closed, not reused.
+    def in_use?(adapter) = adapter.account_origin == locked { Resolver.for(organization) }.account_origin
 
     # The account that made the checkout, and the checkout. No checkout means none was ever made.
     def read(attempt)
@@ -427,7 +423,7 @@ module Payments
           payment_status: "paid", payment_type: "stripe", payment_method: "stripe",
           stripe_payment_intent_id: intent, stripe_account_origin: origin,
           stripe_card_brand: card[:brand], stripe_card_last4: card[:last4],
-          payment_amount_cents: agreed_cents, agreed_amount_cents: agreed_cents, paid_at: record.paid_at || Time.current,
+          payment_amount_cents: paid_cents, agreed_amount_cents: agreed_cents, paid_at: record.paid_at || Time.current,
           # Whoever recorded an earlier payment that was undone didn't record this one.
           payment_verified_at: nil, payment_verified_by_id: nil, payment_verified_by_name: nil,
           payment_notes: "#{via || 'Paid via Stripe'} on #{at} (Guam Time)"

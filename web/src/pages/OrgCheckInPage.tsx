@@ -79,7 +79,7 @@ function keepSignedWaivers(golfer: ApiGolfer, current?: ApiGolfer): ApiGolfer {
 }
 
 const VerifyMethodSelect: React.FC<{ value: string; onChange: (method: string) => void; className: string }> = ({ value, onChange, className }) => (
-  <select aria-label="Payment method" value={value} onChange={(e) => onChange(e.target.value)} className={className}>
+  <select aria-label="Payment method" value={value} onChange={(e) => onChange(e.target.value)} className={`min-h-[44px] ${className}`}>
     <option value="swipe_simple_confirmed">SwipeSimple Confirmed</option>
     <option value="cash">Cash</option>
     <option value="check">Check</option>
@@ -781,14 +781,10 @@ export const OrgCheckInPage: React.FC = () => {
                 <h1 className="text-base sm:text-xl font-bold text-white truncate">
                   {tournamentName || 'Check-In Station'}
                 </h1>
-                <p className="text-xs text-white/80 truncate">
-                  Check-In Station
-                  {revenue > 0 && !isStationOnly && (
-                    <span className="ml-1.5 text-white/90 font-medium">
-                      · Revenue: {formatCurrency(revenue)} {compsText(comps)}
-                    </span>
-                  )}
-                </p>
+                <p className="text-xs text-white/80 truncate">Check-In Station</p>
+                {(revenue > 0 || comps > 0) && !isStationOnly && (
+                  <p className="text-xs font-medium text-white/90">Revenue: {formatCurrency(revenue)} {compsText(comps)}</p>
+                )}
               </div>
             </div>
             <button

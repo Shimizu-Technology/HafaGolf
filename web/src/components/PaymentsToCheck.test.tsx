@@ -91,6 +91,7 @@ describe('payments to check', () => {
     ['paid_after_cancel', 'after the entry was cancelled'],
     ['paid_on_waitlist', 'while on the waitlist'],
     ['amount_differs', 'the agreed price is $125'],
+    ['entry_removed', 'for an entry that was deleted'],
   ] as const)('a payment to look at: %s', async (review_reason, words) => {
     await show([{ ...row, state: 'review', review_reason, paid_cents: 10_000, payment_reference: 'pi_sample' }]);
     expect(mount.textContent).toContain(words);

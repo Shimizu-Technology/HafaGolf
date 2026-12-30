@@ -11,10 +11,11 @@ module Api
       before_action :set_tournament_for_index, only: [:index]
       before_action :authorize_tournament_volunteer_or_admin!, only: [:index]
 
-      before_action :set_registration, only: [:show, :update, :verify_payment, :assign_group, :sync_raffle_tickets, :refund]
+      before_action :set_registration, only: [:show, :update, :verify_payment, :update_payment_status, :assign_group, :sync_raffle_tickets, :refund]
       before_action :authorize_registration_volunteer_or_admin!, only: [:show, :verify_payment]
       before_action :authorize_registration_admin!, only: [:update, :assign_group, :sync_raffle_tickets]
       before_action :authorize_correction!, only: [:update, :verify_payment], if: :correction?
+      before_action :authorize_finances!, only: [:update_payment_status]
       before_action :authorize_registration_org_admin!, only: [:refund]
 
       # GET /api/v1/tournaments/:tournament_id/registrations
@@ -354,15 +355,32 @@ module Api
             metadata: { payment_amount_cents: @registration.payment_amount_cents }
           )
         end
-        # Paid on its golfer before the two were kept in step.
-        @registration.reload
-        @registration.take_payment_of(entry) if accepted == :already_paid && @registration.payment_status.in?([nil, "unpaid", "pending"])
 
         render json: {
           registration: RegistrationSerializer.new(@registration.reload).as_json,
           # Someone else recorded a payment first. This one wasn't saved, and the page has to say so.
           already_paid: (true if accepted == :already_paid)
         }.compact
+      end
+
+      # POST /api/v1/registrations/:id/update_payment_status   (payment_status: "unpaid", seen_updated_at)
+      # Undoes a payment or a comp recorded by hand. The amount stays on record, and the team owes its price again.
+      def update_payment_status
+        return render json: { error: "Invalid payment status. Must be 'unpaid'" }, status: :unprocessable_entity unless params[:payment_status] == "unpaid"
+
+        old_status = nil
+        @registration.with_entry_lock do
+          old_status = @registration.payment_status
+          @registration.assign_attributes(payment_status: "unpaid", payment_method: nil, receipt_number: nil, payment_notes: nil)
+          @registration.check_payment_edit!(params[:seen_updated_at])
+          @registration.save!
+        end
+        ActivityLog.log(
+          admin: current_user, action: "payment_updated", target: @registration, tournament: @registration.tournament,
+          details: "Changed #{@registration.display_team_name} payment status from #{old_status} to unpaid",
+          metadata: { previous_status: old_status, new_status: "unpaid", payment_amount_cents: @registration.payment_amount_cents }
+        )
+        render json: { registration: RegistrationSerializer.new(@registration.reload).as_json }
       end
 
       # POST /api/v1/registrations/:id/assign_group
@@ -655,8 +673,13 @@ module Api
       def correction? = ActiveModel::Type::Boolean.new.cast(params[:correction]) == true
 
       # Taking a payment at the desk is one thing. Changing one that is on record takes finance access.
-      def authorize_correction!
+      def authorize_correction! = authorize_finances!
+
+      def authorize_finances!
         require_capability!(:manage_finances, tournament: @registration.tournament)
+        return if performed?
+
+        verify_tenant_match!(@registration.organization_id, status: :forbidden, message: "Forbidden: Cross-organization access denied")
       end
 
       def authorize_registration_org_admin!

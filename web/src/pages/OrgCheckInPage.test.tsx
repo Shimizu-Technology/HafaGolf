@@ -163,6 +163,17 @@ describe('admin check-in organization and refresh', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it('shows comps on their own line even when no money came in', async () => {
+    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/registrations?')
+      ? Response.json({ registrations: [] })
+      : Response.json({ tournament: { id: 21, name: 'Spring Open' }, golfers: [], stats: { revenue: 0, comp: 2 } }))));
+    await render();
+    const line = [...mount.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Revenue'))!;
+    expect(line.textContent).toContain('+ 2 comps, no money');
+    expect(line.className).not.toContain('truncate');
+  });
+
   it('hides Back to Admin link in station mode and keeps Check In action button visible on mobile', async () => {
     vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>

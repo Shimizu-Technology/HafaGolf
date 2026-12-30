@@ -210,6 +210,18 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
     assert_equal "paid", team.reload.payment_status
   end
 
+  test "a checkout from before accounts were kept isn't reused when it is on another account" do
+    team = team_entry
+    team.update_columns(stripe_checkout_session_id: "cs_platform")
+    @stripe.add("cs_platform", account: PLATFORM_KEY)
+    use_client_account
+    @stripe.use do
+      pay(team)
+      assert_response :success
+    end
+    assert_equal CLIENT_KEY, @stripe.payable.sole.account
+  end
+
   # --- Edits and cancellations -------------------------------------------------
 
   # Every admin screen that can change a price, take an entry out of the field or remove it.
@@ -331,6 +343,17 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "marking a team paid and cancelled at once is refused while its checkout can't be closed" do
+    team = team_entry
+    @stripe.use do
+      pay(team)
+      @stripe.fail[:expire] = Stripe::APIConnectionError.new("no answer")
+      edit_team(team, payment_status: "paid", registration_status: "cancelled")
+      assert_response :conflict
+    end
+    assert_equal %w[unpaid confirmed], team.reload.values_at(:payment_status, :registration_status)
+  end
+
   test "cash is not saved on top of a card payment that just went in" do
     golfer = golfer_entry
     @stripe.use do
@@ -352,8 +375,8 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
       golfer.update_columns(payment_amount_cents: 8_000)
       confirm(paid)
     end
-    assert_equal ["paid", 8_000], golfer.reload.values_at(:payment_status, :payment_amount_cents)
-    assert_equal 10_000, golfer.charged_cents
+    assert_equal ["paid", 8_000], golfer.reload.values_at(:payment_status, :agreed_amount_cents)
+    assert_equal [10_000] * 3, [golfer.payment_amount_cents, golfer.booked_amount_cents, golfer.charged_cents], "what came in is what every report counts"
     assert_equal ["amount_differs", 8_000, 10_000], listed.sole.values_at("review_reason", "agreed_cents", "paid_cents")
 
     post "/api/v1/tournaments/#{@tournament.id}/payment_attempts/#{listed.sole['id']}/reviewed", headers: auth_headers
@@ -408,6 +431,11 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
       notice("charge.refunded", id: "ch_2", payment_intent: "pi_cs_second", amount: 10_000, amount_refunded: 10_000, metadata: second.metadata, refunds: { data: [] })
       assert_equal ["paid", "confirmed"], golfer.reload.values_at(:payment_status, :registration_status)
       assert_empty listed
+
+      # The bank sent that refund back, so the second payment is still theirs to return. Told twice, listed once.
+      2.times { notice("refund.failed", id: "re_2", payment_intent: "pi_cs_second", amount: 10_000, status: "failed", metadata: second.metadata) }
+      assert_equal "second_payment", listed.sole["review_reason"]
+      assert_equal ["paid", 0], [golfer.reload.payment_status, golfer.refund_amount_cents.to_i]
     end
   end
 
@@ -714,6 +742,19 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
   end
 
   # --- Who may do this ---------------------------------------------------------
+
+  test "a link sends a walk-in to the walk-in payment page, and nobody else" do
+    @config.update!(payment_mode: "external_link", processor_provider: "swipesimple", external_walkin_url: "https://pay.example.test/walk-in")
+    walk_in, ordinary = golfer_entry, golfer_entry
+    walk_in.update_columns(payment_type: "walk_in")
+    ways = [walk_in, ordinary].map do |golfer|
+      get "/api/v1/payment_links/#{golfer.payment_token}", headers: { "Host" => HOST }
+      body["pay_with"]
+    end
+    assert_equal %w[outside_page organizer], ways
+    pay_by_link(walk_in)
+    assert_equal "https://pay.example.test/walk-in", body["checkout_url"] || body["redirect_url"]
+  end
 
   test "only people who manage this event's money see or release its payments" do
     @tournament.update!(swipe_simple_url: "https://pay.example.test/event")

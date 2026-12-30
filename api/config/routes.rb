@@ -161,6 +161,7 @@ Rails.application.routes.draw do
       resources :registrations, only: [:show, :update] do
         member do
           post :verify_payment
+          post :update_payment_status
           post :assign_group
           post :sync_raffle_tickets
           post :refund
