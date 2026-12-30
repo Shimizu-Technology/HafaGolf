@@ -1,8 +1,9 @@
 import { formatUsdFromCents } from './employeePricing';
 
 /**
- * The server decides what a payment is booked at. A window only sends an amount the organizer typed,
- * so one left open since the price changed can't save the old price.
+ * The server decides what a payment is booked at. A window sends an amount only if the organizer typed it,
+ * and says so. Otherwise it sends the figure it showed. If the entry owes something else by now, the server
+ * saves nothing and answers with the new figure, and the window asks again.
  */
 
 /** What the server says is owed. `undefined` means an older API answered, which doesn't know the total. */
@@ -17,16 +18,25 @@ export function amountShown(typed: TypedAmount, owed: OwedCents): string {
   return typed ?? (owed == null ? '' : (owed / 100).toFixed(2));
 }
 
-/** The amount to send, nothing when the server should work it out, or what to tell the organizer. */
-export function amountToSend(typed: TypedAmount, owed: OwedCents): { cents?: number; problem?: string } {
+/** What goes in the request. The server only believes an amount that says a person typed it. */
+export type SentAmount = { payment_amount_cents: number; amount_typed: true } | { shown_amount_cents: number };
+
+/** What to send about the amount, or what to tell the organizer. */
+export function amountToSend(typed: TypedAmount, owed: OwedCents): { sent: SentAmount; problem?: undefined } | { sent?: undefined; problem: string } {
   if (typed === null) {
-    return owed === undefined ? { problem: 'Type the amount paid. If nothing was paid, type 0.' } : {};
+    return owed == null ? { problem: 'Type the amount paid. If nothing was paid, type 0.' } : { sent: { shown_amount_cents: owed } };
   }
   const amount = typed.trim();
   if (!amount) return { problem: 'Type the amount paid. If nothing was paid, type 0.' };
   if (!/^\d+(\.\d{1,2})?$/.test(amount)) return { problem: 'Type the amount as a number, such as 125 or 125.50.' };
   const cents = Math.round(Number(amount) * 100);
-  return cents > MOST_CENTS ? { problem: 'That amount is too large.' } : { cents };
+  return cents > MOST_CENTS ? { problem: 'That amount is too large.' } : { sent: { payment_amount_cents: cents, amount_typed: true } };
+}
+
+/** What is owed now, when the server refused because the window showed another figure. */
+export function changedAmount(answer: unknown): number | undefined {
+  const { code, amount_due_cents: cents } = (answer ?? {}) as { code?: string; amount_due_cents?: number };
+  return code === 'amount_changed' && typeof cents === 'number' ? cents : undefined;
 }
 
 interface PaidRow {

@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { amountShown, amountToSend, bookedCents, paidMessage, refusalReason } from './paidAmount';
+import { amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason } from './paidAmount';
 
 describe('the amount a window sends when an entry is marked paid', () => {
   it.each([
-    ['never typed, total known', null, 8_000, {}],
-    ['never typed, owes nothing', null, 0, {}],
-    ['never typed, total kept from this reader', null, null, {}],
-    ['typed', '80', 10_000, { cents: 8_000 }],
-    ['typed with cents', ' 125.5 ', 10_000, { cents: 12_550 }],
-    ['typed the same as shown', '100.00', 10_000, { cents: 10_000 }],
-    ['typed zero', '0', 10_000, { cents: 0 }],
-    ['typed on an older API', '35', undefined, { cents: 3_500 }],
+    ['never typed, total known', null, 8_000, { shown_amount_cents: 8_000 }],
+    ['never typed, owes nothing', null, 0, { shown_amount_cents: 0 }],
+    ['typed', '80', 10_000, { payment_amount_cents: 8_000, amount_typed: true }],
+    ['typed with cents', ' 125.5 ', 10_000, { payment_amount_cents: 12_550, amount_typed: true }],
+    ['typed the same as shown', '100.00', 10_000, { payment_amount_cents: 10_000, amount_typed: true }],
+    ['typed zero', '0', 10_000, { payment_amount_cents: 0, amount_typed: true }],
+    ['typed on an older API', '35', undefined, { payment_amount_cents: 3_500, amount_typed: true }],
   ])('%s', (_, typed, owed, sent) => {
-    expect(amountToSend(typed, owed)).toEqual(sent);
+    expect(amountToSend(typed, owed)).toEqual({ sent });
   });
 
   it.each([
     ['never typed, older API without totals', null, undefined],
+    ['never typed, total kept from this reader', null, null],
     ['cleared', '', 10_000],
     ['negative', '-5', 10_000],
     ['words', 'ten', 10_000],
@@ -27,7 +27,7 @@ describe('the amount a window sends when an entry is marked paid', () => {
   ])('is refused: %s', (_, typed, owed) => {
     const answer = amountToSend(typed, owed);
     expect(answer.problem).toBeTruthy();
-    expect(answer.cents).toBeUndefined();
+    expect(answer.sent).toBeUndefined();
   });
 
   it('shows what is owed until something is typed', () => {
@@ -55,6 +55,12 @@ describe('what the organizer is told', () => {
     expect(paidMessage('Team One', { payment_amount_cents: 0 })).toBe('Team One marked as paid: $0');
     expect(paidMessage('Team One', null)).toBe('Team One marked as paid');
     expect(paidMessage('Team One', { already_paid: true, booked_amount_cents: 5 })).toBe('Team One was already paid. Nothing was changed.');
+  });
+
+  it('takes the new figure only from a refusal about the amount', () => {
+    expect(changedAmount({ code: 'amount_changed', amount_due_cents: 0 })).toBe(0);
+    expect(changedAmount({ code: 'page_outdated', amount_due_cents: 5 })).toBeUndefined();
+    expect(changedAmount(null)).toBeUndefined();
   });
 
   it('reads the reason however the API words it', () => {

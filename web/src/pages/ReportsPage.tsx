@@ -48,7 +48,11 @@ const formatCents = (cents?: number | null) => `$${((cents || 0) / 100).toLocale
 const formatReportDate = (value?: string | null) => (value ? formatShortDate(value) : '');
 const formatReportDateTime = (value?: string | null) => (value ? formatDateTime(value) : '');
 
-const bookedText = (g: Golfer) => `$${(bookedCents(g) / 100).toFixed(2)}`;
+// An older API doesn't send the amount the other reports count. If the payment was also saved without one,
+// this leaves it blank, as before, instead of saying $0.00.
+const bookedText = (g: Golfer, unknown = '') => (
+  g.booked_amount_cents == null && !g.payment_amount_cents ? unknown : `$${(bookedCents(g) / 100).toFixed(2)}`
+);
 
 export function ReportsPage() {
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
@@ -929,7 +933,7 @@ function PaymentsTab({ paid, unpaid, report, stats, timingFilter, channelFilter,
                   {g.paid_at ? formatDate(g.paid_at) : '-'}
                 </td>
                 <td className="px-4 py-2.5 text-right font-medium text-gray-900">
-                  {bookedText(g)}
+                  {bookedText(g, '-')}
                 </td>
               </tr>
             ))}

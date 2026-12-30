@@ -273,6 +273,8 @@ module Api
 
         updated = false
         ActiveRecord::Base.transaction(requires_new: true) do
+          # Read it again under the lock, so an amount someone just recorded isn't replaced.
+          golfer.lock!
           golfer.assign_attributes(permitted)
           golfer.record_accepted_amount
           if golfer.save
@@ -654,6 +656,7 @@ module Api
 
         accepted = golfer.accept_payment!(
           typed_cents: typed_amount_cents,
+          shown_cents: shown_amount_cents,
           payment_method: params[:payment_method],
           receipt_number: params[:receipt_number],
           payment_notes: params[:payment_notes],
@@ -721,6 +724,7 @@ module Api
         error_response = nil
         newly_paid = false
         typed_cents = typed_amount_cents
+        shown_cents = shown_amount_cents
 
         ActiveRecord::Base.transaction(requires_new: true) do
           golfer.lock!
@@ -787,7 +791,7 @@ module Api
           end
 
           golfer.assign_attributes(attrs)
-          golfer.record_accepted_amount(typed_cents)
+          golfer.record_accepted_amount(typed_cents, shown_cents)
           unless golfer.save
             error_response = {
               error: golfer.errors.full_messages.join(", "),
@@ -924,7 +928,8 @@ module Api
       end
 
       # PATCH /api/v1/golfers/:id/mark_paid
-      # `payment_amount_cents` is only for an amount the organizer typed. A paid entry is left as it is,
+      # `payment_amount_cents` is only for an amount the organizer typed, and comes with `amount_typed: true`.
+      # Otherwise `shown_amount_cents` is what the window showed as owed. A paid entry is left as it is,
       # unless `correction: true` comes with the right amount.
       def mark_paid
         golfer = Golfer.find(params[:id])
@@ -932,6 +937,7 @@ module Api
         admin_name = current_admin&.name || current_admin&.email
         accepted = golfer.accept_payment!(
           typed_cents: typed_amount_cents,
+          shown_cents: shown_amount_cents,
           correction: ActiveModel::Type::Boolean.new.cast(params[:correction]),
           paid_at: Time.current,
           payment_method: params[:payment_method],
@@ -993,7 +999,7 @@ module Api
             paid_at: nil
           )
         else
-          accepted = golfer.accept_payment!(typed_cents: typed_amount_cents, paid_at: Time.current)
+          accepted = golfer.accept_payment!(typed_cents: typed_amount_cents, shown_cents: shown_amount_cents, paid_at: Time.current)
           return render_already_paid(golfer) if accepted == :already_paid
 
           # Send payment confirmation email when marking as paid

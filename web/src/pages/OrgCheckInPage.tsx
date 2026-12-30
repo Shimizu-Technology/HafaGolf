@@ -34,7 +34,7 @@ import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
 import { isFeatureEnabled } from '../utils/features';
-import { amountShown, amountToSend, paidMessage, refusalReason, type TypedAmount } from '../utils/paidAmount';
+import { amountShown, amountToSend, changedAmount, paidMessage, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 import {
   ALPHA_LANES,
   type AlphaLane,
@@ -412,20 +412,20 @@ export const OrgCheckInPage: React.FC = () => {
       mark_paid: boolean;
       payment_method?: string;
       receipt_number?: string;
-      payment_amount_cents?: number;
       payment_notes?: string;
     } = {
       mark_paid: shouldRecordPayment,
     };
+    let amount: SentAmount | undefined;
 
     if (shouldRecordPayment) {
-      const { cents, problem } = amountToSend(promoteAmount, promotingGolfer.amount_due_cents);
-      if (problem) {
+      const { sent, problem } = amountToSend(promoteAmount, promotingGolfer.amount_due_cents);
+      if (!sent) {
         toast.error(problem);
         return;
       }
       payload.payment_method = promoteMethod;
-      payload.payment_amount_cents = cents;
+      amount = sent;
       if (promoteReceipt.trim()) payload.receipt_number = promoteReceipt.trim();
       if (promoteNotes.trim()) payload.payment_notes = promoteNotes.trim();
     }
@@ -440,12 +440,15 @@ export const OrgCheckInPage: React.FC = () => {
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, ...amount }),
         }
       );
 
       if (!response.ok) {
-        throw new Error(refusalReason(await response.json().catch(() => null), 'Failed to promote and check in'));
+        const answer = await response.json().catch(() => null);
+        const owedNow = changedAmount(answer);
+        if (owedNow !== undefined) setPromotingGolfer({ ...promotingGolfer, amount_due_cents: owedNow });
+        throw new Error(refusalReason(answer, 'Failed to promote and check in'));
       }
 
       const answer = await response.json().catch(() => null);

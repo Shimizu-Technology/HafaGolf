@@ -93,6 +93,7 @@ class Api::V1::PromoteAndCheckinTest < ActionDispatch::IntegrationTest
                payment_method: "cash",
                receipt_number: "RCPT-42",
                payment_amount_cents: 12500,
+               amount_typed: true,
                payment_notes: "Paid at registration desk"
              },
              headers: @admin_a_headers,
@@ -137,7 +138,8 @@ class Api::V1::PromoteAndCheckinTest < ActionDispatch::IntegrationTest
            params: {
              mark_paid: true,
              payment_method: "cryptocurrency",
-             payment_amount_cents: 12500
+             payment_amount_cents: 12500,
+             amount_typed: true
            },
            headers: @admin_a_headers,
            as: :json
@@ -205,7 +207,8 @@ class Api::V1::PromoteAndCheckinTest < ActionDispatch::IntegrationTest
            mark_paid: true,
            payment_method: "cash",
            receipt_number: "OVERWRITE-99",
-           payment_amount_cents: 100
+           payment_amount_cents: 100,
+           amount_typed: true
          },
          headers: @volunteer_a_headers,
          as: :json

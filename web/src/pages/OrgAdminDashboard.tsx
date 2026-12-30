@@ -21,7 +21,7 @@ import { useTournament, useAdmin } from '../contexts';
 import { useAuthToken } from '../hooks/useAuthToken';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatShortDate } from '../utils/dates';
-import { amountShown, amountToSend, refusalReason, type TypedAmount } from '../utils/paidAmount';
+import { amountShown, amountToSend, changedAmount, refusalReason, type TypedAmount } from '../utils/paidAmount';
 
 interface TournamentSummary {
   id: string;
@@ -56,6 +56,7 @@ export const WalkInModal: React.FC<{
 }> = ({ tournament, organizationSlug, getToken, onClose, onSuccess }) => {
   const [saving, setSaving] = useState(false);
   const [amount, setAmount] = useState<TypedAmount>(null);
+  const [price, setPrice] = useState(tournament.walk_in_price_cents);
 
   const [form, setForm] = useState({
     captainName: '',
@@ -73,13 +74,13 @@ export const WalkInModal: React.FC<{
       toast.error('Captain name, email, and phone are required');
       return;
     }
-    const { cents, problem } = amountToSend(amount, tournament.walk_in_price_cents);
-    if (problem) {
+    const { sent, problem } = amountToSend(amount, price);
+    if (!sent) {
       toast.error(problem);
       return;
     }
     const payment = {
-      payment_amount_cents: cents,
+      ...sent,
       payment_notes: `Walk-in registration - ${form.paymentMethod}`,
     };
 
@@ -111,7 +112,10 @@ export const WalkInModal: React.FC<{
       );
 
       if (!createResponse.ok) {
-        throw new Error(refusalReason(await createResponse.json().catch(() => null), 'Failed to create walk-in'));
+        const answer = await createResponse.json().catch(() => null);
+        const priceNow = changedAmount(answer);
+        if (priceNow !== undefined) setPrice(priceNow);
+        throw new Error(refusalReason(answer, 'Failed to create walk-in'));
       }
 
       const data = await createResponse.json();
@@ -195,7 +199,7 @@ export const WalkInModal: React.FC<{
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                value={amountShown(amount, tournament.walk_in_price_cents)}
+                value={amountShown(amount, price)}
                 onChange={(event) => setAmount(event.target.value)}
                 className="w-full rounded-2xl border border-neutral-200 px-3 py-2.5 text-base text-neutral-900 outline-none transition focus:border-brand-400"
               />

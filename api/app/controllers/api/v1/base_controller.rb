@@ -12,6 +12,8 @@ module Api
       rescue_from ActionController::ParameterMissing, with: :parameter_missing
       rescue_from ArgumentError, with: :bad_request_error
       rescue_from PaidAmount::Invalid, with: :amount_not_accepted
+      rescue_from PaidAmount::PageOutdated, with: :payment_page_outdated
+      rescue_from PaidAmount::Changed, with: :amount_changed
 
       private
 
@@ -75,12 +77,30 @@ module Api
       end
 
       # The amount an organizer typed. Every way to mark an entry paid by hand reads it here.
+      # It counts only if the page says a person typed it. Pages from before that sent $300 nobody typed.
       def typed_amount_cents
-        PaidAmount.typed(params[:payment_amount_cents])
+        cents = PaidAmount.typed(params[:payment_amount_cents])
+        raise PaidAmount::PageOutdated if cents && !ActiveModel::Type::Boolean.new.cast(params[:amount_typed])
+
+        cents
+      end
+
+      # What the window showed as owed, when nobody typed another amount.
+      def shown_amount_cents
+        PaidAmount.typed(params[:shown_amount_cents])
       end
 
       def amount_not_accepted(exception)
         render json: { error: exception.message, errors: [exception.message], code: "invalid_amount" }, status: :unprocessable_entity
+      end
+
+      def payment_page_outdated
+        message = "This page is out of date, so nothing was saved. Reload it, then record the payment again."
+        render json: { error: message, errors: [message], code: "page_outdated" }, status: :conflict
+      end
+
+      def amount_changed(exception)
+        render json: { error: exception.message, errors: [exception.message], code: "amount_changed", amount_due_cents: exception.due_cents }, status: :conflict
       end
 
       def internal_server_error(exception)

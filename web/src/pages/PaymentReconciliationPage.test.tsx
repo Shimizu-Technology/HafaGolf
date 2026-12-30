@@ -72,7 +72,7 @@ describe('marking an entry paid by hand', () => {
 
   const amountBox = () => mount.querySelector<HTMLInputElement>('#mark-paid-amount')!;
 
-  it.each(['swipesimple', 'cash', 'check', 'comp'])('shows the agreed total and leaves the amount to the server: %s', async (method) => {
+  it.each(['swipesimple', 'cash', 'check', 'comp'])('shows the agreed total and sends it as shown, not as typed: %s', async (method) => {
     const said = vi.spyOn(toast, 'success').mockReturnValue('');
     const sent = await open([{ ...golfer, amount_due_cents: 8_000 }]);
     await press(/mark as paid/i);
@@ -81,6 +81,7 @@ describe('marking an entry paid by hand', () => {
     await press(/confirm payment/i);
     expect(sent).toHaveLength(1);
     expect(sent[0].payment_method).toBe(method);
+    expect(sent[0].shown_amount_cents).toBe(8_000);
     expect(sent[0]).not.toHaveProperty('payment_amount_cents');
     expect(said).toHaveBeenCalledWith('Player One marked as paid: $80');
   });
@@ -90,7 +91,24 @@ describe('marking an entry paid by hand', () => {
     await press(/mark as paid/i);
     await type(amountBox(), typed);
     await press(/confirm payment/i);
-    expect(sent[0]).toMatchObject({ payment_amount_cents: cents });
+    expect(sent[0]).toMatchObject({ payment_amount_cents: cents, amount_typed: true });
+    expect(sent[0]).not.toHaveProperty('shown_amount_cents');
+  });
+
+  it('shows the new amount and asks again when the price changed while the window was open', async () => {
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const sent = await open([{ ...golfer, amount_due_cents: 8_000 }], (body) => (body.shown_amount_cents === 10_000
+      ? Response.json({ booked_amount_cents: 10_000 })
+      : Response.json({ error: 'The amount is now $100.00', code: 'amount_changed', amount_due_cents: 10_000 }, { status: 409 })));
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    expect(failed).toHaveBeenCalledWith('The amount is now $100.00');
+    expect(said).not.toHaveBeenCalled();
+    expect(amountBox().value).toBe('100.00');
+    await press(/confirm payment/i);
+    expect(sent.map((body) => body.shown_amount_cents)).toEqual([8_000, 10_000]);
+    expect(said).toHaveBeenCalledWith('Player One marked as paid: $100');
   });
 
   it('asks for the amount when an older API answered without a total', async () => {

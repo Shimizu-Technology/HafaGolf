@@ -211,12 +211,13 @@ describe('admin check-in organization and refresh', () => {
   });
 
   it.each([
-    ['leaves the amount to the server when nobody typed one', 12_500, null, undefined, 1],
-    ['leaves a saved $0 to the server too', 0, null, undefined, 1],
-    ['sends the amount the organizer typed', 12_500, '40', 4_000, 1],
-    ['asks for the amount when an older API sent no total', undefined, null, undefined, 0],
-    ['refuses a negative amount', 12_500, '-1', undefined, 0],
-  ])('taking someone off the waitlist %s', async (_, owed, typed, cents, calls) => {
+    ['sends what it showed when nobody typed an amount', 12_500, null, { shown_amount_cents: 12_500 }],
+    ['sends a saved $0 as shown too', 0, null, { shown_amount_cents: 0 }],
+    ['sends the amount the organizer typed', 12_500, '40', { payment_amount_cents: 4_000, amount_typed: true }],
+    ['asks for the amount when an older API sent no total', undefined, null, null],
+    ['refuses a negative amount', 12_500, '-1', null],
+    ['shows the new amount and asks again when the price changed', 8_000, null, { shown_amount_cents: 8_000 }, 10_000],
+  ] as Array<[string, number | undefined, string | null, object | null, number?]>)('taking someone off the waitlist %s', async (_, owed, typed, amount, changedTo) => {
     vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
     vi.spyOn(toast, 'success').mockReturnValue('');
     const waiting = { ...golfer, registration_status: 'waitlist', payment_status: 'unpaid', expected_entry_fee_cents: 30_000, amount_due_cents: owed } as Golfer;
@@ -225,6 +226,7 @@ describe('admin check-in organization and refresh', () => {
       if (url.includes('/registrations?')) return Response.json({ registrations: [] });
       if (url.endsWith('/promote_and_checkin')) {
         sent.push(JSON.parse(String(init?.body)));
+        if (changedTo && sent.length === 1) return Response.json({ error: 'The amount changed', code: 'amount_changed', amount_due_cents: changedTo }, { status: 409 });
         return Response.json({ booked_amount_cents: 10_000 });
       }
       return detail('Spring Open', [waiting]);
@@ -245,10 +247,16 @@ describe('admin check-in organization and refresh', () => {
       });
     }
     await act(async () => box.closest('form')!.requestSubmit());
-    expect(sent).toHaveLength(calls);
-    if (calls) {
-      expect(sent[0]).toMatchObject({ mark_paid: true, payment_method: 'cash' });
-      expect(sent[0].payment_amount_cents).toBe(cents);
+    expect(sent).toHaveLength(amount ? 1 : 0);
+    if (amount) {
+      expect(sent[0]).toEqual({ mark_paid: true, payment_method: 'cash', ...amount });
+      if (changedTo) {
+        expect(toastError).toHaveBeenCalledWith('The amount changed');
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(box.value).toBe((changedTo / 100).toFixed(2));
+        await act(async () => box.closest('form')!.requestSubmit());
+        expect(sent[1]).toMatchObject({ shown_amount_cents: changedTo });
+      }
       expect(toast.success).toHaveBeenCalledWith('Player One marked as paid: $100. Promoted and checked in.', expect.anything());
     } else {
       expect(toastError).toHaveBeenCalled();

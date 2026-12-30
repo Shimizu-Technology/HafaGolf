@@ -804,16 +804,22 @@ module Api
         return if performed?
 
         tournament = organization.tournaments.find_by!(slug: params[:tournament_slug])
-        golfer = tournament.golfers.build(golfer_params)
-        golfer.payment_amount_cents = tournament.walk_in_price_cents if golfer.payment_type == 'walk_in'
-        golfer.record_accepted_amount(typed_amount_cents)
-        if golfer.payment_status == 'paid'
-          golfer.assign_attributes(paid_at: Time.current, payment_verified_at: Time.current, payment_verified_by_id: current_admin&.id,
-                                   payment_verified_by_name: current_admin&.name || current_admin&.email,
-                                   payment_notes: params[:payment_notes].presence)
+        typed_cents = typed_amount_cents
+        golfer = nil
+        # The event's price can't change between comparing it with the one on screen and saving.
+        saved = tournament.with_lock do
+          golfer = tournament.golfers.build(golfer_params)
+          golfer.payment_amount_cents = tournament.walk_in_price_cents if golfer.payment_type == 'walk_in'
+          golfer.record_accepted_amount(typed_cents, shown_amount_cents)
+          if golfer.payment_status == 'paid'
+            golfer.assign_attributes(paid_at: Time.current, payment_verified_at: Time.current, payment_verified_by_id: current_admin&.id,
+                                     payment_verified_by_name: current_admin&.name || current_admin&.email,
+                                     payment_notes: params[:payment_notes].presence)
+          end
+          golfer.save
         end
 
-        if golfer.save
+        if saved
           finish_paid_entry(golfer)
           render json: {
             golfer: golfer.as_json(
@@ -839,9 +845,13 @@ module Api
         tournament = organization.tournaments.find_by!(slug: params[:tournament_slug])
         golfer = tournament.golfers.find(params[:golfer_id])
 
-        golfer.assign_attributes(golfer_params)
-        golfer.record_accepted_amount
-        if golfer.save
+        # Read it again under the lock, so an amount someone just recorded isn't replaced.
+        saved = golfer.with_lock do
+          golfer.assign_attributes(golfer_params)
+          golfer.record_accepted_amount
+          golfer.save
+        end
+        if saved
           render json: {
             golfer: golfer_response(golfer),
             message: 'Golfer updated successfully'

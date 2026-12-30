@@ -221,7 +221,7 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
   test "marking a paid entry paid again keeps what was accepted, and an amount the organizer types is the one saved" do
     authenticate_as(users(:super_admin))
     golfer = imported_golfer("again", saved: 10_000, edited: 8_000)
-    patch "/api/v1/golfers/#{golfer.id}/mark_paid", params: { payment_method: "check", payment_amount_cents: 7_500 }, headers: auth_headers, as: :json
+    patch "/api/v1/golfers/#{golfer.id}/mark_paid", params: { payment_method: "check", payment_amount_cents: 7_500, amount_typed: true }, headers: auth_headers, as: :json
     assert_equal 7_500, golfer.reload.payment_amount_cents
 
     HAND_PAYMENTS.except("promote_and_checkin").each do |way, (request, _emails)|

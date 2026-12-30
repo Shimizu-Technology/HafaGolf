@@ -20,7 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
-import { amountShown, amountToSend, bookedCents, paidMessage, refusalReason, type TypedAmount } from '../utils/paidAmount';
+import { amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -102,12 +102,13 @@ const getPaymentBadge = (method: string | null) => {
 interface MarkPaidModalProps {
   golfer: Golfer;
   onClose: () => void;
+  /** Answers with what is owed now if the window showed another figure. Nothing is saved then. */
   onConfirm: (data: {
     payment_method: PaymentMethod;
     payment_notes: string;
     receipt_number: string;
-    payment_amount_cents?: number;
-  }) => Promise<void>;
+    amount: SentAmount;
+  }) => Promise<number | undefined>;
 }
 
 const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
@@ -119,12 +120,13 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
   const [checkNumber, setCheckNumber] = useState('');
   const [dateReceived, setDateReceived] = useState('');
   const [amount, setAmount] = useState<TypedAmount>(null);
+  const [owed, setOwed] = useState(golfer.amount_due_cents);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
-    const { cents, problem } = amountToSend(amount, golfer.amount_due_cents);
-    if (problem) {
+    const { sent, problem } = amountToSend(amount, owed);
+    if (!sent) {
       toast.error(problem);
       return;
     }
@@ -141,12 +143,13 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
         }
       }
 
-      await onConfirm({
+      const owedNow = await onConfirm({
         payment_method: method,
         payment_notes: finalNotes,
         receipt_number: method === 'check' ? checkNumber : '',
-        payment_amount_cents: cents,
+        amount: sent,
       });
+      if (owedNow !== undefined) setOwed(owedNow);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'The payment was not saved. Try again.');
     } finally {
@@ -201,7 +204,7 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
               type="text"
               inputMode="decimal"
               autoComplete="off"
-              value={amountShown(amount, golfer.amount_due_cents)}
+              value={amountShown(amount, owed)}
               onChange={(e) => setAmount(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
@@ -343,7 +346,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       payment_method: PaymentMethod;
       payment_notes: string;
       receipt_number: string;
-      payment_amount_cents?: number;
+      amount: SentAmount;
     }
   ) => {
     const token = await getToken();
@@ -361,13 +364,19 @@ export const PaymentReconciliationPage: React.FC = () => {
           payment_method: payload.payment_method,
           payment_notes: payload.payment_notes,
           receipt_number: payload.receipt_number,
-          payment_amount_cents: payload.payment_amount_cents,
+          ...payload.amount,
         }),
       }
     );
 
     const answer = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(refusalReason(answer, 'The payment was not saved. Try again.'));
+    if (!response.ok) {
+      const reason = refusalReason(answer, 'The payment was not saved. Try again.');
+      const owedNow = changedAmount(answer);
+      if (owedNow === undefined) throw new Error(reason);
+      toast.error(reason);
+      return owedNow;
+    }
 
     toast.success(paidMessage(golfer.name, answer));
     setMarkingPaid(null);

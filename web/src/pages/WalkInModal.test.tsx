@@ -34,10 +34,11 @@ describe('walk-in registration', () => {
     });
   }
 
-  async function register(price: number | undefined, typed: string | null, markPaidStatus = 200) {
+  async function register(price: number | undefined, typed: string | null, markPaidStatus = 200, create?: (body: Record<string, unknown>) => Response) {
     const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       sent.push({ url, body: JSON.parse(String(init?.body)) });
+      if (create && !url.endsWith('/mark_paid')) return create(sent[sent.length - 1].body);
       return url.endsWith('/mark_paid') ? Response.json({}, { status: markPaidStatus }) : Response.json({ golfer: { id: 5 } }, { status: 201 });
     }));
     const tournament = { id: '1', slug: 'spring-open', name: 'Spring Open', walkin_fee: 35_000, walk_in_price_cents: price } as Tournament;
@@ -55,23 +56,39 @@ describe('walk-in registration', () => {
     return { shown, sent };
   }
 
-  it.each([[35_000, '350.00'], [0, '0.00']])('shows the walk-in price and leaves the amount to the server: %s', async (price, box) => {
+  it.each([[35_000, '350.00'], [0, '0.00']])('sends the price it showed, not an amount nobody typed: %s', async (price, box) => {
     const { shown, sent } = await register(price, null);
     expect(shown).toBe(box);
     expect(sent).toHaveLength(2);
-    for (const { body } of sent) expect(body).not.toHaveProperty('payment_amount_cents');
+    for (const { body } of sent) {
+      expect(body.shown_amount_cents).toBe(price);
+      expect(body).not.toHaveProperty('payment_amount_cents');
+    }
     expect(sent[0].body).toMatchObject({ golfer: { payment_status: 'paid', payment_method: 'cash' } });
   });
 
   it('sends a typed amount with the new entry, and again for an older API', async () => {
     const { sent } = await register(35_000, '20');
     expect(sent.map(({ body }) => body.payment_amount_cents)).toEqual([2_000, 2_000]);
+    expect(sent.map(({ body }) => body.amount_typed)).toEqual([true, true]);
   });
 
   it.each([[undefined, null], [35_000, ''], [35_000, '-5']])('makes up no amount: price %s, typed %s', async (price, typed) => {
     const { sent } = await register(price, typed);
     expect(sent).toHaveLength(0);
     expect(toast.error).toHaveBeenCalled();
+  });
+
+  it('shows the new price and asks again when it changed meanwhile', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    await register(35_000, null, 200, (body) => {
+      sent.push(body);
+      return Response.json({ error: 'The amount is now $400.00', code: 'amount_changed', amount_due_cents: 40_000 }, { status: 409 });
+    });
+    expect(toast.error).toHaveBeenCalledWith('The amount is now $400.00');
+    expect(mount.querySelector<HTMLInputElement>('#walk-in-amount')!.value).toBe('400.00');
+    await act(async () => mount.querySelector('form')!.requestSubmit());
+    expect(sent.map((body) => body.shown_amount_cents)).toEqual([35_000, 40_000]);
   });
 
   it('says so when the payment part was refused', async () => {
