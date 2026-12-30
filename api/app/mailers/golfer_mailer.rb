@@ -149,12 +149,14 @@ class GolferMailer < ApplicationMailer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
     @is_swipe_simple = golfer.payment_type == "swipe_simple"
+    # Someone on the waitlist has nothing to check in for and nothing to pay.
+    @is_waiting = golfer.registration_status == "waitlist"
     set_org_branding
 
     tournament_name = @tournament&.name || "the tournament"
     mail(
       to: golfer.partner_email,
-      subject: "#{tournament_name} — You've Been Registered!"
+      subject: "#{tournament_name} — #{@is_waiting ? "You're on the Waitlist" : "You've Been Registered!"}"
     )
   end
 end

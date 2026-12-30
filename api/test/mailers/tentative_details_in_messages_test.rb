@@ -95,6 +95,33 @@ class TentativeDetailsInMessagesTest < ActionMailer::TestCase
     end
   end
 
+  test "a partner's email says waitlist when the golfer is on it, with nothing to check in for or pay" do
+    # The organizer's own words are for people who are coming, and often say when to check in and how to pay.
+    @event.update!(tournament_info: "Check in by 10:30 am. Pay at the desk.", registration_time: "11:00 am", start_time: "12:30 pm")
+    read = lambda do
+      mail = GolferMailer.partner_confirmation_email(golfer)
+      [mail.subject, *[mail.html_part, mail.text_part].map { |part| CGI.unescapeHTML(ActionController::Base.helpers.strip_tags(part.body.decoded)).squish }]
+    end
+
+    @golfer.update_columns(registration_status: "waitlist")
+    subject, *bodies = read.call
+    assert_equal "#{@event.name} — You're on the Waitlist", subject
+    bodies.each do |body|
+      assert_includes body, "#{@golfer.name} has put you on the waitlist as their playing partner for #{@event.name}."
+      assert_includes body, "We'll let #{@golfer.name} know if a spot opens up."
+      assert_includes body, LONG_DATE
+      assert_no_match(/registered|check.?in|\bpay|all set|see you/i, body)
+    end
+
+    @golfer.update_columns(registration_status: "confirmed")
+    subject, *bodies = read.call
+    assert_equal "#{@event.name} — You've Been Registered!", subject
+    bodies.each do |body|
+      ["has registered you as their playing partner", "Payment is being handled by your team captain", "Check in by 10:30 am.", "See you on the course!"].each { |words| assert_includes body, words }
+      assert_no_match(/waitlist/i, body)
+    end
+  end
+
   # For events without the switches, texts, the sponsor deadline, the card payment confirmation and the reminder used to
   # give the day as it was saved, "2027-05-15". The other emails guessed a day for words like "To be decided".
   test "every message writes the day the same way, and leaves words as they are" do
