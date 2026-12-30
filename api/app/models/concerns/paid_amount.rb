@@ -11,6 +11,8 @@
 # - Zero is an amount. Only a missing one falls back.
 # - Every report reads `booked_amount_cents`. Old payments saved without an amount count at the event's fee,
 #   and nothing fills them in later.
+# - A golfer set back to unpaid owes what the event charges today, extras included. The amount that was taken
+#   stops counting: it may have been typed by mistake, and nothing says what was owed before it.
 module PaidAmount
   extend ActiveSupport::Concern
 
@@ -41,6 +43,10 @@ module PaidAmount
     validates :payment_amount_cents,
               numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: MOST_CENTS },
               allow_nil: true, if: :will_save_change_to_payment_amount_cents?
+    before_update :forget_taken_amount
+
+    # The amount that stopped counting, when this save set a paid entry back to unpaid.
+    attr_reader :forgotten_amount_cents
   end
 
   # What an organizer typed, in whole cents. Nil when they typed nothing.
@@ -91,6 +97,8 @@ module PaidAmount
   def record_accepted_amount(typed_cents = nil, shown_cents = nil)
     return if payment_status != "paid" || payment_status_in_database == "paid" || payment_type == "sponsor"
 
+    # An edit that sends the amount empty typed none, so the saved one still stands.
+    self.payment_amount_cents = payment_amount_cents_in_database if payment_amount_cents.nil?
     assigned = typed_cents.nil? && will_save_change_to_payment_amount_cents?
     amount = typed_cents || (assigned ? payment_amount_cents : amount_due_cents)
     raise Changed.new(amount, shown_cents) if typed_cents.nil? && shown_cents && shown_cents != amount
@@ -102,5 +110,17 @@ module PaidAmount
   # Being paid also confirms an entry that was only waiting for its payment.
   def paid_registration_attributes(attributes)
     registration_status == "pending" ? attributes.merge(registration_status: "confirmed") : attributes
+  end
+
+  private
+
+  # A team on its own isn't a golfer record. It keeps its amount, because organizers can also set that by hand.
+  def forget_taken_amount
+    return unless will_save_change_to_payment_status? && payment_status_in_database == "paid" && payment_status.in?(%w[unpaid pending])
+    return if is_a?(Registration) && golfer_id.nil?
+    return if will_save_change_to_payment_amount_cents?
+
+    @forgotten_amount_cents = payment_amount_cents
+    self.payment_amount_cents = nil
   end
 end

@@ -85,6 +85,25 @@ module Api
         cents
       end
 
+      # What an organizer is told after setting a paid golfer back to unpaid. Nil if this save didn't do that.
+      # A golfer record doesn't keep a price agreed before the payment, so it names the figure and asks them to check.
+      def owes_again_message(golfer)
+        return unless golfer.saved_change_to_payment_status? && golfer.payment_status == "unpaid" && golfer.payment_status_before_last_save == "paid"
+
+        dollars = ->(cents) { "$#{format('%.2f', cents / 100.0)}" }
+        due = golfer.amount_due_cents
+        taken = golfer.forgotten_amount_cents
+        why = golfer.registration ? "the price saved with its team registration" : "what the event charges today"
+        message = "#{golfer.name} is unpaid again and owes #{dollars.(due)}, #{why}."
+        return message if taken.nil? || taken == due
+
+        message += " The #{dollars.(taken)} recorded before no longer counts."
+        return message if golfer.registration
+
+        "#{message} If another price was agreed, don't send a payment link: " \
+          "take the payment yourself and type the amount."
+      end
+
       # What the window showed as owed, when nobody typed another amount.
       def shown_amount_cents
         PaidAmount.typed(params[:shown_amount_cents])

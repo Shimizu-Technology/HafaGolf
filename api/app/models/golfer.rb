@@ -278,7 +278,13 @@ class Golfer < ApplicationRecord
   def amount_due_cents
     return registration.amount_due_cents if registration
 
-    payment_amount_cents || (expected_entry_fee_cents + add_ons_total_cents)
+    (payment_amount_cents unless taken_before?) || (expected_entry_fee_cents + add_ons_total_cents)
+  end
+
+  # Not paid, but it was once. Setting a golfer back to unpaid used to leave the amount that was taken in place,
+  # often $300 that nobody typed, and it was never charged. The date of that payment is how to tell.
+  def taken_before?
+    payment_status_in_database.in?(%w[unpaid pending]) && (payment_verified_at_in_database || paid_at_in_database).present?
   end
 
   # The same total as lines to show before paying: the entry, then each extra.

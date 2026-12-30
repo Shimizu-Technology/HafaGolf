@@ -144,7 +144,10 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
         throw new Error(data.error || 'Failed to update golfer');
       }
 
-      toast.success('Team registration updated!');
+      // Back to unpaid: the server says what the golfer owes now. Give people time to read it.
+      const { owes_again: owesAgain } = await response.json().catch(() => ({})) as { owes_again?: string };
+      if (owesAgain) toast(owesAgain, { duration: 12_000 });
+      else toast.success('Team registration updated!');
       onSuccess();
       onClose();
     } catch (err) {

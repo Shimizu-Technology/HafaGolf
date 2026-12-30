@@ -852,10 +852,16 @@ module Api
           golfer.save
         end
         if saved
+          owes_again = owes_again_message(golfer)
+          if owes_again
+            ActivityLog.log(admin: current_admin, action: 'payment_updated', target: golfer, details: owes_again,
+                            metadata: { previous_status: 'paid', new_status: 'unpaid', previous_amount_cents: golfer.forgotten_amount_cents })
+          end
           render json: {
             golfer: golfer_response(golfer),
-            message: 'Golfer updated successfully'
-          }
+            message: 'Golfer updated successfully',
+            owes_again: owes_again
+          }.compact
         else
           render json: { error: golfer.errors.full_messages.join(', ') }, status: :unprocessable_entity
         end

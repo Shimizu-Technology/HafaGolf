@@ -47,7 +47,10 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     @org = Organization.create!(name: "Paid Table Club", slug: "paid-table-#{SecureRandom.hex(4)}", settings: { "features" => { "employee_pricing" => true } })
     OrganizationPaymentConfig.create!(organization: @org, payment_mode: "offline", processor_provider: "none")
     authenticate_as(users(:super_admin))
+    @stripe_key = ENV["PLATFORM_STRIPE_SECRET_KEY"]
   end
+
+  teardown { ENV["PLATFORM_STRIPE_SECRET_KEY"] = @stripe_key }
 
   TABLE.each do |kind, row|
     test "#{kind}: Cash, Check and Comp" do
@@ -155,12 +158,13 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
       post "/api/v1/registrations/#{team.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: bad, amount_typed: true }, headers: auth_headers, as: :json
       assert_refused bad, "team"
       patch "/api/v1/registrations/#{team.id}", params: { registration: { payment_status: "paid", payment_amount_cents: bad } }, headers: auth_headers, as: :json
-      assert_response :unprocessable_entity, "team edit #{bad.inspect}" unless bad == true || bad == 10.5
+      assert_response :unprocessable_entity, "team edit took #{bad.inspect}"
       assert_no_difference("Golfer.count") { add_paid(payment_amount_cents: bad, amount_typed: true) }
       assert_refused bad, "new entry"
     end
     assert_equal ["unpaid", nil], unpaid.reload.values_at(:payment_status, :payment_amount_cents)
     assert_equal ["unpaid", "waitlist"], waiting.reload.values_at(:payment_status, :registration_status)
+    assert_equal ["unpaid", FEE], team.reload.values_at(:payment_status, :payment_amount_cents)
   end
 
   # The ways that take what a window showed or what a person typed. Each gets the entry and what to send with it.
@@ -266,6 +270,106 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
         assert_equal ["paid", 10_000], entry.reload.values_at(:payment_status, :payment_amount_cents), "#{door}, read #{nth}"
       end
     end
+  end
+
+  # An organizer types $10 by mistake, sets the entry back to Unpaid, and the golfer then pays online.
+  # `owes` is what the checkout, the payment link and its email must all ask for. `main` is what main (62da5a5a) charged,
+  # [checkout, payment link], recorded the same way as above. Main's link left the extras out.
+  BACK_TO_UNPAID = {
+    "golfer" => { owes: FEE, main: [FEE, FEE], build: ->(t) { t.golfer } },
+    "golfer, an extra" => { owes: FEE + MULLIGAN, main: [FEE + MULLIGAN, FEE], build: ->(t) { t.golfer(payment_amount_cents: FEE + MULLIGAN).tap { |g| t.add_mulligan(g) } } },
+    "golfer, employee rate" => { owes: EMPLOYEE_FEE, main: [EMPLOYEE_FEE, EMPLOYEE_FEE], build: ->(t) { t.golfer(is_employee: true, payment_amount_cents: EMPLOYEE_FEE) } },
+    "golfer saved at $250 before the event went to $300" => { owes: FEE, main: [FEE, FEE], build: ->(t) { t.golfer(payment_amount_cents: 25_000) } },
+    # Its team registration still holds the agreed price, so that one is known.
+    "golfer imported with a team at $200" => { owes: 20_000, main: [FEE, FEE], build: ->(t) { t.imported(20_000, team: 20_000) } },
+    # Teams keep one figure for both, as on main. The next PR gives them the agreed price back.
+    "team" => { owes: 1_000, main: [1_000, nil], build: ->(t) { t.team_only(20_000) } }
+  }.freeze
+
+  UNPAID_DOORS = {
+    "update_payment_status" => ->(t, g) { t.post "/api/v1/golfers/#{g.id}/update_payment_status", params: { payment_status: "unpaid" }, headers: t.auth_headers, as: :json },
+    "golfer edit" => ->(t, g) { t.patch "/api/v1/golfers/#{g.id}", params: { golfer: { payment_status: "unpaid" } }, headers: t.auth_headers, as: :json },
+    "event admin edit" => ->(t, g) { t.patch t.admin_golfers_path(g.id), params: { golfer: { payment_status: "unpaid" } }, headers: t.auth_headers, as: :json }
+  }.freeze
+  TEAM_UNPAID = { "team edit" => ->(t, r) { t.patch "/api/v1/registrations/#{r.id}", params: { registration: { payment_status: "unpaid" } }, headers: t.auth_headers, as: :json } }.freeze
+
+  BACK_TO_UNPAID.each do |kind, row|
+    test "$10 typed, back to Unpaid, then paid online: #{kind}" do
+      take_cards
+      (kind == "team" ? TEAM_UNPAID : UNPAID_DOORS).each do |door, request|
+        event(fee: FEE)
+        entry = row[:build].call(self)
+        if entry.is_a?(Golfer)
+          mark_paid(entry, "cash", 1_000)
+        else
+          post "/api/v1/registrations/#{entry.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: 1_000, amount_typed: true }, headers: auth_headers, as: :json
+        end
+        assert_equal ["paid", 1_000], entry.reload.values_at(:payment_status, :payment_amount_cents)
+        request.call(self, entry)
+        assert_response :success, door
+        said = response.parsed_body["owes_again"]
+        assert_equal "unpaid", entry.reload.payment_status
+
+        if recording?
+          puts "MAIN #{kind}, #{door}: #{asked_online(entry).inspect}"
+          next
+        end
+        assert_equal [row[:owes], (row[:owes] if entry.is_a?(Golfer))], asked_online(entry), "#{kind}, #{door}"
+        assert_equal row[:owes], entry.amount_due_cents
+        next unless entry.is_a?(Golfer)
+
+        assert_match format("$%.2f", row[:owes] / 100.0), GolferMailer.payment_link_email(entry).body.encoded
+        logged = ActivityLog.where(action: "payment_updated", target_type: "Golfer", target_id: entry.id).last
+        assert_equal 1_000, logged.metadata["previous_amount_cents"], door
+        next unless door == "event admin edit" # The page people use to do this.
+
+        assert_match format("owes $%.2f", row[:owes] / 100.0), said
+        assert_match "$10.00 recorded before no longer counts", said
+        assert_equal entry.registration.nil?, said.include?("don't send a payment link")
+      end
+    end
+  end
+
+  test "a golfer main set back to unpaid before the deploy owes what main would charge, not the amount left in the record" do
+    take_cards
+    event(fee: 25_000)
+    # What main left: the $300 its window filled in, and the date it was recorded.
+    entry = golfer(payment_amount_cents: 30_000, payment_verified_at: 1.day.ago)
+    return puts("MAIN set back before the deploy: #{asked_online(entry).inspect}") if recording?
+
+    assert_equal [25_000, 25_000], asked_online(entry)
+    mark_paid(entry, "cash")
+    assert_equal EVEN.(25_000), totals.values
+  end
+
+  test "an imported team set back to unpaid doesn't leave its golfer owing the typed amount" do
+    take_cards
+    event(fee: FEE)
+    entry = imported(FEE, team: 20_000)
+    post "/api/v1/registrations/#{entry.registration.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: 1_000, amount_typed: true }, headers: auth_headers, as: :json
+    patch "/api/v1/registrations/#{entry.registration.id}", params: { registration: { payment_status: "unpaid" } }, headers: auth_headers, as: :json
+    entry = Golfer.find(entry.id)
+    return puts("MAIN imported team: #{asked_online(entry).inspect}") if recording?
+
+    assert_equal [FEE, FEE], asked_online(entry)
+    entry.registration.update!(payment_amount_cents: 8_000)
+    assert_equal [8_000, 8_000], asked_online(Golfer.find(entry.id)), "a price set by hand afterwards"
+  end
+
+  test "a golfer never marked paid still owes the price saved with the entry" do
+    skip if recording?
+    take_cards
+    event(fee: FEE)
+    assert_equal [25_000, 25_000], asked_online(golfer(payment_amount_cents: 25_000))
+  end
+
+  test "an edit that marks an entry paid with the amount sent empty books the amount saved with it" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(31_000)
+    patch "/api/v1/registrations/#{team.id}", params: { registration: { payment_status: "paid", payment_amount_cents: nil } }, headers: auth_headers, as: :json
+    assert_response :success
+    assert_equal ["paid", 31_000], team.reload.values_at(:payment_status, :payment_amount_cents)
   end
 
   test "a paid entry changes only by a correction, which books the new amount and emails nothing" do
@@ -387,6 +491,34 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     Registration.create!(organization: @org, tournament: @event, team_name: "Sample Team", contact_name: "Sample Player", contact_email: "team@example.test",
                          registration_source: "admin", registration_status: "confirmed", payment_type: "pay_on_day", payment_status: "unpaid", payment_amount_cents: cents,
                          team_members_attributes: [{ name: "Sample Player", position: 1, is_captain: true }], **attributes)
+  end
+
+  # --- Paying online. Stripe is never called: what it would be asked for is kept here. ---
+
+  HOST = "paid-table.localhost"
+
+  def take_cards
+    ENV["PLATFORM_STRIPE_SECRET_KEY"] = "sk_live_paid_table"
+    @org.organization_domains.create!(hostname: HOST, is_primary: true)
+    @org.organization_payment_config.update!(payment_mode: "platform_collect", processor_provider: "stripe")
+  end
+
+  # What the checkout asks for, and what a golfer's payment link says.
+  def asked_online(entry)
+    entry.generate_payment_token! if entry.payment_token.blank?
+    entry.update_columns(stripe_checkout_session_id: nil)
+    asked = nil
+    original = Stripe::Checkout::Session.method(:create)
+    Stripe::Checkout::Session.define_singleton_method(:create) do |params, _opts = {}|
+      asked = params[:line_items].sum { |line| line[:price_data][:unit_amount] * line[:quantity] }
+      Struct.new(:id, :url).new("cs_#{SecureRandom.hex(6)}", "https://checkout.stripe.test/new")
+    end
+    post "/api/v1/checkout", params: { payment_token: entry.payment_token }, headers: { "Host" => HOST }, as: :json
+    assert_response :success
+    get "/api/v1/payment_links/#{entry.payment_token}", headers: { "Host" => HOST } if entry.is_a?(Golfer)
+    [asked, (response.parsed_body["entry_fee_cents"] if entry.is_a?(Golfer))]
+  ensure
+    Stripe::Checkout::Session.define_singleton_method(:create, original)
   end
 
   # Once the request holds the lock, nobody else can record a payment, so reads after that don't count.

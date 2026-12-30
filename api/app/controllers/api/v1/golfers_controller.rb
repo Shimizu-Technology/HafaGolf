@@ -1013,7 +1013,7 @@ module Api
           action: 'payment_updated',
           target: golfer,
           details: "Changed #{golfer.name} payment status from #{old_status} to #{new_status}",
-          metadata: { previous_status: old_status, new_status: new_status }
+          metadata: { previous_status: old_status, new_status: new_status, previous_amount_cents: golfer.forgotten_amount_cents }.compact
         )
 
         broadcast_golfer_update(golfer)
@@ -1347,8 +1347,9 @@ module Api
             details: "Changed #{golfer.name} payment status from #{old_values['payment_status']} to #{golfer.payment_status}",
             metadata: {
               previous_status: old_values['payment_status'],
-              new_status: golfer.payment_status
-            }
+              new_status: golfer.payment_status,
+              previous_amount_cents: golfer.forgotten_amount_cents
+            }.compact
           )
         end
 
