@@ -401,6 +401,14 @@ class Tournament < ApplicationRecord
     tentative_date || tentative_price
   end
 
+  # The event's day as emails write it: "May 15, 2027". One saved in words stays as it is, because a guess could be
+  # another day: Date.parse reads "To be decided" as December 1.
+  def written_event_date
+    event_date.to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? Date.iso8601(event_date).strftime("%B %-d, %Y") : event_date
+  rescue Date::Error
+    event_date
+  end
+
   # For emails and texts: a date or a price as written, with "(tentative)" after it until the organizer confirms it.
   # The same words and the same rule as the public pages (web/src/utils/tentativeDetails.ts).
   def date_text(written)

@@ -24,7 +24,7 @@ class TentativeDetailsInMessagesTest < ActionMailer::TestCase
     assert_includes reminder, "#{DATE} (tentative)"
 
     link = SponsorMailer.access_link(sponsor, "sample-token")
-    [link.html_part, link.text_part].each { |part| assert_includes part.body.decoded, "11:00 am on #{DATE} (tentative)" }
+    [link.html_part, link.text_part].each { |part| assert_includes part.body.decoded, "11:00 am on #{LONG_DATE} (tentative)" }
   end
 
   test "a deadline the organizer set for sponsors is not the event's date" do
@@ -59,8 +59,19 @@ class TentativeDetailsInMessagesTest < ActionMailer::TestCase
 
   test "the text to a golfer and a partner says a tentative date is one" do
     tentative(date: true, price: true)
-    assert_equal ["You're registered for #{@event.name}! #{DATE} (tentative) at", "#{@golfer.name} registered you for #{@event.name}! #{DATE} (tentative) at"],
+    assert_equal ["You're registered for #{@event.name}! #{LONG_DATE} (tentative) at", "#{@golfer.name} registered you for #{@event.name}! #{LONG_DATE} (tentative) at"],
                  texts.map { |text| text[/\A.*? at/] }
+  end
+
+  # The one change for events without the switches: these used to give the day as it was saved, "2027-05-15".
+  test "texts and the sponsor deadline write the day like the other emails" do
+    tentative
+    { DATE => LONG_DATE, LONG_DATE => LONG_DATE, "To be decided" => "To be decided", "2027-02-31" => "2027-02-31" }.each do |saved, written|
+      @event.update_columns(event_date: saved)
+      texts.each { |text| assert_includes text, "! #{written} at " }
+      link = SponsorMailer.access_link(sponsor, "sample-token")
+      [link.html_part, link.text_part].each { |part| assert_includes part.body.decoded, "11:00 am on #{written}" }
+    end
   end
 
   test "nothing says tentative without the switches, once play starts, or when there is no date" do

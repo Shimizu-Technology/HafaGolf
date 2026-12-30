@@ -16,7 +16,7 @@ class SmsService
     return unless golfer.phone.present?
 
     tournament = golfer.tournament
-    event_date = tournament.date_text(tournament.event_date)
+    event_date = tournament.date_text(tournament.written_event_date)
     sender_id = tournament&.organization&.sms_sender_id.presence
     contact_phone = tournament.contact_phone.presence || tournament.organization&.contact_phone.presence
     contact_suffix = contact_phone.present? ? " Questions? Call #{contact_phone}." : ""
