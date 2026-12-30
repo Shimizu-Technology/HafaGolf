@@ -12,6 +12,8 @@ import { useOrganizationStore } from '../stores/organizationStore';
 import eventPage from '../test/eventPage.json';
 
 const mocks = vi.hoisted(() => ({ getToken: async () => 'test-session' }));
+const admin = vi.hoisted(() => ({ seesFinances: false }));
+vi.mock('../contexts', async (original) => ({ ...await original<object>(), useAdmin: () => ({ can: () => admin.seesFinances }) }));
 vi.mock('../hooks/useAuthToken', () => ({ useAuthToken: () => mocks }));
 
 const org = { id: '1', name: 'Organization A', slug: 'org-a' };
@@ -39,6 +41,7 @@ describe('marking an entry paid by hand', () => {
     mount.remove();
     useOrganizationStore.getState().clearOrganization();
     localStorage.clear();
+    admin.seesFinances = false;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -278,7 +281,7 @@ describe('marking an entry paid by hand', () => {
     expect(csv.split('\n').slice(1).map((line) => line.split('","')[6])).toEqual(['0.00', '150.00', '80.00', '70.00']);
   });
 
-  it('keeps the money of a cancelled entry until it is refunded, without counting it as an entry', async () => {
+  it('keeps a cancelled entry’s payment until it is refunded, at any amount, without counting it as an entry', async () => {
     const cancelled = { ...golfer, registration_status: 'cancelled', payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 6_500, booked_amount_cents: 6_500 };
     const comp = { payment_method: 'comp', payment_amount_cents: 0, booked_amount_cents: 0 };
     let csv = '';
@@ -291,22 +294,26 @@ describe('marking an entry paid by hand', () => {
       { ...cancelled, id: 3, name: 'Cancelled Refunded', payment_status: 'refunded' },
       { ...cancelled, id: 4, name: 'Cancelled Unpaid', payment_status: 'unpaid' },
       { ...cancelled, id: 5, name: 'Cancelled Comp', ...comp },
+      { ...cancelled, id: 6, name: 'Cancelled Sponsored', payment_type: 'sponsor', booked_amount_cents: 0 },
+      { ...cancelled, id: 8, name: 'Cancelled Zero', payment_amount_cents: 0, booked_amount_cents: 0 },
     ]);
     expect(mount.textContent).toContain('Registered1');
-    expect(mount.textContent).toContain('Paid1+ 1 cancelled, not refunded');
+    expect(mount.textContent).toContain('Paid1+ 2 cancelled, still marked paid');
     expect(mount.textContent).toContain('Pending0');
     expect(mount.textContent).toContain('Revenue$265.00');
     await press(/paid teams/i);
     const rows = [...mount.querySelectorAll('tbody tr')].map((row) => row.textContent);
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0]).not.toContain('Cancelled');
     expect(rows[1]).toMatch(/Cancelled Paid.*Cancelled, not refunded.*\$65\.00/);
+    expect(rows[2]).toMatch(/Cancelled Zero.*Change.*\$0\.00/);
+    expect(rows[2]).not.toContain('not refunded');
     await press(/summary/i);
     expect(mount.textContent).toContain('Total Registered1 teams');
     expect(mount.textContent).toContain('Total Paid1 teams');
     await press(/export csv/i);
     expect(csv.split('\n').slice(1).map((line) => line.slice(1, -1).split('","')).map((cells) => [cells[0], cells[6], cells[9]]))
-      .toEqual([['Playing', '200.00', ''], ['Cancelled Paid', '65.00', 'Yes, not refunded']]);
+      .toEqual([['Playing', '200.00', ''], ['Cancelled Paid', '65.00', 'Yes'], ['Cancelled Zero', '0.00', 'Yes']]);
   });
 
   it('says to check the amount when nothing says what is owed, and asks the person to type it', async () => {
@@ -387,6 +394,31 @@ describe('marking an entry paid by hand', () => {
       await press(/pending payments/i);
       await press(/mark as paid/i);
       expect(amountBox().value).toBe('200.00');
+    });
+
+    it('says a cancelled entry set to unpaid stays cancelled and leaves the page', async () => {
+      const said = vi.spyOn(toast, 'success').mockReturnValue('');
+      await open([{ ...paid, registration_status: 'cancelled' }], () => Response.json({ id: 7, payment_status: 'unpaid', registration_status: 'cancelled' }));
+      await press(/paid teams/i);
+      await press(/^change$/i);
+      expect(mount.querySelector('[role="dialog"]')!.textContent).toContain('stays cancelled and leaves this page');
+      expect(mount.querySelector('[role="dialog"]')!.textContent).not.toContain('Pending Payments');
+      await press(/set to unpaid/i);
+      expect(said).toHaveBeenCalledWith(expect.stringContaining('stays cancelled'));
+    });
+
+    it('reads the payments to check again only when the list is read again', async () => {
+      admin.seesFinances = true;
+      const read = vi.spyOn(api, 'getPaymentsToCheck').mockResolvedValue({ payments: [] });
+      await open([paid]);
+      const before = read.mock.calls.length;
+      expect(before).toBeGreaterThan(0);
+      await press(/paid teams/i);
+      await press(/^change$/i);
+      expect(read).toHaveBeenCalledTimes(before);
+      await act(async () => mount.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+      await press(/refresh/i);
+      expect(read.mock.calls.length).toBeGreaterThan(before);
     });
 
     it('keeps the window and says why when the payment changed meanwhile', async () => {

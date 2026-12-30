@@ -1108,6 +1108,50 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a cancelled entry's payment can be put right after the same email signs up again, and the entry can't come back" do
+    skip if recording?
+    [["golfers", -> { golfer }], ["golfers", -> { imported(8_000, team: 8_000) }], ["registrations", -> { team_only(8_000, registration_source: "public") }]].each_with_index do |(path, build), i|
+      event(fee: FEE)
+      entry = build.call
+      change = lambda do |verb, action, sent|
+        public_send(verb, "/api/v1/#{path}/#{entry.id}#{action}", params: { **sent, seen_updated_at: seen(entry) }, headers: auth_headers, as: :json)
+      end
+      pay = path == "golfers" ? [:patch, "/mark_paid"] : [:post, "/verify_payment"]
+      wrap = path == "golfers" ? :golfer : :registration
+      status = ->(value) { change.call(:patch, "", { wrap => { registration_status: value } }) }
+
+      change.call(*pay, { payment_method: "cash", payment_amount_cents: 6_500, amount_typed: true })
+      status.call("cancelled")
+      assert_response :success, "#{path} #{i}"
+      path == "golfers" ? golfer(email: entry.email) : team_only(8_000, registration_source: "public")
+
+      [0, 6_500].each do |cents|
+        change.call(*pay, { correction: true, payment_amount_cents: cents, amount_typed: true })
+        assert_response :success, "#{path} #{i}: #{cents}"
+        assert_equal ["paid", cents, "cancelled"], entry.reload.values_at(:payment_status, :booked_amount_cents, :registration_status)
+      end
+
+      refuse = lambda do
+        status.call("confirmed")
+        assert_response :unprocessable_entity, "#{path} #{i}: reinstated"
+        assert_includes response.body, "already registered"
+        if entry.is_a?(Golfer) && entry.registration
+          patch "/api/v1/registrations/#{entry.registration.id}", params: { registration: { registration_status: "confirmed" }, seen_updated_at: seen(entry.registration) }, headers: auth_headers, as: :json
+          assert_response :unprocessable_entity, "#{path} #{i}: reinstated from its team"
+          assert_includes response.body, "already registered"
+          assert_predicate entry.registration.reload, :cancelled?
+        end
+        assert_predicate entry.reload, :cancelled?
+      end
+      refuse.call
+
+      change.call(:post, "/update_payment_status", { payment_status: "unpaid" })
+      assert_response :success, "#{path} #{i}: #{response.body}"
+      assert_equal ["unpaid", "cancelled", 0], entry.reload.values_at(:payment_status, :registration_status, :booked_amount_cents)
+      refuse.call
+    end
+  end
+
   test "a paid comp that says so only in its type is a comp on the other record too" do
     skip if recording?
     [true, false].each do |on_team|

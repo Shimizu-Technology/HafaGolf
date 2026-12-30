@@ -44,6 +44,7 @@ module PaidAmount
   BY_CORRECTION = "This entry is already paid, so its amount changes only by a correction on the Payments page."
   PAID_BY_CARD = "This entry was paid by card, so its payment can't be changed by hand. Refund it in Stripe instead."
 
+  EMAIL_TAKEN = "This entry can't come back, because its email is already registered for this tournament."
   COMP_HAS_NO_AMOUNT = "This entry is a comp, so there is no amount to correct."
   COMP_HAS_NO_REFUND = "This entry is a comp, so there is no money to give back. Cancel it instead."
   COMP_SWITCH = "To change between a comp and a payment, set the entry to Unpaid first. Then mark it paid again."
@@ -321,6 +322,9 @@ module PaidAmount
 
     other.leave_place! if cancelled?
     other.update_columns(**attributes.slice(*LEAVING_COLUMNS), registration_status: registration_status, updated_at: Time.current)
+  rescue ActiveRecord::RecordNotUnique
+    # The other record's email signed up again while this entry was cancelled. Nothing is saved on either.
+    raise Invalid, EMAIL_TAKEN
   end
 
   # An edit that marks the entry paid is this person's payment, not the one of whoever took an earlier, undone one.

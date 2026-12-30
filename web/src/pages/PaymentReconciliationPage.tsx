@@ -437,7 +437,9 @@ const ChangePaymentModal: React.FC<{
           )}
           <div className="border-t border-gray-200 pt-4">
             <p className="text-sm text-gray-700">
-              Marked paid by mistake? Set it back to unpaid. It goes back to Pending Payments, and its receipt number and payment notes are cleared.
+              Marked paid by mistake? Set it back to unpaid. {row.registration_status === 'cancelled'
+                ? 'The entry stays cancelled and leaves this page'
+                : 'It goes back to Pending Payments'}, and its receipt number and payment notes are cleared.
             </p>
             <button
               type="button"
@@ -594,14 +596,16 @@ export const PaymentReconciliationPage: React.FC = () => {
   );
 
   const setUnpaid = (row: Golfer) => changePayment(
-    row, ['POST', 'update_payment_status'], { payment_status: 'unpaid' }, `${row.name} is set to unpaid`, 'Nothing was changed. Try again.',
+    row, ['POST', 'update_payment_status'], { payment_status: 'unpaid' },
+    `${row.name} is set to unpaid${row.registration_status === 'cancelled' ? '. The entry stays cancelled, so it left this page.' : ''}`, 'Nothing was changed. Try again.',
   );
 
   // Derived data
   const golfers = entries.filter((g) => g.registration_status !== 'cancelled');
-  // Cancelling an entry doesn't give its money back. Until it is refunded, the money stays in the list and the totals.
+  // Cancelling an entry doesn't give its money back. Until it is refunded or set to unpaid, the payment stays in the list
+  // and the totals. One put at $0 stays too, because this is the only place to correct it.
   const cancelledPaid = entries.filter((g) => g.registration_status === 'cancelled' && g.payment_status === 'paid'
-    && g.payment_type !== 'sponsor' && bookedCents(g, entryFee) > 0);
+    && g.payment_type !== 'sponsor' && !isComp(g));
   const pendingGolfers = golfers.filter(
     (g) => g.payment_status === 'pending' || g.payment_status === 'unpaid'
   );
@@ -639,7 +643,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       csvAmount(g),
       g.paid_at || '',
       g.created_at,
-      g.registration_status === 'cancelled' ? 'Yes, not refunded' : '',
+      g.registration_status === 'cancelled' ? 'Yes' : '',
     ]);
 
     const csv = [headers, ...rows].map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
@@ -700,7 +704,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       </section>
 
       <main className="max-w-6xl mx-auto px-4 py-4 sm:py-6">
-        {tournamentId && <PaymentsToCheck tournamentId={tournamentId} refreshKey={golfers} onChanged={fetchData} />}
+        {tournamentId && <PaymentsToCheck tournamentId={tournamentId} refreshKey={entries} onChanged={fetchData} />}
         {/* Stats Bar */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-5 sm:mb-6">
           <div className="bg-white rounded-xl shadow-sm p-3.5 sm:p-5">
@@ -723,7 +727,7 @@ export const PaymentReconciliationPage: React.FC = () => {
                 <p className="text-xs sm:text-sm text-gray-500">Paid</p>
                 <p className="text-xl sm:text-2xl font-bold text-gray-900">{paidEntries - comps}</p>
                 {comps > 0 && <p className="text-xs text-gray-500">{compsText(comps)}</p>}
-                {cancelledPaid.length > 0 && <p className="text-xs text-gray-500">+ {cancelledPaid.length} cancelled, not refunded</p>}
+                {cancelledPaid.length > 0 && <p className="text-xs text-gray-500">+ {cancelledPaid.length} cancelled, still marked paid</p>}
               </div>
             </div>
           </div>
@@ -899,7 +903,7 @@ export const PaymentReconciliationPage: React.FC = () => {
                               <p className="text-sm text-gray-500">{playersOf(golfer)}</p>
                             )}
                             {golfer.registration_status === 'cancelled' && (
-                              <p className="text-sm font-medium text-amber-700">Cancelled, not refunded</p>
+                              <p className="text-sm font-medium text-amber-700">{bookedCents(golfer, entryFee) > 0 ? 'Cancelled, not refunded' : 'Cancelled'}</p>
                             )}
                             <p className="text-xs text-gray-400">{golfer.email}</p>
                             {golfer.payment_type !== 'sponsor' && golfer.payment_method !== 'stripe' && (
@@ -956,7 +960,7 @@ export const PaymentReconciliationPage: React.FC = () => {
                   </div>
                   {cancelledPaid.length > 0 && (
                     <div className="flex justify-between py-2 border-b border-gray-100">
-                      <span className="text-gray-600">Cancelled, not refunded</span>
+                      <span className="text-gray-600">Cancelled, still marked paid</span>
                       <span className="font-semibold text-gray-900">{cancelledPaid.length} teams</span>
                     </div>
                   )}

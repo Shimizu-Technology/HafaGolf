@@ -59,7 +59,9 @@ class Golfer < ApplicationRecord
   private
 
   def email_unique_for_active_registration
-    return if email.blank? || tournament_id.blank?
+    # A cancelled golfer holds no place, so their payment can still be put right after someone else, or they
+    # themselves, signed up again with that email. Bringing them back runs the check.
+    return if cancelled? || email.blank? || tournament_id.blank?
     return if registration_source == "admin"
 
     existing = Golfer.where(tournament_id: tournament_id, email: email)
