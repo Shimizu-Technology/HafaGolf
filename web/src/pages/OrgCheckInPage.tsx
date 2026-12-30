@@ -35,7 +35,7 @@ import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
 import { isFeatureEnabled } from '../utils/features';
-import { alreadyPaidMessage, amountShown, amountToSend, changedAmount, paidMessage, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, changedAmount, paidMessage, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 import {
   ALPHA_LANES,
   type AlphaLane,
@@ -467,7 +467,8 @@ export const OrgCheckInPage: React.FC = () => {
       );
       setPromotingGolfer(null);
       setSelectedGolfer(null);
-      await fetchData();
+      setGolfers((prev) => withSaved(prev, answer));
+      void fetchData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to promote and check in');
     } finally {
@@ -712,7 +713,10 @@ export const OrgCheckInPage: React.FC = () => {
       const answer = await response.json().catch(() => null);
       if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
       else toast.success(`Payment verified for ${golfer.name}`);
-      await fetchData();
+      // The payment is saved. A slow reload must not hold up the desk.
+      setGolfers((prev) => withSaved(prev, answer));
+      setSelectedGolfer((current) => current && withSaved([current], answer)[0]);
+      void fetchData();
       setVerifyingPayment(false);
       setVerifyMethod('swipe_simple_confirmed');
       setVerifyNotes('');

@@ -85,3 +85,8 @@ export function refusalReason(answer: unknown, otherwise: string): string {
   const { error, errors } = (answer ?? {}) as { error?: string | { message?: string }; errors?: string[] };
   return (typeof error === 'string' ? error : error?.message) || errors?.join(', ') || otherwise;
 }
+
+/** The list with the saved entry in it, so nobody waits for the list to load again. An answer without an entry changes nothing. */
+export function withSaved<T extends { id: number }>(rows: T[], saved: Partial<T> | null | undefined): T[] {
+  return saved?.id ? rows.map((row) => (row.id === saved.id ? { ...row, ...saved } : row)) : rows;
+}

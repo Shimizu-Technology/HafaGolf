@@ -197,8 +197,11 @@ module PaidAmount
   def restore_card_payment(typed_cents)
     charged = payment_amount_cents_in_database
     raise Invalid, PAID_BY_CARD if charged.nil? || NOT_PAID.exclude?(payment_status_in_database)
-    raise Invalid, "This entry was paid by card, and a different amount is on record. " \
-                   "Edit the entry and set it to Paid to bring that back, or refund it in Stripe." if typed_cents && typed_cents != charged
+    if typed_cents && typed_cents != charged
+      on_record = EntryAmounts.view_for(Current.user, tournament) == :all ? "$#{format('%.2f', charged / 100.0)}" : "a different amount"
+      raise Invalid, "This entry was paid by card, and #{on_record} is on record. " \
+                     "Edit the entry and set it to Paid to bring that back, or refund it in Stripe."
+    end
 
     self.payment_amount_cents = charged
   end

@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 interface EditGolferModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (saved?: Golfer) => void;
   golfer: Golfer | null;
   tournamentSlug: string;
   orgSlug: string;
@@ -151,10 +151,10 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
       }
 
       // Back to unpaid: the server says what the golfer owes now. Give people time to read it.
-      const { owes_again: owesAgain } = await response.json().catch(() => ({})) as { owes_again?: string };
+      const { owes_again: owesAgain, golfer: saved } = await response.json().catch(() => ({})) as { owes_again?: string; golfer?: Golfer };
       if (owesAgain) toast(owesAgain, { duration: 12_000 });
       else toast.success('Team registration updated!');
-      onSuccess();
+      onSuccess(saved);
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update golfer');

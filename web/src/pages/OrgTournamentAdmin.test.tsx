@@ -125,6 +125,21 @@ describe('payments on the event page', () => {
     expect(box()?.value).toBe(shown);
   });
 
+  it('shows the saved payment and stays usable, however long the list takes to load again', async () => {
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    await open([{ ...golfer, amount_due_cents: 8_000 }, { ...golfer, id: 8, name: 'Player Two', amount_due_cents: 7_000 }], () => Response.json({ id: 7, payment_status: 'paid' }));
+    const normally = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => (init?.method === 'POST' ? normally(url, init) : new Promise<Response>(() => {})));
+    const verifyIn = (name: string) => [...[...mount.querySelectorAll<HTMLElement>('tbody tr')].find((tr) => tr.textContent?.includes(name))!.querySelectorAll('button')]
+      .find((b) => /verify payment/i.test(b.textContent ?? ''));
+    await act(async () => verifyIn('Player One')!.click());
+    await press(/confirm payment/i);
+    expect(verifyIn('Player One')).toBeUndefined();
+    await act(async () => verifyIn('Player Two')!.click());
+    expect(mount.textContent).toContain('Confirming payment for Player Two');
+    expect([...mount.querySelectorAll('button')].find((b) => /confirm payment/i.test(b.textContent ?? ''))!.disabled).toBe(false);
+  });
+
   it('refunds only the payment that was on the screen', async () => {
     const sent = await open({ ...golfer, payment_status: 'paid', payment_method: 'cash' }, () => Response.json({}));
     await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());

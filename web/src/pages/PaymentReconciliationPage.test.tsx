@@ -159,6 +159,27 @@ describe('marking an entry paid by hand', () => {
     expect(amountBox()).toBeNull();
   });
 
+  it('shows what was saved, however long the list takes to load again', async () => {
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    await open([
+      { ...golfer, amount_due_cents: 8_000 },
+      { ...golfer, id: 8, name: 'Player Two', payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000, booked_amount_cents: 15_000, amount_to_confirm_cents: 30_000 },
+    ], (body) => Response.json(body.correction
+      ? { id: 8, payment_amount_cents: 15_000, booked_amount_cents: 15_000, amount_to_confirm_cents: null }
+      : { id: golfer.id, payment_status: 'paid', payment_method: 'swipesimple', booked_amount_cents: 8_000 }));
+    const normally = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => (String(url).endsWith('/mark_paid') ? normally(url, init) : new Promise<Response>(() => {})));
+    const list = () => mount.querySelector('[aria-labelledby="amounts-to-check"]');
+    await type(list()!.querySelector('input')!, '150');
+    await act(async () => list()!.querySelector('form')!.requestSubmit());
+    expect(list()).toBeNull();
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    expect(amountBox()).toBeNull();
+    expect([...mount.querySelectorAll('button')].some((b) => /mark as paid/i.test(b.textContent ?? ''))).toBe(false);
+    expect(mount.textContent).toContain('Revenue$230.00');
+  });
+
   it('counts the same booked amounts in Paid Teams, the total and the CSV, zero included', async () => {
     const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash' };
     let csv = '';

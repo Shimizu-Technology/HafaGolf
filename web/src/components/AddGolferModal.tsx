@@ -193,21 +193,18 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
         }
       } else if (isPaid && golferId) {
         // The new API has saved the payment by now and leaves it alone here. An older one saves its details only on this call.
-        try {
-          await fetch(
-            `${import.meta.env.VITE_API_URL}/api/v1/golfers/${golferId}/mark_paid`,
-            {
-              method: 'PATCH',
-              headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                payment_method: formData.payment_method,
-                payment_notes: `Marked paid on registration (${formData.payment_method})`,
-              }),
-            }
-          );
-        } catch {
-          // already created as paid; mark_paid is best-effort for audit
-        }
+        // The entry is saved as paid already, so nobody waits for this one.
+        void fetch(
+          `${import.meta.env.VITE_API_URL}/api/v1/golfers/${golferId}/mark_paid`,
+          {
+            method: 'PATCH',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              payment_method: formData.payment_method,
+              payment_notes: `Marked paid on registration (${formData.payment_method})`,
+            }),
+          }
+        ).catch(() => undefined);
         toast.success(`${formData.name} added and marked as paid!`);
       } else if (payOfflineLater) {
         toast.success(`${formData.name} added. Team is confirmed and awaiting ${formData.payment_method.replace('_', ' ')} payment.`);

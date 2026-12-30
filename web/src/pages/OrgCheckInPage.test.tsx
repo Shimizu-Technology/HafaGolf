@@ -263,6 +263,32 @@ describe('admin check-in organization and refresh', () => {
     }
   });
 
+  it('can take the next player off the waitlist while the list loads again', async () => {
+    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    const waiting = [1, 2].map((id) => ({ ...golfer, id, name: `Player ${id}`, registration_status: 'waitlist', payment_status: 'unpaid', amount_due_cents: 8_000 }) as Golfer);
+    let saved = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/golfers/1/promote_and_checkin')) {
+        saved = true;
+        return Response.json({ id: 1, registration_status: 'confirmed', payment_status: 'paid', checked_in_at: stamp });
+      }
+      if (saved) return new Promise<Response>(() => {});
+      return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', waiting);
+    }));
+    await render();
+    const buttons = (label: RegExp) => [...mount.querySelectorAll('button')].filter((b) => label.test(b.textContent?.trim() ?? ''));
+    await act(async () => buttons(/^waitlist/i)[0].click());
+    await act(async () => buttons(/promote/i)[0].click());
+    await act(async () => mount.querySelector<HTMLElement>('#promote-payment-amount')!.closest('form')!.requestSubmit());
+    expect(mount.querySelector('#promote-payment-amount')).toBeNull();
+    expect(mount.textContent).not.toContain('Player 1');
+    await act(async () => buttons(/promote/i)[0].click());
+    const form = mount.querySelector('#promote-payment-amount')!.closest('form')!;
+    expect(form.textContent).toContain('Player 2');
+    expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
   // The phone and the wide screen each have their own form. Both are in the page here.
   describe.each([['phone', 1], ['wide screen', 0]])('verifying a payment on the %s', (_, form) => {
     async function openForm(owed: number | null, answers: Array<() => Response | Promise<Response>>) {
@@ -339,6 +365,22 @@ describe('admin check-in organization and refresh', () => {
       expect(box().value).toBe('90.00');
       await act(async () => otherRow.click());
       expect(headings()).toEqual(['Player Zed', 'Player Zed']);
+    });
+
+    it('is free once the payment is saved, however long the list takes to load again', async () => {
+      const { confirm } = await openForm(8_000, [() => Response.json({ id: 1, payment_status: 'paid' })]);
+      const normally = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((url, init) => (init?.method === 'POST' ? normally(url, init) : new Promise<Response>(() => {})));
+      await confirm();
+      expect(toast.success).toHaveBeenCalledWith('Payment verified for Player One');
+      expect([...mount.querySelectorAll('label')].some((l) => l.textContent?.startsWith('Amount paid'))).toBe(false);
+      expect([...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Check In Player')?.disabled).toBe(false);
+      const otherRow = [...mount.querySelectorAll<HTMLElement>('.cursor-pointer')].find((el) => el.textContent?.includes('Player Zed'))!;
+      await act(async () => otherRow.click());
+      const headings = [...mount.querySelectorAll('h3')].filter((h) => !h.closest('.cursor-pointer') && /^Player/.test(h.textContent ?? ''));
+      expect(headings.map((h) => h.textContent)).toEqual(['Player Zed', 'Player Zed']);
+      await act(async () => [...mount.querySelectorAll('button')].reverse().find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
+      expect([...mount.querySelectorAll('label')].filter((l) => l.textContent?.startsWith('Amount paid'))[form].closest('fieldset')!.disabled).toBe(false);
     });
 
     it('asks again when the server refuses the amount shown', async () => {

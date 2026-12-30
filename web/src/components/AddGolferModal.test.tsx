@@ -10,7 +10,10 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: v
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('stays open while a paid entry is being saved', async () => {
+it.each([
+  ['refused', { error: 'Not saved' }, 422],
+  ['saved, without waiting for the second call an older API needs', { id: 5 }, 200],
+])('stays open while a paid entry is being saved: %s', async (_, answer, status) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   let arrive: (answer: Response) => void = () => {};
   const sent = vi.fn(() => new Promise<Response>((resolve) => { arrive = resolve; }));
@@ -38,8 +41,9 @@ it('stays open while a paid entry is being saved', async () => {
   await act(async () => mount.querySelector<HTMLElement>('.fixed')!.click());
   for (const button of mount.querySelectorAll('button')) await act(async () => button.click());
   expect(closed).not.toHaveBeenCalled();
-  await act(async () => arrive(Response.json({ error: 'Not saved' }, { status: 422 })));
-  await act(async () => mount.querySelector<HTMLElement>('.fixed')!.click());
+  await act(async () => arrive(Response.json(answer, { status })));
+  expect(closed).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  if (status !== 200) await act(async () => mount.querySelector<HTMLElement>('.fixed')!.click());
   expect(closed).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });

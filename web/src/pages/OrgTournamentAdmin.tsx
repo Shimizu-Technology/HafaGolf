@@ -32,7 +32,7 @@ import { AmountPaidField } from '../components/AmountPaidField';
 import type { ActivityLog, Golfer as ApiGolfer } from '../services/api';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatDateTime, formatShortDate } from '../utils/dates';
-import { alreadyPaidMessage, amountToSend, changedAmount, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountToSend, changedAmount, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 type Golfer = ApiGolfer;
 
@@ -214,7 +214,6 @@ export const OrgTournamentAdmin: React.FC = () => {
     if (!isCurrent()) return;
 
     try {
-      setLoading(true);
       const token = await getToken();
       if (!isCurrent()) return;
       if (!token) throw new Error('Not authenticated');
@@ -239,7 +238,9 @@ export const OrgTournamentAdmin: React.FC = () => {
     }
   }, [getToken, organization, tournamentSlug, startRefresh]);
 
+  // Only the first load replaces the page. A reload after a save leaves it usable.
   useEffect(() => {
+    setLoading(true);
     fetchData();
   }, [fetchData]);
 
@@ -370,6 +371,7 @@ export const OrgTournamentAdmin: React.FC = () => {
       else toast.success(`Payment verified for ${golfer.name}`);
       setVerifyingGolfer(null);
       setSelectedGolfer((open) => (open?.id === golfer.id ? null : open));
+      setGolfers((prev) => withSaved(prev, answer));
       fetchData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
@@ -1427,7 +1429,10 @@ export const OrgTournamentAdmin: React.FC = () => {
         <EditGolferModal
           isOpen={editingGolfer !== null}
           onClose={() => setEditingGolfer(null)}
-          onSuccess={fetchData}
+          onSuccess={(saved) => {
+            setGolfers((prev) => withSaved(prev, saved));
+            fetchData();
+          }}
           golfer={editingGolfer}
           tournamentSlug={tournamentSlug || ''}
           orgSlug={organization?.slug || ''}

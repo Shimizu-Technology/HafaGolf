@@ -280,7 +280,11 @@ class RbacAndSecurityHardeningTest < ActionDispatch::IntegrationTest
     golfer.update_columns(payment_status: "unpaid", stripe_payment_intent_id: "pi_sample")
     as_desk.("golfers/#{golfer.id}/verify_payment", payment_method: "cash", payment_amount_cents: 5_000, amount_typed: true)
     assert_response :unprocessable_entity
+    assert_match "a different amount is on record", response.parsed_body["error"]
     assert_no_match(/111[.]?01/, response.body)
+    post "/api/v1/golfers/#{golfer.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: 5_000, amount_typed: true }, headers: headers_for(@coordinator), as: :json
+    assert_response :unprocessable_entity
+    assert_match "$111.01 is on record", response.parsed_body["error"]
   end
 
   test "the activity log keeps amounts from staff without the finances" do

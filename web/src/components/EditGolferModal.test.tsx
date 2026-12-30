@@ -73,15 +73,17 @@ describe('setting a paid golfer back to unpaid', () => {
     let arrive: (answer: Response) => void = () => {};
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { arrive = resolve; })));
     const closed = vi.fn();
+    const saved = vi.fn();
     await act(async () => root.render(
-      <EditGolferModal isOpen onClose={closed} onSuccess={() => undefined} golfer={golfer} tournamentSlug="spring-open" orgSlug="org-a" entryFee={30_000} />,
+      <EditGolferModal isOpen onClose={closed} onSuccess={saved} golfer={golfer} tournamentSlug="spring-open" orgSlug="org-a" entryFee={30_000} />,
     ));
     await act(async () => document.querySelector<HTMLInputElement>('input[name="payment_status"][value="unpaid"]')!.click());
     await act(async () => document.querySelector('form')!.requestSubmit());
     await act(async () => mount.querySelector<HTMLElement>('.fixed')!.click());
     for (const button of mount.querySelectorAll('button')) await act(async () => button.click());
     expect(closed).not.toHaveBeenCalled();
-    await act(async () => arrive(Response.json({})));
+    await act(async () => arrive(Response.json({ golfer: { id: 7, payment_status: 'unpaid' } })));
     expect(closed).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveBeenCalledWith({ id: 7, payment_status: 'unpaid' });
   });
 });

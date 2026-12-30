@@ -20,7 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
-import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, withSaved, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -444,7 +444,8 @@ export const PaymentReconciliationPage: React.FC = () => {
     if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
     else toast.success(paidMessage(golfer.name, answer));
     setMarkingPaid(null);
-    await fetchData();
+    setGolfers((prev) => withSaved(prev, answer));
+    void fetchData();
   };
 
   const handleConfirmAmount = async (golfer: Golfer, cents: number) => {
@@ -461,7 +462,8 @@ export const PaymentReconciliationPage: React.FC = () => {
     if (!response.ok) throw new Error(refusalReason(answer, 'The amount was not saved. Try again.'));
 
     toast.success(`${golfer.name}: ${formatCurrency(cents)} saved`);
-    await fetchData();
+    setGolfers((prev) => withSaved(prev, answer));
+    void fetchData();
   };
 
   // Derived data

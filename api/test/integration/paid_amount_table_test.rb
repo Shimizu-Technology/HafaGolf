@@ -457,7 +457,7 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     assert_equal [nil, nil], asked_online(entry.reload)
     patch "/api/v1/golfers/#{entry.id}/mark_paid", params: { payment_method: "cash", payment_amount_cents: 10_000, amount_typed: true }, headers: auth_headers, as: :json
     assert_response :unprocessable_entity
-    assert_match "a different amount is on record", response.parsed_body["error"]
+    assert_match "$80.00 is on record", response.parsed_body["error"]
     OTHER_DOORS["event admin edit"].call(self, entry)
     assert_equal ["paid", 8_000], entry.reload.values_at(:payment_status, :payment_amount_cents)
     assert_equal 16_000, Settlements::Calculator.call(@event.reload).gross_cents
