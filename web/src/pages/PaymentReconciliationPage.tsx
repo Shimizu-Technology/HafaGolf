@@ -465,7 +465,7 @@ export const PaymentReconciliationPage: React.FC = () => {
   const { organization } = useOrganization();
   const { getToken } = useAuthToken();
 
-  const [golfers, setGolfers] = useState<Golfer[]>([]);
+  const [entries, setEntries] = useState<Golfer[]>([]);
   const [tournamentId, setTournamentId] = useState<number | null>(null);
   const [tournamentName, setTournamentName] = useState('');
   const [entryFee, setEntryFee] = useState(0);
@@ -504,10 +504,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       setTournamentName(t.name || '');
       setEntryFee(t.entry_fee || 0);
 
-      const confirmed = [...(data.golfers || []), ...(data.teams || []).map(teamRow)].filter(
-        (g: Golfer) => g.registration_status !== 'cancelled'
-      );
-      setGolfers(confirmed);
+      setEntries([...(data.golfers || []), ...(data.teams || []).map(teamRow)]);
       setLoaded(true);
       setError(null);
     } catch (err) {
@@ -566,7 +563,7 @@ export const PaymentReconciliationPage: React.FC = () => {
     else toast.success(paidMessage(saved?.display_team_name ?? saved?.name ?? golfer.name, saved));
     setMarkingPaid(null);
     // By key, because a team can have a golfer's id.
-    setGolfers((prev) => prev.map((row) => (rowKey(row) === rowKey(golfer) ? { ...row, ...saved, name: saved?.display_team_name ?? saved?.name ?? row.name } : row)));
+    setEntries((prev) => prev.map((row) => (rowKey(row) === rowKey(golfer) ? { ...row, ...saved, name: saved?.display_team_name ?? saved?.name ?? row.name } : row)));
     void fetchData();
   };
 
@@ -586,7 +583,7 @@ export const PaymentReconciliationPage: React.FC = () => {
     toast.success(said);
     setChanging(null);
     const saved = row.isTeam ? answer?.registration : answer;
-    setGolfers((prev) => prev.map((other) => (rowKey(other) === rowKey(row) ? { ...other, ...saved, name: other.name } : other)));
+    setEntries((prev) => prev.map((other) => (rowKey(other) === rowKey(row) ? { ...other, ...saved, name: other.name } : other)));
     void fetchData();
   };
 
@@ -601,10 +598,15 @@ export const PaymentReconciliationPage: React.FC = () => {
   );
 
   // Derived data
+  const golfers = entries.filter((g) => g.registration_status !== 'cancelled');
+  // Cancelling an entry doesn't give its money back. Until it is refunded, the money stays in the list and the totals.
+  const cancelledPaid = entries.filter((g) => g.registration_status === 'cancelled' && g.payment_status === 'paid'
+    && g.payment_type !== 'sponsor' && bookedCents(g, entryFee) > 0);
   const pendingGolfers = golfers.filter(
     (g) => g.payment_status === 'pending' || g.payment_status === 'unpaid'
   );
-  const paidGolfers = golfers.filter((g) => g.payment_status === 'paid');
+  const paidGolfers = [...golfers.filter((g) => g.payment_status === 'paid'), ...cancelledPaid];
+  const paidEntries = paidGolfers.length - cancelledPaid.length;
   const comps = golfers.filter(isCountedComp).length;
   const toConfirm = paidGolfers.filter((g) => g.amount_to_confirm_cents != null);
   const walkinGolfers = golfers.filter((g) => g.payment_type === 'walk_in');
@@ -626,8 +628,8 @@ export const PaymentReconciliationPage: React.FC = () => {
   };
 
   const handleExportCSV = () => {
-    const headers = ['Name', 'Partner', 'Email', 'Phone', 'Payment Status', 'Payment Method', 'Amount', 'Paid At', 'Registered At'];
-    const rows = golfers.map((g) => [
+    const headers = ['Name', 'Partner', 'Email', 'Phone', 'Payment Status', 'Payment Method', 'Amount', 'Paid At', 'Registered At', 'Cancelled'];
+    const rows = [...golfers, ...cancelledPaid].map((g) => [
       g.name,
       playersOf(g)?.replace(/^& /, '') || '',
       g.email,
@@ -637,6 +639,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       csvAmount(g),
       g.paid_at || '',
       g.created_at,
+      g.registration_status === 'cancelled' ? 'Yes, not refunded' : '',
     ]);
 
     const csv = [headers, ...rows].map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
@@ -718,8 +721,9 @@ export const PaymentReconciliationPage: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm text-gray-500">Paid</p>
-                <p className="text-xl sm:text-2xl font-bold text-gray-900">{paidGolfers.length - comps}</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{paidEntries - comps}</p>
                 {comps > 0 && <p className="text-xs text-gray-500">{compsText(comps)}</p>}
+                {cancelledPaid.length > 0 && <p className="text-xs text-gray-500">+ {cancelledPaid.length} cancelled, not refunded</p>}
               </div>
             </div>
           </div>
@@ -894,6 +898,9 @@ export const PaymentReconciliationPage: React.FC = () => {
                             {playersOf(golfer) && (
                               <p className="text-sm text-gray-500">{playersOf(golfer)}</p>
                             )}
+                            {golfer.registration_status === 'cancelled' && (
+                              <p className="text-sm font-medium text-amber-700">Cancelled, not refunded</p>
+                            )}
                             <p className="text-xs text-gray-400">{golfer.email}</p>
                             {golfer.payment_type !== 'sponsor' && golfer.payment_method !== 'stripe' && (
                               <button
@@ -945,8 +952,14 @@ export const PaymentReconciliationPage: React.FC = () => {
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Total Paid</span>
-                    <span className="font-semibold text-green-600">{paidGolfers.length - comps} teams</span>
+                    <span className="font-semibold text-green-600">{paidEntries - comps} teams</span>
                   </div>
+                  {cancelledPaid.length > 0 && (
+                    <div className="flex justify-between py-2 border-b border-gray-100">
+                      <span className="text-gray-600">Cancelled, not refunded</span>
+                      <span className="font-semibold text-gray-900">{cancelledPaid.length} teams</span>
+                    </div>
+                  )}
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Comps (no money)</span>
                     <span className="font-semibold text-gray-900">{comps} teams</span>

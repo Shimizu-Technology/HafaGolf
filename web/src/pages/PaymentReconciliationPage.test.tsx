@@ -278,6 +278,37 @@ describe('marking an entry paid by hand', () => {
     expect(csv.split('\n').slice(1).map((line) => line.split('","')[6])).toEqual(['0.00', '150.00', '80.00', '70.00']);
   });
 
+  it('keeps the money of a cancelled entry until it is refunded, without counting it as an entry', async () => {
+    const cancelled = { ...golfer, registration_status: 'cancelled', payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 6_500, booked_amount_cents: 6_500 };
+    const comp = { payment_method: 'comp', payment_amount_cents: 0, booked_amount_cents: 0 };
+    let csv = '';
+    vi.stubGlobal('Blob', class { constructor(parts: string[]) { csv = parts.join(''); } });
+    Object.assign(URL, { createObjectURL: () => 'blob:csv', revokeObjectURL: () => undefined });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await open([
+      { ...golfer, id: 1, name: 'Playing', payment_status: 'paid', payment_method: 'cash', booked_amount_cents: 20_000 },
+      { ...cancelled, id: 2, name: 'Cancelled Paid' },
+      { ...cancelled, id: 3, name: 'Cancelled Refunded', payment_status: 'refunded' },
+      { ...cancelled, id: 4, name: 'Cancelled Unpaid', payment_status: 'unpaid' },
+      { ...cancelled, id: 5, name: 'Cancelled Comp', ...comp },
+    ]);
+    expect(mount.textContent).toContain('Registered1');
+    expect(mount.textContent).toContain('Paid1+ 1 cancelled, not refunded');
+    expect(mount.textContent).toContain('Pending0');
+    expect(mount.textContent).toContain('Revenue$265.00');
+    await press(/paid teams/i);
+    const rows = [...mount.querySelectorAll('tbody tr')].map((row) => row.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).not.toContain('Cancelled');
+    expect(rows[1]).toMatch(/Cancelled Paid.*Cancelled, not refunded.*\$65\.00/);
+    await press(/summary/i);
+    expect(mount.textContent).toContain('Total Registered1 teams');
+    expect(mount.textContent).toContain('Total Paid1 teams');
+    await press(/export csv/i);
+    expect(csv.split('\n').slice(1).map((line) => line.slice(1, -1).split('","')).map((cells) => [cells[0], cells[6], cells[9]]))
+      .toEqual([['Playing', '200.00', ''], ['Cancelled Paid', '65.00', 'Yes, not refunded']]);
+  });
+
   it('says to check the amount when nothing says what is owed, and asks the person to type it', async () => {
     const said = vi.spyOn(toast, 'error').mockReturnValue('');
     const sent = await open([{ ...golfer, payment_amount_cents: 1_000, amount_due_cents: null }]);
