@@ -23,6 +23,15 @@ it('passes on files that exist, and "not changed" answers, as they are', async (
   expect(await ask('/assets/index-new.css', unchanged)).toBe(unchanged);
 });
 
+it.each([
+  ['an outage page', 503, {}],
+  ['a redirect', 302, { location: '/elsewhere' }],
+])('passes on %s as it is, because the file may still exist', async (_, status, headers) => {
+  const answer = new Response('<html></html>', { status, headers: { 'content-type': 'text/html', ...headers } });
+  expect(await ask('/assets/AdminRoutesApp-new.js', answer)).toBe(answer);
+  expect(await ask('/assets/OrgRegistrationPage-new.js', answer)).toBe(answer);
+});
+
 it('answers only for the admin file itself with the script that opens the new admin', async () => {
   const response = await ask('/assets/AdminRoutesApp-D1_x-9.js', appPage());
   expect(response.status).toBe(200);

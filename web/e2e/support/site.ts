@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { build } from 'vite';
@@ -14,8 +15,11 @@ const TYPES: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 };
 
-/** The real production build, service worker included. Each release gets its own file names, as a real one does. */
-export async function buildRelease(name: string, outDir: string): Promise<string> {
+/**
+ * The real production build, service worker included. Each release gets its own file names, as a real one does.
+ * With `pagesRecover: false` its pages load as they did before `loadPage`: a file that is gone is just an error.
+ */
+export async function buildRelease(name: string, outDir: string, { pagesRecover = true } = {}): Promise<string> {
   await build({
     root: WEB_ROOT,
     configFile: path.join(WEB_ROOT, 'vite.config.ts'),
@@ -31,21 +35,33 @@ export async function buildRelease(name: string, outDir: string): Promise<string
             ? `${code}\nwindow.__release = ${JSON.stringify(name)};`
             : undefined,
       },
+      !pagesRecover && {
+        name: 'e2e-pages-without-recovery',
+        enforce: 'pre',
+        transform(code, id) {
+          if (!id.endsWith('/src/utils/pageFiles.ts')) return undefined;
+          const plain = code.replace('lazy(() => loadPage(page, load))', 'lazy(load)');
+          if (plain === code) throw new Error('lazyPage has changed: update this build of an older release.');
+          return plain;
+        },
+      },
     ],
     build: { outDir, emptyOutDir: true },
   });
   return outDir;
 }
 
+/** The files a release's own service worker saves: all of them but the admin's. */
+export const savedFiles = (dir: string) =>
+  [...readFileSync(path.join(dir, 'sw.js'), 'utf8').matchAll(/url:\s*"(assets\/[^"]+)"/g)].map(([, file]) => `/${file}`);
+
 /** How the site saved itself before pages were fetched network-first: the saved page always came first. */
-export const PAGE_FIRST_WORKER = `
+export const pageFirstWorker = (dir: string) => `
   self.addEventListener('install', (event) => {
     self.skipWaiting();
     event.waitUntil((async () => {
       const cache = await caches.open('old-copy');
-      const page = await (await fetch('/index.html')).text();
-      const files = [...page.matchAll(/(?:src|href)="(\\/assets\\/[^"]+)"/g)].map(([, file]) => file);
-      await cache.addAll(['/index.html', ...files]);
+      await cache.addAll(${JSON.stringify(['/index.html', ...savedFiles(dir)])});
     })());
   });
   self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -65,6 +81,7 @@ export class ReleaseSite {
   /** While set, pages (not files) never get an answer, like a connection that has stalled. */
   stalled = false;
   readonly requests: string[] = [];
+  private held: { file: RegExp; until: Promise<void> } | null = null;
 
   async start() {
     this.server = createServer((request, response) => {
@@ -72,7 +89,8 @@ export class ReleaseSite {
       this.requests.push(url.pathname);
       if (this.down) return void request.socket.destroy();
       if (this.stalled && !path.extname(url.pathname)) return;
-      void tenantMeta(new Request(url, { method: request.method }), { next: () => this.file(url.pathname) })
+      void (this.held?.file.test(url.pathname) ? this.held.until : Promise.resolve())
+        .then(() => tenantMeta(new Request(url, { method: request.method }), { next: () => this.file(url.pathname) }))
         .then(async (answer) => {
           response.writeHead(answer.status, Object.fromEntries(answer.headers));
           response.end(Buffer.from(await answer.arrayBuffer()));
@@ -88,6 +106,13 @@ export class ReleaseSite {
   release(dir: string, { worker = null }: { worker?: string | null } = {}) {
     this.dir = dir;
     this.worker = worker;
+  }
+
+  /** Files matching this get no answer until the returned function is called. */
+  hold(file: RegExp): () => void {
+    let letGo = () => {};
+    this.held = { file, until: new Promise<void>((resolve) => { letGo = resolve; }) };
+    return letGo;
   }
 
   stop() {

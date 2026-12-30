@@ -28,12 +28,20 @@ function firstTry(page: string): boolean {
   }
 }
 
-function opened(page: string) {
+function forgetTry(page: string) {
   try {
     sessionStorage.removeItem(RELOADED_FOR + page);
   } catch {
     // Storage is blocked, so nothing was noted.
   }
+}
+
+const ADMIN_PAGE = /^\/admin(?:\/|$)/i;
+
+/** False once the person has gone to another page, where they may be typing. All of /admin is one page file. */
+function stillOn(address: string): boolean {
+  const now = window.location.pathname;
+  return now === address || (ADMIN_PAGE.test(now) && ADMIN_PAGE.test(address));
 }
 
 async function bringInNewVersion() {
@@ -52,18 +60,24 @@ async function bringInNewVersion() {
 /**
  * Each release renames the page files, so a tab or saved copy from before it can ask for one that is gone.
  * Nothing reloads until someone opens such a page. Then the new version is brought in and the page reloads once.
+ * If they have gone elsewhere by then, nothing reloads: only the page that couldn't load says so.
  */
 export async function loadPage(page: string, load: () => Promise<PageModule>): Promise<PageModule> {
+  const askedOn = window.location.pathname;
   try {
     const module = await load();
-    opened(page);
+    forgetTry(page);
     return module;
   } catch (cause) {
-    if (navigator.onLine && firstTry(page)) {
+    if (navigator.onLine && stillOn(askedOn) && firstTry(page)) {
       await Promise.race([bringInNewVersion().catch(() => undefined), wait(VERSION_WAIT_MS)]);
-      window.location.reload();
-      // Still here only if the person chose to stay when the browser asked about unsaved changes.
-      await wait(RELOAD_WAIT_MS);
+      if (stillOn(askedOn)) {
+        window.location.reload();
+        // Still here only if the person chose to stay when the browser asked about unsaved changes.
+        await wait(RELOAD_WAIT_MS);
+      } else {
+        forgetTry(page);
+      }
     }
     throw new PageChunkLoadError(cause);
   }
