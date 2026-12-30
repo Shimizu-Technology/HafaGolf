@@ -43,6 +43,7 @@ module Settlements
     def call
       registrations = @tournament.registrations.includes(:team_members).order(:id).to_a
       golfers = @tournament.golfers.order(:id).to_a
+      Golfer.preload_payment_log(golfers)
       golfer_ids = golfers.map(&:id).to_set
       raffle_tickets = @tournament.raffle_tickets.order(:id).to_a
       sponsors = @tournament.sponsors.includes(:sponsor_tier).order(:id).to_a
@@ -50,6 +51,8 @@ module Settlements
 
       platform_reg_charges = []
       direct_reg_totals = { count: 0, billable_registrant_count: 0, gross_cents: 0, refund_cents: 0 }
+      # Comps are entries and no money, so they are counted here and nowhere else in the statement.
+      comp_count = 0
       line_items = []
       digest_rows = []
 
@@ -59,6 +62,7 @@ module Settlements
         # payment status, actual Stripe fee, and refund state (e.g. Golfer#process_refund!).
         next if registration.golfer_id.present? && golfer_ids.include?(registration.golfer_id)
 
+        comp_count += 1 if registration.paid_comp? && registration.registration_status != "cancelled"
         amount = registration.booked_amount_cents
         refund = clamped_refund_cents(registration, amount)
         next if amount <= 0 && refund <= 0
@@ -131,6 +135,7 @@ module Settlements
       golfers.each do |golfer|
         next if golfer.payment_type == "sponsor"
 
+        comp_count += 1 if golfer.paid_comp? && golfer.registration_status != "cancelled"
         amount = golfer.booked_amount_cents
         refund = clamped_refund_cents(golfer, amount)
         next if amount <= 0 && refund <= 0
@@ -502,6 +507,7 @@ module Settlements
       breakdown = {
         "payment_mode" => @payment_config.payment_mode,
         "settlement_direction" => settlement_direction,
+        "comps" => { "count" => comp_count },
         "registrations" => {
           "charge_count" => platform_reg_charges.size,
           "billable_registrant_count" => billable_registrant_count,

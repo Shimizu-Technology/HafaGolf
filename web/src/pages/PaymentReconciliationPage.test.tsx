@@ -72,7 +72,7 @@ describe('marking an entry paid by hand', () => {
 
   const amountBox = () => mount.querySelector<HTMLInputElement>('#mark-paid-amount')!;
 
-  it.each(['swipesimple', 'cash', 'check', 'comp'])('shows the agreed total and sends it as shown, not as typed: %s', async (method) => {
+  it.each(['swipesimple', 'cash', 'check'])('shows the agreed total and sends it as shown, not as typed: %s', async (method) => {
     const said = vi.spyOn(toast, 'success').mockReturnValue('');
     const sent = await open([{ ...golfer, amount_due_cents: 8_000 }]);
     await press(/mark as paid/i);
@@ -86,6 +86,44 @@ describe('marking an entry paid by hand', () => {
     expect(said).toHaveBeenCalledWith('Player One marked as paid: $80');
   });
 
+  it('takes no amount for a comp, says so, and counts it on its own line and not in the money', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const paid = { ...golfer, payment_status: 'paid' };
+    const sent = await open([
+      { ...golfer, amount_due_cents: null },
+      { ...paid, id: 2, name: 'Player Two', payment_method: 'cash', payment_amount_cents: 8_000, booked_amount_cents: 8_000 },
+      { ...paid, id: 3, name: 'Older Comp', payment_method: 'comp', payment_amount_cents: 15_000, booked_amount_cents: 15_000 }, // As an older API counts it.
+    ], () => Response.json({ id: golfer.id, payment_status: 'paid', payment_method: 'comp', payment_amount_cents: 0, booked_amount_cents: 0 }));
+    expect(mount.textContent).toContain('+ 1 comp, no money');
+    expect(mount.textContent).toContain('Revenue$80.00');
+    await press(/mark as paid/i);
+    await type(mount.querySelector('.fixed select')!, 'comp');
+    expect(amountBox()).toBeNull();
+    expect(mount.querySelector('.fixed')!.textContent).toContain('A comp counts as an entry, not as money.');
+    await press(/confirm payment/i);
+    expect(sent[0]).toMatchObject({ payment_method: 'comp', payment_amount_cents: 0 });
+    expect(said).toHaveBeenCalledWith('Player One marked as a comp');
+    // The mocked list still has the entry unpaid, so look before it is read again: the saved answer decides.
+    await press(/paid teams/i);
+    expect([...mount.querySelectorAll('tbody tr')].map((row) => row.children[2].textContent)).toEqual(['$80.00', 'No money']);
+    await press(/summary/i);
+    expect(mount.textContent).toContain('Comps (no money)1 teams');
+  });
+
+  it('keeps showing the page when the list can’t be read again after a payment', async () => {
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    await open([{ ...golfer, amount_due_cents: 8_000 }], () => Response.json({ id: golfer.id, payment_status: 'paid', payment_method: 'cash', booked_amount_cents: 8_000 }));
+    const normally = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => (String(url).endsWith('/mark_paid') ? normally(url, init) : new Response(null, { status: 503 })));
+    await press(/mark as paid/i);
+    await press(/confirm payment/i);
+    expect(mount.textContent).toContain('This page couldn’t be refreshed');
+    expect(mount.textContent).toContain('Revenue$80.00');
+    vi.mocked(fetch).mockImplementation(normally);
+    await press(/try again/i);
+    expect(mount.textContent).not.toContain('couldn’t be refreshed');
+  });
+
   it.each([['0', 0], ['65.50', 6_550]])('sends an amount the organizer typed: %s', async (typed, cents) => {
     const sent = await open([{ ...golfer, amount_due_cents: 8_000 }]);
     await press(/mark as paid/i);
@@ -93,6 +131,21 @@ describe('marking an entry paid by hand', () => {
     await press(/confirm payment/i);
     expect(sent[0]).toMatchObject({ payment_amount_cents: cents, amount_typed: true });
     expect(sent[0]).not.toHaveProperty('shown_amount_cents');
+  });
+
+  it('shows a saved team payment on the team, not on the golfer with the same id', async () => {
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    const team = { id: golfer.id, name: 'Sample Team', players: ['Player Two'], contact_email: null, contact_phone: null, created_at: '2027-01-01T00:00:00Z', registration_status: 'confirmed', payment_status: 'unpaid', amount_due_cents: 20_000 };
+    await open([{ ...golfer, payment_status: 'paid', payment_method: 'cash', booked_amount_cents: 8_000 }],
+      () => Response.json({ registration: { id: golfer.id, display_team_name: 'Sample Team', payment_status: 'paid', payment_method: 'comp', booked_amount_cents: 0 } }), [team]);
+    const normally = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => (String(url).endsWith('/verify_payment') ? normally(url, init) : new Promise<Response>(() => {})));
+    await press(/mark as paid/i);
+    await type(mount.querySelector('.fixed select')!, 'comp');
+    await press(/confirm payment/i);
+    await press(/paid teams/i);
+    const rows = [...mount.querySelectorAll('tbody tr')].map((row) => [row.children[0].textContent, row.children[2].textContent]);
+    expect(rows).toEqual([[expect.stringContaining('Player One'), '$80.00'], [expect.stringContaining('Sample Team'), 'No money']]);
   });
 
   it('counts a team from the sign-up form and marks it paid as a team', async () => {
@@ -146,7 +199,7 @@ describe('marking an entry paid by hand', () => {
     expect(sent[0]).toMatchObject({ payment_amount_cents: 9_000 });
   });
 
-  it.each(['swipesimple', 'cash', 'check', 'comp'])('refuses a negative amount before it is sent: %s', async (method) => {
+  it.each(['swipesimple', 'cash', 'check'])('refuses a negative amount before it is sent: %s', async (method) => {
     vi.spyOn(toast, 'error').mockReturnValue('');
     const sent = await open([{ ...golfer, amount_due_cents: 8_000 }]);
     await press(/mark as paid/i);

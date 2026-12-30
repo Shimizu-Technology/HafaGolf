@@ -323,6 +323,8 @@ export interface Tournament {
   paid_count: number;
   pending_payment_count: number;
   revenue?: number;
+  /** Paid as a comp: entries, and no money. */
+  comp_count?: number;
   display_name: string;
   short_name: string;
   created_at: string;
@@ -512,7 +514,7 @@ export interface Golfer {
   // Payment timing fields
   paid_at: string | null;
   payment_timing: 'day_of' | 'pre_paid' | null;
-  payment_channel: 'stripe_online' | 'credit_venue' | 'cash' | 'check' | null;
+  payment_channel: 'stripe_online' | 'credit_venue' | 'cash' | 'check' | 'comp' | null;
   // Employee fields
   is_employee: boolean;
   employee_number: string | null;
@@ -550,7 +552,9 @@ export interface PaymentReportSummary {
   registration_revenue_cents: number;
   raffle_revenue_cents: number;
   total_revenue_cents: number;
+  /** Without the comps. An older API counted them here and didn't send their own count. */
   registration_paid_count: number;
+  registration_comp_count?: number;
   registration_pending_count: number;
   sponsored_registration_count: number;
   raffle_paid_ticket_count: number;

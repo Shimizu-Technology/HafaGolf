@@ -41,7 +41,7 @@ class GolferMailer < ApplicationMailer
     tournament_name = @tournament&.name || "the event"
     mail(
       to: golfer.email,
-      subject: "#{tournament_name} — Payment Confirmed!"
+      subject: "#{tournament_name} — #{golfer.comp? ? 'Entry' : 'Payment'} Confirmed!"
     )
   end
 

@@ -648,6 +648,9 @@ module Api
       def payment_details
         golfer = Golfer.find(params[:id])
         old_status = golfer.payment_status
+        if golfer.payment_type == "sponsor" && old_status != "paid"
+          raise PaidAmount::Invalid, "A sponsor pays for this entry, so there is no payment to take."
+        end
 
         accepted = golfer.accept_payment!(
           typed_cents: typed_amount_cents,

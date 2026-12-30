@@ -7,7 +7,8 @@ module Api
       before_action :authorize_reports_access!
 
       def show
-        golfers = @tournament.golfers.includes(:sponsor, :payment_verified_by, :golfer_add_ons).order(:created_at)
+        golfers = @tournament.golfers.includes(:sponsor, :payment_verified_by, :golfer_add_ons).order(:created_at).to_a
+        Golfer.preload_payment_log(golfers)
         teams = @tournament.registrations.without_golfer.includes(:tournament, :sponsor, :team_members).order(:created_at)
         raffle_tickets = @tournament.raffle_tickets
           .includes(:golfer, :sold_by_user, :raffle_prize, :raffle_sale_batch)
@@ -62,8 +63,9 @@ module Api
           payment_status: entry.payment_status,
           payment_type: entry.payment_type,
           payment_method: entry.payment_method,
-          payment_method_label: payment_method_label(entry.payment_method || entry.payment_type),
+          payment_method_label: payment_method_label(entry.payment_method.presence || entry.payment_type),
           amount_cents: amount_cents,
+          comp: entry.comp? && PaidAmount::NOT_PAID.exclude?(entry.payment_status),
           paid_at: entry.paid_at&.iso8601,
           verified_at: entry.payment_verified_at&.iso8601,
           verified_by_name: entry.payment_verified_by_name,
@@ -232,7 +234,7 @@ module Api
       end
 
       def report_summary(registration_payments, sponsored_registrations, raffle_sales)
-        paid_registration_rows = registration_payments.select { |row| row[:payment_status] == "paid" }
+        comp_rows, paid_registration_rows = registration_payments.select { |row| row[:payment_status] == "paid" }.partition { |row| row[:comp] }
         paid_raffle_rows = raffle_sales.select { |row| row[:payment_status] == "paid" && row[:amount_cents].positive? }
         pending_raffle_rows = raffle_sales.select { |row| row[:payment_status] == "pending" && row[:amount_cents].positive? }
         registration_revenue_cents = paid_registration_rows.sum { |row| row[:amount_cents].to_i }
@@ -243,6 +245,7 @@ module Api
           raffle_revenue_cents: raffle_revenue_cents,
           total_revenue_cents: registration_revenue_cents + raffle_revenue_cents,
           registration_paid_count: paid_registration_rows.count,
+          registration_comp_count: comp_rows.count,
           registration_pending_count: registration_payments.count { |row| %w[pending unpaid].include?(row[:payment_status]) && row[:registration_status] != "cancelled" },
           sponsored_registration_count: sponsored_registrations.count { |row| row[:registration_status] == "confirmed" },
           raffle_paid_ticket_count: raffle_sales.count { |row| row[:payment_status] == "paid" },
@@ -258,7 +261,7 @@ module Api
 
       def combined_ledger(registration_payments, raffle_sales)
         registration_rows = registration_payments
-          .select { |row| row[:payment_status] == "paid" || row[:payment_status] == "refunded" }
+          .select { |row| !row[:comp] && (row[:payment_status] == "paid" || row[:payment_status] == "refunded") }
           .flat_map { |row| registration_ledger_rows(row) }
 
         raffle_rows = raffle_sales

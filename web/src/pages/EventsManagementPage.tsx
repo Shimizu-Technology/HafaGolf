@@ -24,6 +24,7 @@ import { useOrganization } from '../components/OrganizationProvider';
 import { CloneTournamentModal } from '../components/CloneTournamentModal';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatShortDate } from '../utils/dates';
+import { compsText } from '../utils/paidAmount';
 import {
   api,
   type CloneTournamentResponse,
@@ -69,6 +70,7 @@ export const EventsManagementPage: React.FC = () => {
         (sum, tournament) => sum + (tournament.revenue ?? 0),
         0
       ),
+      total_comps: tournaments.reduce((sum, tournament) => sum + (tournament.comp_count ?? 0), 0),
     }),
     [activeTournaments.length, tournaments]
   );
@@ -313,7 +315,7 @@ export const EventsManagementPage: React.FC = () => {
             { label: 'Total events', value: stats.total_tournaments, icon: Trophy, tone: 'bg-brand-50 text-brand-700' },
             { label: 'Active events', value: stats.active_tournaments, icon: Calendar, tone: 'bg-emerald-50 text-emerald-700' },
             { label: 'Registrations', value: stats.total_registrations, icon: Users, tone: 'bg-violet-50 text-violet-700' },
-            { label: 'Revenue', value: formatCurrency(stats.total_revenue), icon: CreditCard, tone: 'bg-amber-50 text-amber-700' },
+            { label: 'Revenue', value: formatCurrency(stats.total_revenue), note: compsText(stats.total_comps), icon: CreditCard, tone: 'bg-amber-50 text-amber-700' },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -325,6 +327,7 @@ export const EventsManagementPage: React.FC = () => {
                   <div>
                     <p className="text-sm text-neutral-500">{item.label}</p>
                     <p className="mt-1 text-2xl font-semibold tracking-tight text-neutral-900">{item.value}</p>
+                    {'note' in item && item.note && <p className="text-xs text-neutral-500">{item.note}</p>}
                   </div>
                 </div>
               </div>
@@ -388,7 +391,7 @@ export const EventsManagementPage: React.FC = () => {
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <CreditCard className="h-4 w-4" />
-                        {formatCurrency(tournament.revenue ?? 0)}
+                        {formatCurrency(tournament.revenue ?? 0)} {compsText(tournament.comp_count)}
                       </span>
                     </div>
                   </div>

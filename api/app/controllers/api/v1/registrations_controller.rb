@@ -318,7 +318,8 @@ module Api
         method = params[:payment_method].presence || "swipe_simple_confirmed"
 
         accepted = if ActiveModel::Type::Boolean.new.cast(params[:correction])
-                     entry.accept_payment!(typed_cents: typed_amount_cents, correction: true, seen_updated_at: params[:seen_updated_at])
+                     # The page shows the team's row, so that is the version it sends. Both rows are corrected.
+                     @registration.accept_payment!(typed_cents: typed_amount_cents, correction: true, seen_updated_at: params[:seen_updated_at])
                    else
                      entry.verify_payment!(admin: current_user, method: method, notes: params[:payment_notes].presence || params[:notes],
                                            amount_cents: typed_amount_cents, shown_cents: shown_amount_cents,
@@ -348,8 +349,8 @@ module Api
             action: "payment_marked",
             target: @registration,
             tournament: @registration.tournament,
-            details: "Corrected the amount paid by #{@registration.display_team_name} to $#{format('%.2f', entry.payment_amount_cents / 100.0)}",
-            metadata: { payment_amount_cents: entry.payment_amount_cents }
+            details: "Corrected the amount paid by #{@registration.display_team_name} to $#{format('%.2f', @registration.payment_amount_cents / 100.0)}",
+            metadata: { payment_amount_cents: @registration.payment_amount_cents }
           )
         end
         # Paid on its golfer before the two were kept in step.
@@ -480,6 +481,8 @@ module Api
           render json: { error: "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead." }, status: :unprocessable_entity
           return
         end
+
+        return render json: { error: PaidAmount::COMP_HAS_NO_REFUND }, status: :unprocessable_entity if @registration.paid_comp?
 
         # The price comes from the event and the extras, which can only be read inside this block.
         gross = with_user_rls_context { @registration.charged_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents) }

@@ -558,26 +558,31 @@ module Api
                               .to_a
 
         tournament_ids = loaded.map(&:id)
-        golfer_rows = Golfer.where(tournament_id: tournament_ids).pluck(:tournament_id, :id, :registration_status, :payment_status, :payment_type, :payment_amount_cents)
+        golfer_rows = Golfer.where(tournament_id: tournament_ids).pluck(:tournament_id, :id, :registration_status, :payment_status, :payment_type, :payment_method, :payment_amount_cents)
         bridged_golfer_ids_by_tournament = golfer_rows.group_by(&:first).transform_values { |rows| rows.to_set(&:second) }
-        paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, entered, paid, _, _)| entered == "confirmed" && paid == "paid" }.group_by(&:first)
-        to_confirm = Golfer.where(tournament_id: tournament_ids, payment_status: "paid", payment_amount_cents: Golfer::OLD_WINDOW_CENTS)
-                           .includes({ tournament: :organization }, :golfer_add_ons).select(&:filled_in_amount?).to_set(&:id)
+        paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, entered, paid)| entered == "confirmed" && paid == "paid" }.group_by(&:first)
+        filled_in = Golfer.where(tournament_id: tournament_ids, payment_status: "paid", payment_amount_cents: Golfer::OLD_WINDOW_CENTS)
+                          .includes({ tournament: :organization }, :golfer_add_ons).to_a
+        Golfer.preload_payment_log(filled_in)
+        to_confirm = filled_in.select(&:filled_in_amount?).to_set(&:id)
         reg_rows_by_tournament = Registration.where(tournament_id: tournament_ids, registration_status: "confirmed")
-                                             .pluck(:tournament_id, :golfer_id, :payment_status, :payment_type, :payment_amount_cents)
+                                             .pluck(:tournament_id, :golfer_id, :payment_status, :payment_type, :payment_method, :payment_amount_cents)
                                              .group_by(&:first)
 
         tournament_data = loaded.map do |t|
           golfer_ids = bridged_golfer_ids_by_tournament.fetch(t.id, Set.new)
-          standalone_regs = reg_rows_by_tournament.fetch(t.id, []).reject { |(_, gid, _, _, _)| gid.present? && golfer_ids.include?(gid) }
+          standalone_regs = reg_rows_by_tournament.fetch(t.id, []).reject { |(_, gid)| gid.present? && golfer_ids.include?(gid) }
 
           capacity_summary = t.capacity_summary
           confirmed_count = capacity_summary[:confirmed_units].to_i
-          reg_pending = standalone_regs.count { |(_, _, ps, pt, _)| ps != "paid" && pt.to_s != "sponsor" }
+          reg_pending = standalone_regs.count { |(_, _, ps, pt)| ps != "paid" && pt.to_s != "sponsor" }
           pending_count = t.read_attribute(:pending_count).to_i + reg_pending
-          paid_rows = paid_golfer_rows_by_tournament.fetch(t.id, []).map { |(_, id, _, _, type, cents)| [type, (cents unless to_confirm.include?(id))] } +
-                      standalone_regs.filter_map { |(_, _, paid, type, cents)| [type, cents] if paid == "paid" }
-          tournament_revenue = paid_rows.sum { |type, cents| PaidAmount.booked(amount_cents: cents, payment_status: "paid", payment_type: type, entry_fee: t.entry_fee) }
+          paid_rows = paid_golfer_rows_by_tournament.fetch(t.id, []).map { |(_, id, _, _, type, method, cents)| [type, method, (cents unless to_confirm.include?(id))] } +
+                      standalone_regs.filter_map { |(_, _, paid, type, method, cents)| [type, method, cents] if paid == "paid" }
+          tournament_revenue = paid_rows.sum do |type, method, cents|
+            PaidAmount.booked(amount_cents: cents, payment_status: "paid", payment_type: type, payment_method: method, entry_fee: t.entry_fee)
+          end
+          comp_count = paid_rows.count { |type, method, _| type != "sponsor" && PaidAmount.comp?(method, type) }
           sponsor_teams = t.read_attribute(:sponsor_teams_count).to_i
 
           row = {
@@ -608,7 +613,7 @@ module Api
             features: Features.for(organization, t).to_h,
             feature_overrides: Features.for(organization, t).tournament_overrides
           }
-          row[:revenue] = tournament_revenue if can_view_finances
+          row.merge!(revenue: tournament_revenue, comp_count: comp_count) if can_view_finances
           row
         end
 
@@ -620,7 +625,10 @@ module Api
           active_tournaments: active_count,
           total_registrations: total_registrations
         }
-        stats[:total_revenue] = tournament_data.sum { |td| td[:revenue].to_i } if can_view_finances
+        if can_view_finances
+          stats[:total_revenue] = tournament_data.sum { |td| td[:revenue].to_i }
+          stats[:total_comps] = tournament_data.sum { |td| td[:comp_count] }
+        end
 
         render json: { tournaments: tournament_data, stats: stats }
       rescue ActiveRecord::RecordNotFound
@@ -699,6 +707,7 @@ module Api
         }
         if can_view_finances
           stats[:revenue] = entries.select { |g| g.payment_status == 'paid' }.sum(&:booked_amount_cents)
+          stats[:comp] = entries.count(&:paid_comp?)
         end
 
         golfer_fields = [
@@ -743,9 +752,10 @@ module Api
             row = team.as_json(only: [:id, :contact_name, :contact_email, :contact_phone, :company, :registration_status, :payment_status,
                                       :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at])
                       .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name),
-                             "amount_due_cents" => can_view_finances || team.payment_status != "paid" ? team.amount_due_cents : nil)
-            row.merge!("payment_amount_cents" => team.payment_amount_cents, "booked_amount_cents" => team.booked_amount_cents) if can_view_finances
-            row
+                             "amount_due_cents" => team.amount_due_cents, "payment_amount_cents" => team.payment_amount_cents,
+                             "booked_amount_cents" => team.booked_amount_cents)
+            # The key for what it owes is always there. See the golfers above.
+            { "amount_due_cents" => nil }.merge(EntryAmounts.visible(row.symbolize_keys, amounts_view).stringify_keys)
           },
           stats: stats
         }
@@ -965,7 +975,8 @@ module Api
 
         reason = params[:reason]
 
-        if golfer.payment_type == 'stripe'
+        # A golfer who signed up to pay by card can still have paid by hand. That refund is given by hand too.
+        if golfer.payment_type == 'stripe' && golfer.card_charged?
           if golfer.refunded?
             render json: { error: 'Already refunded' }, status: :unprocessable_entity
             return

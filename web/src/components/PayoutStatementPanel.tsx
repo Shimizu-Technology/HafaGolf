@@ -233,6 +233,7 @@ export function PayoutStatementPanel({ tournamentId }: PayoutStatementPanelProps
       computed_cents?: number;
       owed_to_platform_cents?: number;
     };
+    comps?: { count?: number };
     direct_collected?: {
       registrations?: { count?: number; billable_registrant_count?: number; gross_cents?: number; refund_cents?: number };
       sponsorships?: { count?: number; gross_cents?: number; refund_cents?: number };
@@ -380,6 +381,12 @@ export function PayoutStatementPanel({ tournamentId }: PayoutStatementPanelProps
             tone={summary.payable_cents > 0 ? 'amber' : 'green'}
           />
         </div>
+      )}
+
+      {(breakdown.comps?.count ?? 0) > 0 && (
+        <p className="text-sm text-gray-600">
+          Comps: {breakdown.comps?.count}. They count as entries, and no amount above includes them.
+        </p>
       )}
 
       {/* Super Admin Controls */}

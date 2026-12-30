@@ -383,6 +383,27 @@ describe('admin check-in organization and refresh', () => {
       expect([...mount.querySelectorAll('label')].filter((l) => l.textContent?.startsWith('Amount paid'))[form].closest('fieldset')!.disabled).toBe(false);
     });
 
+    it('forgets the method and notes of a cancelled form', async () => {
+      const { sent, confirm } = await openForm(8_000, [() => Response.json({ id: 1, name: 'Player Renamed', payment_status: 'paid' })]);
+      const fields = () => [
+        [...mount.querySelectorAll<HTMLSelectElement>('select[aria-label="Payment method"]')][form],
+        [...mount.querySelectorAll<HTMLTextAreaElement>('textarea[placeholder="Optional notes..."]')][form],
+      ] as const;
+      await act(async () => {
+        const [method, notes] = fields();
+        method.value = 'cash';
+        method.dispatchEvent(new Event('change', { bubbles: true }));
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(notes, 'Two twenties');
+        notes.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(fields().map((field) => field.value)).toEqual(['cash', 'Two twenties']);
+      await act(async () => [...mount.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Cancel')[form].click());
+      await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
+      await confirm();
+      expect(sent).toEqual([{ payment_method: 'swipe_simple_confirmed', notes: '', shown_amount_cents: 8_000 }]);
+      expect(toast.success).toHaveBeenCalledWith('Payment verified for Player Renamed');
+    });
+
     it('asks again when the server refuses the amount shown', async () => {
       const { sent, box, confirm, type } = await openForm(8_000, [
         () => Response.json({ error: 'The amount is now $100.00', code: 'amount_changed', amount_due_cents: 10_000 }, { status: 409 }),
@@ -444,6 +465,23 @@ describe('admin check-in organization and refresh', () => {
       expect(sent[1]).toMatchObject({ shown_amount_cents: 10_000 });
       expect(toast.success).toHaveBeenCalledWith('Payment verified for Team One');
       expect(box()).toBeUndefined();
+    });
+
+    it('records the method picked for this team, never one left in another form', async () => {
+      const { sent, press } = await openTeam(8_000, [paid]);
+      const method = () => mount.querySelector<HTMLSelectElement>('select[aria-label="Payment method"]')!;
+      expect([method().value, method().selectedOptions[0].textContent]).toEqual(['swipe_simple_confirmed', 'SwipeSimple Confirmed']);
+      const pick = (value: string) => act(async () => {
+        method().value = value;
+        method().dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await pick('check');
+      await press('Cancel');
+      await press('Verify Payment');
+      expect(method().value).toBe('swipe_simple_confirmed');
+      await pick('cash');
+      await press('Confirm');
+      expect(sent).toEqual([{ payment_method: 'cash', shown_amount_cents: 8_000 }]);
     });
 
     it('asks staff to type the amount when nothing says what it owes', async () => {

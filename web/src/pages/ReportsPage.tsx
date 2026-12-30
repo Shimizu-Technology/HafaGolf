@@ -33,7 +33,7 @@ import {
 import { useGolferChannel } from '../hooks/useGolferChannel';
 import { useTournament } from '../contexts';
 import { formatDate, formatDateTime, formatShortDate } from '../utils/dates';
-import { bookedCents } from '../utils/paidAmount';
+import { bookedCents, isComp } from '../utils/paidAmount';
 
 type ReportTab = 'registrations' | 'checkin' | 'payments' | 'payouts' | 'groups' | 'contacts';
 type PaymentReportSection = 'registrations' | 'sponsors' | 'raffle' | 'included' | 'ledger';
@@ -195,7 +195,8 @@ export function ReportsPage() {
     const prePaid = allPaidConfirmed.filter((g) => g.payment_timing === 'pre_paid');
     const dayOf = allPaidConfirmed.filter((g) => g.payment_timing === 'day_of');
     return {
-      totalPaid: allPaidConfirmed.length,
+      totalPaid: allPaidConfirmed.filter((g) => !isComp(g)).length,
+      comps: allPaidConfirmed.filter(isComp).length,
       totalAmount: totalAmount / 100,
       prePaid: prePaid.length,
       prePaidAmount: prePaid.reduce((s, g) => s + bookedCents(g), 0) / 100,
@@ -271,6 +272,7 @@ export function ReportsPage() {
             { Metric: 'Net Total Collected', Value: formatCents(paymentReport.summary.total_revenue_cents) },
             { Metric: 'Refunded Registration Amount', Value: formatCents(paymentReport.summary.refunded_registration_amount_cents) },
             { Metric: 'Paid Registrations', Value: paymentReport.summary.registration_paid_count },
+            { Metric: 'Comp Registrations (no money)', Value: paymentReport.summary.registration_comp_count ?? 0 },
             { Metric: 'Pending Registrations', Value: paymentReport.summary.registration_pending_count },
             { Metric: 'Sponsored Registrations (Cleared)', Value: paymentReport.summary.sponsored_registration_count },
             { Metric: 'Sponsored Registration Rows', Value: sponsoredRows.length },
@@ -794,6 +796,7 @@ interface PaymentsTabProps {
   report: PaymentReport | null;
   stats: {
     totalPaid: number;
+    comps: number;
     totalAmount: number;
     prePaid: number;
     prePaidAmount: number;
@@ -835,7 +838,8 @@ function PaymentsTab({ paid, unpaid, report, stats, timingFilter, channelFilter,
       </div>
 
       {report && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 p-4 border-b border-gray-100 bg-gray-50/60">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 p-4 border-b border-gray-100 bg-gray-50/60">
+          <MiniCard label="Comps" value={`${report.summary.registration_comp_count ?? stats.comps}`} sub="entries, no money" color="amber" />
           <MiniCard label="Sponsored Cleared" value={`${clearedSponsoredRegistrations.length}`} sub={`${sponsoredRegistrations.length} sponsored rows`} color="blue" />
           <MiniCard label="Included Tickets" value={`${report.summary.raffle_complimentary_ticket_count}`} sub="no added revenue" color="green" />
           <MiniCard label="Voided Tickets" value={`${report.summary.raffle_voided_ticket_count}`} sub="excluded" color="red" />
@@ -884,6 +888,7 @@ function PaymentsTab({ paid, unpaid, report, stats, timingFilter, channelFilter,
           <option value="credit_venue">Credit (Venue)</option>
           <option value="cash">Cash</option>
           <option value="check">Check</option>
+          <option value="comp">Comp</option>
         </select>
         {hasFilter && (
           <button
@@ -1423,6 +1428,7 @@ function formatChannel(channel: string | null): string {
     credit_venue: 'Credit',
     cash: 'Cash',
     check: 'Check',
+    comp: 'Comp',
     swipe_simple: 'SwipeSimple',
     pay_on_day: 'Pay on Day',
   };

@@ -231,7 +231,8 @@ class Golfer < ApplicationRecord
   # A refund given by hand. Call it in the lock.
   def check_manual_refund!(seen_updated_at)
     raise PaidAmount::Invalid, "This golfer has already been refunded" if refunded?
-    raise PaidAmount::Invalid, "This golfer paid via Stripe. Use the refund action to process through Stripe." if payment_type == "stripe" && payment_status == "paid"
+    raise PaidAmount::Invalid, "This golfer paid via Stripe. Use the refund action to process through Stripe." if card_charged? && payment_status == "paid"
+    raise PaidAmount::Invalid, PaidAmount::COMP_HAS_NO_REFUND if paid_comp?
 
     check_page!(seen_updated_at)
     raise PaidAmount::Invalid, "This golfer hasn't paid, so there is nothing to refund" unless payment_status == "paid"
@@ -307,7 +308,7 @@ class Golfer < ApplicationRecord
   # Until someone confirms what was paid, this counts like a payment without an amount.
   def filled_in_amount?
     return false unless payment_amount_cents == OLD_WINDOW_CENTS && payment_status.in?(PaidAmount::CHARGED) && !card_charged?
-    return false if payment_type == "sponsor"
+    return false if payment_type == "sponsor" || comp?
     return false if (payment_type == "walk_in" ? tournament&.walk_in_price_cents : full_price_cents) == OLD_WINDOW_CENTS
 
     latest = payment_log.reverse.find { |action, metadata| action != "payment_updated" || metadata.key?("payment_amount_cents") }

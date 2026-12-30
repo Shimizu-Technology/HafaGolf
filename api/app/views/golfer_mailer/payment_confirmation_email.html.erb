@@ -24,7 +24,7 @@
         <!-- Status pill -->
         <tr>
           <td style="padding: 20px 32px 0; text-align: center;">
-            <span style="display: inline-block; background-color: #dcfce7; color: #166534; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600;">Payment Confirmed</span>
+            <span style="display: inline-block; background-color: #dcfce7; color: #166534; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600;"><%= @golfer.comp? ? 'Entry' : 'Payment' %> Confirmed</span>
           </td>
         </tr>
 
@@ -33,11 +33,16 @@
           <td style="padding: 24px 32px 0;">
             <p style="margin: 0 0 16px; color: #1a1a1a; font-size: 17px; font-weight: 600;">Hi <%= @golfer.name %>!</p>
             <p style="margin: 0 0 20px; color: #4b5563; font-size: 14px; line-height: 1.65;">
+<% if @golfer.comp? %>
+              Your entry in <strong style="color: #1a1a1a;"><%= @tournament.name %></strong> is complimentary. There is nothing to pay. You're all set!
+<% else %>
               Your payment for <strong style="color: #1a1a1a;"><%= @tournament.name %></strong> has been received. You're all set!
+<% end %>
             </p>
           </td>
         </tr>
 
+        <% unless @golfer.comp? %>
         <!-- Payment details card -->
         <tr>
           <td style="padding: 0 32px;">
@@ -51,6 +56,7 @@
             </table>
           </td>
         </tr>
+        <% end %>
 
         <!-- Registration details card -->
         <tr>

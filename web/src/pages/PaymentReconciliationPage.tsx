@@ -20,8 +20,9 @@ import {
 import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { PaymentsToCheck } from '../components/PaymentsToCheck';
+import { ReloadFailed } from '../components/ReloadFailed';
 import { formatDateTime } from '../utils/dates';
-import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, withSaved, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, compsText, isComp, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -153,7 +154,8 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
-    const { sent, problem } = amountToSend(amount, owed);
+    // A comp is no money. The server saves zero for it, whatever is sent.
+    const { sent, problem } = amountToSend(method === 'comp' ? '0' : amount, owed);
     if (!sent) {
       toast.error(problem);
       return;
@@ -225,7 +227,9 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
             </select>
           </div>
 
-          <div>
+          {method === 'comp' ? (
+            <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">A comp counts as an entry, not as money. No amount is saved.</p>
+          ) : <div>
             <label htmlFor="mark-paid-amount" className="block text-sm font-medium text-gray-700 mb-1">
               Amount ($)
             </label>
@@ -238,7 +242,7 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
               onChange={(e) => setAmount(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
-          </div>
+          </div>}
 
           {method === 'check' && (
             <>
@@ -382,6 +386,7 @@ export const PaymentReconciliationPage: React.FC = () => {
   const [tournamentName, setTournamentName] = useState('');
   const [entryFee, setEntryFee] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [markingPaid, setMarkingPaid] = useState<Golfer | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
@@ -417,6 +422,7 @@ export const PaymentReconciliationPage: React.FC = () => {
         (g: Golfer) => g.registration_status !== 'cancelled'
       );
       setGolfers(confirmed);
+      setLoaded(true);
       setError(null);
     } catch (err) {
       if (!isCurrent()) return;
@@ -427,6 +433,7 @@ export const PaymentReconciliationPage: React.FC = () => {
   }, [organization, tournamentSlug, getToken, startRefresh]);
 
   useEffect(() => {
+    setLoaded(false);
     fetchData();
   }, [fetchData]);
 
@@ -470,9 +477,10 @@ export const PaymentReconciliationPage: React.FC = () => {
 
     const saved = golfer.isTeam ? answer?.registration : answer;
     if (answer?.already_paid) toast.error(alreadyPaidMessage(saved ?? {}, golfer.name), { duration: 10_000 });
-    else toast.success(paidMessage(golfer.name, saved));
+    else toast.success(paidMessage(saved?.display_team_name ?? saved?.name ?? golfer.name, saved));
     setMarkingPaid(null);
-    setGolfers((prev) => withSaved(prev, answer));
+    // By key, because a team can have a golfer's id.
+    setGolfers((prev) => prev.map((row) => (rowKey(row) === rowKey(golfer) ? { ...row, ...saved, name: saved?.display_team_name ?? saved?.name ?? row.name } : row)));
     void fetchData();
   };
 
@@ -490,7 +498,7 @@ export const PaymentReconciliationPage: React.FC = () => {
     if (!response.ok) throw new Error(refusalReason(answer, 'The amount was not saved. Try again.'));
 
     toast.success(`${golfer.name}: ${formatCurrency(cents)} saved`);
-    setGolfers((prev) => withSaved(prev, answer));
+    setGolfers((prev) => prev.map((row) => (rowKey(row) === rowKey(golfer) ? { ...row, ...answer } : row)));
     void fetchData();
   };
 
@@ -499,6 +507,7 @@ export const PaymentReconciliationPage: React.FC = () => {
     (g) => g.payment_status === 'pending' || g.payment_status === 'unpaid'
   );
   const paidGolfers = golfers.filter((g) => g.payment_status === 'paid');
+  const comps = paidGolfers.filter(isComp).length;
   const toConfirm = paidGolfers.filter((g) => g.amount_to_confirm_cents != null);
   const walkinGolfers = golfers.filter((g) => g.payment_type === 'walk_in');
   const totalRevenue = paidGolfers.reduce(
@@ -547,7 +556,7 @@ export const PaymentReconciliationPage: React.FC = () => {
     );
   }
 
-  if (error) {
+  if (error && !loaded) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center rounded-3xl bg-white">
         <div className="text-center">
@@ -561,6 +570,7 @@ export const PaymentReconciliationPage: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-20 lg:pb-0">
+      {error && <ReloadFailed onRetry={fetchData} />}
 
       <section className="rounded-[28px] bg-white px-4 sm:px-6 py-4 sm:py-5 shadow-sm lg:px-8">
         <div className="max-w-6xl">
@@ -607,7 +617,8 @@ export const PaymentReconciliationPage: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm text-gray-500">Paid</p>
-                <p className="text-xl sm:text-2xl font-bold text-gray-900">{paidGolfers.length}</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{paidGolfers.length - comps}</p>
+                {comps > 0 && <p className="text-xs text-gray-500">{compsText(comps)}</p>}
               </div>
             </div>
           </div>
@@ -788,7 +799,7 @@ export const PaymentReconciliationPage: React.FC = () => {
                             {getPaymentBadge(golfer.payment_type === 'sponsor' ? 'sponsor' : golfer.payment_method)}
                           </td>
                           <td className="px-6 py-4 text-sm font-medium text-gray-900">
-                            {formatCurrency(bookedCents(golfer, entryFee))}
+                            {isComp(golfer) ? 'No money' : formatCurrency(bookedCents(golfer, entryFee))}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-500">
                             {golfer.receipt_number || '--'}
@@ -823,7 +834,11 @@ export const PaymentReconciliationPage: React.FC = () => {
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Total Paid</span>
-                    <span className="font-semibold text-green-600">{paidGolfers.length} teams</span>
+                    <span className="font-semibold text-green-600">{paidGolfers.length - comps} teams</span>
+                  </div>
+                  <div className="flex justify-between py-2 border-b border-gray-100">
+                    <span className="text-gray-600">Comps (no money)</span>
+                    <span className="font-semibold text-gray-900">{comps} teams</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Total Pending</span>

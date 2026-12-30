@@ -5,7 +5,9 @@
 # - The amount is written once, when the entry goes from not paid to paid. Marking a paid entry paid again
 #   changes nothing, unless the organizer sends a correction.
 # - It is the amount the organizer typed. If they typed none, it is what the entry owes at that moment.
-#   The payment method makes no difference: a comp is booked at the entry's price, like cash.
+# - A comp is an entry, and no money. It is saved and counted at zero, whatever amount came with it, and every report
+#   shows comps on their own line. Its price is kept as `agreed_amount_cents`. To turn a comp into a payment, or a
+#   payment into a comp, the entry is set to unpaid first, so money that came in never disappears by an edit.
 # - A window that showed what is owed sends that figure along. If the entry owes something else by now,
 #   nothing is saved and the organizer is asked again, so no figure is booked that they didn't see.
 # - Zero is an amount. Only a missing one falls back.
@@ -38,6 +40,10 @@ module PaidAmount
   CONFIRM_FIRST = "The amount on this payment still has to be checked. On the Payments page, say what was paid. Then edit the entry."
   BY_CORRECTION = "This entry is already paid, so its amount changes only by a correction on the Payments page."
   PAID_BY_CARD = "This entry was paid by card, so its payment can't be changed by hand. Refund it in Stripe instead."
+
+  COMP_HAS_NO_AMOUNT = "This entry is a comp, so there is no amount to correct."
+  COMP_HAS_NO_REFUND = "This entry is a comp, so there is no money to give back. Cancel it instead."
+  COMP_SWITCH = "To change between a comp and a payment, set the entry to Unpaid first. Then mark it paid again."
 
   class Invalid < StandardError; end
 
@@ -96,9 +102,12 @@ module PaidAmount
     cents
   end
 
+  # An entry let in for free. How it was marked paid decides, not how it was going to be paid.
+  def self.comp?(payment_method, payment_type) = (payment_method.presence || payment_type) == "comp"
+
   # The amount every report counts. A sponsored entry is paid through its sponsor, so it counts nothing here.
-  def self.booked(amount_cents:, payment_status:, payment_type:, entry_fee:)
-    return 0 if payment_type == "sponsor"
+  def self.booked(amount_cents:, payment_status:, payment_type:, payment_method:, entry_fee:)
+    return 0 if payment_type == "sponsor" || comp?(payment_method, payment_type)
     return amount_cents unless amount_cents.nil?
 
     payment_status.in?(CHARGED) ? entry_fee.to_i : 0
@@ -109,8 +118,13 @@ module PaidAmount
     return 0 if set_back?
 
     PaidAmount.booked(amount_cents: (payment_amount_cents unless filled_in_amount?), payment_status: payment_status,
-                      payment_type: payment_type, entry_fee: tournament&.entry_fee)
+                      payment_type: payment_type, payment_method: payment_method, entry_fee: tournament&.entry_fee)
   end
+
+  def comp? = PaidAmount.comp?(payment_method, payment_type)
+
+  # Counted on its own line in every report.
+  def paid_comp? = payment_status == "paid" && payment_type != "sponsor" && comp?
 
   # Marks the entry paid by hand and saves it. Answers :accepted, :corrected or :already_paid.
   # `details` are the other columns to save with the payment.
@@ -121,6 +135,7 @@ module PaidAmount
       if correction
         check_correction!(typed_cents, seen_updated_at)
         raise Invalid, PAID_BY_CARD if paid_by_card?
+        raise Invalid, COMP_HAS_NO_AMOUNT if comp?
 
         [self, linked_entry].compact.each { |record| record.update_columns(payment_amount_cents: typed_cents, updated_at: Time.current) }
         :corrected
@@ -143,12 +158,15 @@ module PaidAmount
       raise Invalid, PAID_BY_CARD if payment_on_record? && paid_by_card?
 
       check_page!(seen_updated_at)
+      raise Invalid, COMP_SWITCH if payment_status_in_database == "paid" && payment_status == "paid" &&
+                                    comp? != PaidAmount.comp?(payment_method_in_database, payment_type_in_database)
       raise Invalid, BY_CORRECTION if payment_on_record? && will_save_change_to_payment_amount_cents?
     end
     # An edit can't settle an amount that still has to be checked.
     raise Invalid, CONFIRM_FIRST if payment_on_record? && payment_status.in?(CHARGED) && !filled_in_amount? && self.class.find(id).filled_in_amount?
 
     record_accepted_amount
+    record_who_took_it if payment_status == "paid" && !payment_on_record? && !paid_by_card?
   end
 
   # `seen_updated_at` is the entry's `updated_at` on the page. A payment on record can't be changed without it.
@@ -182,6 +200,7 @@ module PaidAmount
   def record_accepted_amount(typed_cents = nil, shown_cents = nil)
     return if payment_status != "paid" || payment_status_in_database == "paid" || payment_type == "sponsor"
     return restore_card_payment(typed_cents) if paid_by_card?
+    return record_comp if comp?
 
     # An edit that sends the amount empty typed none, so the saved one still stands.
     self.payment_amount_cents = payment_amount_cents_in_database if payment_amount_cents.nil?
@@ -239,6 +258,18 @@ module PaidAmount
     elsif payment_status.in?(NOT_PAID) && other.payment_on_record?
       other.take_payment_of(self)
     end
+  end
+
+  # An edit that marks the entry paid is this person's payment, not the one of whoever took an earlier, undone one.
+  def record_who_took_it
+    self.paid_at = self.payment_verified_at = Time.current
+    self.payment_verified_by_id = Current.user&.id
+    self.payment_verified_by_name = Current.user&.name || Current.user&.email
+  end
+
+  def record_comp
+    self.agreed_amount_cents = new_record? ? amount_due_cents : price_owed(payment_amount_cents_in_database)
+    self.payment_amount_cents = 0
   end
 
   # An older version let a captured card payment be set to unpaid. Marking it paid again brings back what was charged.

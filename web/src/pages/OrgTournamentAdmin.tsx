@@ -30,11 +30,12 @@ import { AddGolferModal } from '../components/AddGolferModal';
 import { EditGolferModal } from '../components/EditGolferModal';
 import { AmountPaidField } from '../components/AmountPaidField';
 import { PaymentsToCheck } from '../components/PaymentsToCheck';
+import { ReloadFailed } from '../components/ReloadFailed';
 import { SignUpTeams, type SignUpTeam } from '../components/SignUpTeams';
 import type { ActivityLog, Golfer as ApiGolfer } from '../services/api';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatDateTime, formatShortDate } from '../utils/dates';
-import { alreadyPaidMessage, amountToSend, changedAmount, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountToSend, changedAmount, compsText, refusalReason, withSaved, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 type Golfer = ApiGolfer;
 
@@ -60,6 +61,7 @@ interface Stats {
   paid: number;
   checked_in: number;
   revenue: number;
+  comp?: number;
   max_capacity: number | null;
   sponsor_reserved_teams: number;
   public_capacity: number | null;
@@ -234,6 +236,7 @@ export const OrgTournamentAdmin: React.FC = () => {
       setGolfers(data.golfers || []);
       setTeams(data.teams || []);
       setStats(data.stats || null);
+      setError(null);
     } catch (err) {
       if (!isCurrent()) return;
       setError(err instanceof Error ? err.message : 'An error occurred');
@@ -245,6 +248,7 @@ export const OrgTournamentAdmin: React.FC = () => {
   // Only the first load replaces the page. A reload after a save leaves it usable.
   useEffect(() => {
     setLoading(true);
+    setTournament(null);
     fetchData();
   }, [fetchData]);
 
@@ -372,7 +376,7 @@ export const OrgTournamentAdmin: React.FC = () => {
 
       const answer = await response.json().catch(() => null);
       if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
-      else toast.success(`Payment verified for ${golfer.name}`);
+      else toast.success(`Payment verified for ${answer?.name ?? golfer.name}`);
       setVerifyingGolfer(null);
       setSelectedGolfer((open) => (open?.id === golfer.id ? null : open));
       setGolfers((prev) => withSaved(prev, answer));
@@ -520,7 +524,7 @@ export const OrgTournamentAdmin: React.FC = () => {
     );
   }
 
-  if (error || !organization || !tournament) {
+  if (!organization || !tournament) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center rounded-3xl bg-white">
         <div className="text-center">
@@ -535,6 +539,7 @@ export const OrgTournamentAdmin: React.FC = () => {
   return (
     <div className="space-y-6 pb-20 lg:pb-0">
       {confirmationDialog}
+      {error && <ReloadFailed onRetry={fetchData} />}
       {/* Hero */}
       <section className="rounded-[28px] bg-brand-600 px-6 py-5 text-white shadow-sm sm:px-8">
         <div className="max-w-7xl mx-auto">
@@ -716,7 +721,10 @@ export const OrgTournamentAdmin: React.FC = () => {
               </div>
               <div className="bg-white rounded-xl shadow-sm p-3 flex items-center justify-between">
                 <span className="text-sm text-gray-500">Revenue</span>
-                <span className="text-base font-bold text-gray-900">{formatCurrency(stats.revenue)}</span>
+                <span className="text-right">
+                  <span className="text-base font-bold text-gray-900">{formatCurrency(stats.revenue)}</span>
+                  {compsText(stats.comp) && <span className="block text-xs text-gray-500">{compsText(stats.comp)}</span>}
+                </span>
               </div>
             </div>
 
@@ -743,6 +751,7 @@ export const OrgTournamentAdmin: React.FC = () => {
               <div className="bg-white rounded-xl shadow-sm p-4 border-l-4 border-yellow-500 min-w-0">
                 <p className="text-sm text-gray-500 mb-1">Revenue</p>
                 <p className="text-2xl font-bold text-gray-900 truncate">{formatCurrency(stats.revenue)}</p>
+                {compsText(stats.comp) && <p className="mt-0.5 text-xs text-gray-500">{compsText(stats.comp)}</p>}
               </div>
             </div>
           </div>

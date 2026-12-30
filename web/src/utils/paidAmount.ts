@@ -44,10 +44,19 @@ interface PaidRow {
   /** What every report counts. An older API doesn't send it. */
   booked_amount_cents?: number | null;
   payment_amount_cents?: number | null;
+  payment_method?: string | null;
+  payment_type?: string | null;
 }
+
+/** Let in for free. How it was marked paid decides, not how it was going to be paid. */
+export const isComp = (row: PaidRow) => row.payment_type !== 'sponsor' && (row.payment_method || row.payment_type) === 'comp';
+
+/** Goes next to every total of money, so nobody wonders why the entries don't add up to it. */
+export const compsText = (count?: number) => (count ? `+ ${count} comp${count === 1 ? '' : 's'}, no money` : '');
 
 /** What a paid entry counts for. Zero is an amount; only a missing one falls back. */
 export function bookedCents(row: PaidRow, entryFeeCents = 0): number {
+  if (isComp(row)) return 0;
   return row.booked_amount_cents ?? row.payment_amount_cents ?? entryFeeCents;
 }
 
@@ -55,12 +64,10 @@ interface PaymentOnRecord extends PaidRow {
   /** A golfer has a name, a team a team name. */
   name?: string;
   display_team_name?: string;
-  payment_type?: string | null;
-  payment_method?: string | null;
 }
 
 const PAID_WITH: Record<string, string> = {
-  cash: ' cash', check: ' by check', card: ' by card', credit: ' by card', stripe: ' by card', comp: ' as a comp',
+  cash: ' cash', check: ' by check', card: ' by card', credit: ' by card', stripe: ' by card',
   online: ' online', other: ' by another method',
   swipesimple: ' by SwipeSimple', swipe_simple: ' by SwipeSimple', swipe_simple_confirmed: ' by SwipeSimple',
 };
@@ -69,6 +76,7 @@ const PAID_WITH: Record<string, string> = {
 export function alreadyPaidMessage(entry: PaymentOnRecord, shownName: string): string {
   const name = entry.name || entry.display_team_name || shownName;
   if (entry.payment_type === 'sponsor') return `Already paid: a sponsor covers ${name}. Check before taking more.`;
+  if (isComp(entry)) return `Already recorded: ${name} is a comp, so there is nothing to pay. Check before taking money.`;
   const cents = entry.booked_amount_cents ?? entry.payment_amount_cents;
   if (cents == null) return `${name} is already marked paid. Check with the organizer before taking more.`;
   return `Already paid: ${formatUsdFromCents(cents)}${PAID_WITH[entry.payment_method ?? ''] ?? ''} is recorded for ${name}. Check before taking more.`;
@@ -76,6 +84,7 @@ export function alreadyPaidMessage(entry: PaymentOnRecord, shownName: string): s
 
 /** What to say once the server answers. */
 export function paidMessage(name: string, answer: PaidRow | null): string {
+  if (answer && isComp(answer)) return `${name} marked as a comp`;
   const cents = answer?.booked_amount_cents ?? answer?.payment_amount_cents;
   return cents == null ? `${name} marked as paid` : `${name} marked as paid: ${formatUsdFromCents(cents)}`;
 }

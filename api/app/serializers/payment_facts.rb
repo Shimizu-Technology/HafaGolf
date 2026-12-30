@@ -27,13 +27,15 @@ module PaymentFacts
   end
 
   # Determine the payment channel
-  # Returns: 'stripe_online', 'credit_venue', 'cash', 'check', or nil
+  # Returns: 'stripe_online', 'credit_venue', 'cash', 'check', 'comp', or nil
   def payment_channel
     return nil unless object.payment_status == 'paid'
 
     # If has Stripe payment intent, it was paid online via Stripe
     if object.stripe_payment_intent_id.present?
       'stripe_online'
+    elsif object.comp?
+      'comp'
     elsif object.payment_method == 'credit'
       'credit_venue'
     elsif object.payment_method == 'cash'

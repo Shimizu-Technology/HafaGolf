@@ -21,7 +21,7 @@ import { useTournament, useAdmin } from '../contexts';
 import { useAuthToken } from '../hooks/useAuthToken';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatShortDate } from '../utils/dates';
-import { amountShown, amountToSend, changedAmount, refusalReason, type TypedAmount } from '../utils/paidAmount';
+import { amountShown, amountToSend, changedAmount, compsText, refusalReason, type TypedAmount } from '../utils/paidAmount';
 
 interface TournamentSummary {
   id: string;
@@ -32,6 +32,7 @@ interface TournamentSummary {
   registration_count: number;
   capacity: number | null;
   revenue: number;
+  comp_count?: number;
   walkin_fee?: number;
   /** What a walk-in pays today. An older API doesn't send it. */
   walk_in_price_cents?: number;
@@ -47,6 +48,7 @@ interface OrgStats {
   active_tournaments: number;
   total_registrations: number;
   total_revenue: number;
+  total_comps?: number;
 }
 
 export const WalkInModal: React.FC<{
@@ -393,7 +395,7 @@ export const OrgAdminDashboard: React.FC = () => {
             { label: 'Active now', value: stats.active_tournaments, icon: Calendar, tone: 'bg-emerald-50 text-emerald-700' },
             { label: 'Confirmed', value: stats.total_registrations, icon: Users, tone: 'bg-violet-50 text-violet-700' },
             ...(canViewFinances && typeof stats.total_revenue === 'number'
-              ? [{ label: 'Revenue', value: formatCurrency(stats.total_revenue), icon: CreditCard, tone: 'bg-amber-50 text-amber-700' }]
+              ? [{ label: 'Revenue', value: formatCurrency(stats.total_revenue), note: compsText(stats.total_comps), icon: CreditCard, tone: 'bg-amber-50 text-amber-700' }]
               : []),
           ].map((item) => {
             const Icon = item.icon;
@@ -406,6 +408,7 @@ export const OrgAdminDashboard: React.FC = () => {
                   <div className="min-w-0">
                     <p className="text-xs sm:text-sm text-neutral-500">{item.label}</p>
                     <p className="mt-0.5 sm:mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-neutral-900 truncate">{item.value}</p>
+                    {'note' in item && item.note && <p className="text-xs text-neutral-500">{item.note}</p>}
                   </div>
                 </div>
               </div>
@@ -450,7 +453,7 @@ export const OrgAdminDashboard: React.FC = () => {
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <CreditCard className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                        {formatCurrency(nextTournament.revenue)}
+                        {formatCurrency(nextTournament.revenue)} {compsText(nextTournament.comp_count)}
                       </span>
                     </div>
                     {nextTournament.capacity && nextTournament.capacity > 0 && (
