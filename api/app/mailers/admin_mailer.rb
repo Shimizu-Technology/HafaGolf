@@ -21,7 +21,7 @@ class AdminMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
+    @entry_fee = (golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
     admin_emails = resolve_admin_emails(@organization)
 
     return unless admin_emails.any?
@@ -37,7 +37,7 @@ class AdminMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
+    @entry_fee = (golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
     admin_emails = resolve_admin_emails(@organization)
 
     return unless admin_emails.any?
@@ -47,6 +47,8 @@ class AdminMailer < ApplicationMailer
 
   # Notify org admins when a golfer is registered with a payment link pending
   def notify_new_registration_pending_payment(golfer)
+    return if golfer.amount_due_cents.nil?
+
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization

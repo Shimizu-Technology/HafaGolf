@@ -158,8 +158,14 @@ class Registration < ApplicationRecord
 
   # What this entry owes: the price it was saved at, add-ons included, until it is paid or cancelled.
   # A later change to the event's fee never changes it.
+  # Nil when nothing says what is owed: a payment was recorded over that price and then undone. Unless it was the full price.
   def amount_due_cents
-    payment_amount_cents || (expected_entry_fee_cents + add_ons_total_cents)
+    full_price = -> { expected_entry_fee_cents + add_ons_total_cents }
+    return payment_amount_cents || full_price.() unless payment_status_in_database.in?(PaidAmount::NOT_PAID)
+    return if card_charged?
+    return payment_amount_cents || full_price.() unless set_back?
+
+    full_price.().then { |cents| cents if payment_amount_cents.nil? || payment_amount_cents == cents }
   end
 
   def amount_lines

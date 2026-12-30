@@ -35,7 +35,7 @@ class GolferMailer < ApplicationMailer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
     # The amount accepted travels with the email, so an edit made while it waits to be sent can't change it.
-    @entry_fee = (params[:accepted_cents] || golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
+    @entry_fee = (params[:accepted_cents] || golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
     set_org_branding
 
     tournament_name = @tournament&.name || "the event"
@@ -53,7 +53,7 @@ class GolferMailer < ApplicationMailer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
     @is_employee = golfer.is_employee
-    @entry_fee = (golfer.payment_amount_cents || golfer.amount_due_cents) / 100.0
+    @entry_fee = (golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
     set_org_branding
 
     subject = @is_confirmed ?
@@ -67,7 +67,7 @@ class GolferMailer < ApplicationMailer
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
-    @amount_due = golfer.amount_due_cents / 100.0
+    @amount_due = golfer.amount_due_cents&./(100.0)
     @swipe_simple_url = @tournament&.swipe_simple_url.presence ||
                         @organization&.effective_payment_config&.external_checkout_url.presence
     set_org_branding
@@ -124,6 +124,8 @@ class GolferMailer < ApplicationMailer
 
   # Send payment link email
   def payment_link_email(golfer)
+    return if golfer.amount_due_cents.nil? # Its payment was undone after the link was asked for.
+
     @golfer = golfer
     @tournament = golfer.tournament
     @organization = @tournament&.organization

@@ -289,7 +289,7 @@ module Api
           target_group.lock! if target_group
           @registration.lock!
           @registration.assign_attributes(permitted)
-          @registration.record_accepted_amount
+          @registration.check_payment_edit!(params[:seen_updated_at])
           updated = @registration.save
           raise ActiveRecord::Rollback unless updated
 
@@ -747,6 +747,8 @@ module Api
           elsif entered.include?("waitlist") then "waitlist"
           # Sent to an outside payment page. Only the organizer can see whether it was paid there.
           elsif paid.include?("pending") then "checking"
+          # What it owes isn't known, so only the organizer can take the payment.
+          elsif records.any? { |record| record.amount_due_cents.nil? } then "closed"
           else "unpaid"
           end
 

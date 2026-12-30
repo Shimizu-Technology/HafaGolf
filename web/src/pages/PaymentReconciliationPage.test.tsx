@@ -168,4 +168,38 @@ describe('marking an entry paid by hand', () => {
     await press(/export csv/i);
     expect(csv.split('\n').slice(1).map((line) => line.split('","')[6])).toEqual(['0.00', '150.00', '80.00', '70.00']);
   });
+
+  it('says to check the amount when nothing says what is owed, and asks the person to type it', async () => {
+    const said = vi.spyOn(toast, 'error').mockReturnValue('');
+    const sent = await open([{ ...golfer, payment_amount_cents: 1_000, amount_due_cents: null }]);
+    expect(mount.textContent).toContain('Check the amount');
+    await press(/mark as paid/i);
+    expect(amountBox().value).toBe('');
+    await press(/confirm payment/i);
+    expect(sent).toHaveLength(0);
+    expect(said).toHaveBeenCalledWith('Type the amount paid. If nothing was paid, type 0.');
+  });
+
+  it('lists the $300 an older page saved by itself, and saves what was really paid', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000 };
+    const sent = await open([
+      { ...paid, booked_amount_cents: 15_000, amount_to_confirm_cents: 30_000 },
+      { ...paid, id: 8, name: 'Player Two', booked_amount_cents: 30_000 },
+    ]);
+    const list = mount.querySelector('[aria-labelledby="amounts-to-check"]')!;
+    expect(list.textContent).toContain('Check this amount');
+    expect(list.textContent).toContain('$300.00 saved, Cash');
+    expect(list.querySelectorAll('li')).toHaveLength(1);
+    expect(mount.textContent).toContain('Revenue$450.00');
+    const save = () => act(async () => list.querySelector('form')!.requestSubmit());
+    await save();
+    expect(sent).toHaveLength(0);
+    expect(failed).toHaveBeenCalled();
+    await type(list.querySelector('input')!, '150');
+    await save();
+    expect(sent).toEqual([{ correction: true, payment_amount_cents: 15_000, amount_typed: true }]);
+    expect(said).toHaveBeenCalledWith('Player One: $150.00 saved');
+  });
 });

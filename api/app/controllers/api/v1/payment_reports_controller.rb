@@ -7,7 +7,7 @@ module Api
       before_action :authorize_reports_access!
 
       def show
-        golfers = @tournament.golfers.includes(:sponsor, :payment_verified_by).order(:created_at)
+        golfers = @tournament.golfers.includes(:sponsor, :payment_verified_by, :golfer_add_ons).order(:created_at)
         raffle_tickets = @tournament.raffle_tickets
           .includes(:golfer, :sold_by_user, :raffle_prize, :raffle_sale_batch)
           .order(:sequence_number, :created_at)

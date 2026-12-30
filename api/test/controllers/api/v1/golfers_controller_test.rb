@@ -402,7 +402,7 @@ class Api::V1::GolfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "paid", golfer.payment_status
     
     post update_payment_status_api_v1_golfer_url(golfer), params: {
-      payment_status: "unpaid"
+      payment_status: "unpaid", seen_updated_at: golfer.updated_at.as_json
     }, headers: auth_headers
     
     assert_response :success

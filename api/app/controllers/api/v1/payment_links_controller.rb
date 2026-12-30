@@ -1,6 +1,8 @@
 module Api
   module V1
     class PaymentLinksController < ApplicationController
+      include ChargesKnownAmounts
+
       skip_before_action :authenticate_user!, raise: false
       skip_before_action :verify_authenticity_token, raise: false
 
@@ -36,7 +38,10 @@ module Api
         end
 
         tournament = golfer.tournament
-        entry_fee, lines = TenantContext.with_organization(tournament.organization_id) { [golfer.amount_due_cents, golfer.amount_lines] }
+        entry_fee = TenantContext.with_organization(tournament.organization_id) { golfer.amount_due_cents }
+        return if refuse_unknown_amount(entry_fee)
+
+        lines = TenantContext.with_organization(tournament.organization_id) { golfer.amount_lines }
 
         render json: {
           golfer: {
@@ -96,6 +101,8 @@ module Api
           render json: { error: "Online card checkout is not enabled for this organization" }, status: :unprocessable_entity
           return
         end
+
+        return if refuse_unknown_amount(TenantContext.with_organization(organization.id) { golfer.amount_due_cents })
 
         if adapter.test_mode?
           return handle_test_mode(golfer, tournament)

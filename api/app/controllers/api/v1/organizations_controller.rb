@@ -561,6 +561,8 @@ module Api
         golfer_rows = Golfer.where(tournament_id: tournament_ids).pluck(:tournament_id, :id, :registration_status, :payment_status, :payment_type, :payment_amount_cents)
         bridged_golfer_ids_by_tournament = golfer_rows.group_by(&:first).transform_values { |rows| rows.to_set(&:second) }
         paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, entered, paid, _, _)| entered == "confirmed" && paid == "paid" }.group_by(&:first)
+        to_confirm = Golfer.where(tournament_id: tournament_ids, payment_status: "paid", payment_amount_cents: Golfer::OLD_WINDOW_CENTS)
+                           .includes({ tournament: :organization }, :golfer_add_ons).select(&:filled_in_amount?).to_set(&:id)
         reg_rows_by_tournament = Registration.where(tournament_id: tournament_ids, registration_status: "confirmed")
                                              .pluck(:tournament_id, :golfer_id, :payment_status, :payment_type, :payment_amount_cents)
                                              .group_by(&:first)
@@ -573,7 +575,7 @@ module Api
           confirmed_count = capacity_summary[:confirmed_units].to_i
           reg_pending = standalone_regs.count { |(_, _, ps, pt, _)| ps != "paid" && pt.to_s != "sponsor" }
           pending_count = t.read_attribute(:pending_count).to_i + reg_pending
-          paid_rows = paid_golfer_rows_by_tournament.fetch(t.id, []).map { |(_, _, _, _, type, cents)| [type, cents] } +
+          paid_rows = paid_golfer_rows_by_tournament.fetch(t.id, []).map { |(_, id, _, _, type, cents)| [type, (cents unless to_confirm.include?(id))] } +
                       standalone_regs.filter_map { |(_, _, paid, type, cents)| [type, cents] if paid == "paid" }
           tournament_revenue = paid_rows.sum { |type, cents| PaidAmount.booked(amount_cents: cents, payment_status: "paid", payment_type: type, entry_fee: t.entry_fee) }
           sponsor_teams = t.read_attribute(:sponsor_teams_count).to_i
@@ -644,6 +646,7 @@ module Api
                                               registration: [:tournament, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
 
         hole_labels = bulk_hole_position_labels(tournament.id, golfers)
+        Golfer.preload_payment_log(golfers)
 
         counts_by_registration = golfers.group_by(&:registration_status).transform_values(&:count)
 
@@ -693,7 +696,7 @@ module Api
 
         golfer_fields = [
           :id, :name, :email, :phone, :company, :registration_status,
-          :payment_status, :payment_method, :payment_type, :checked_in_at, :created_at,
+          :payment_status, :payment_method, :payment_type, :checked_in_at, :created_at, :updated_at,
           :paid_at, :payment_verified_by_name, :payment_verified_at,
           :checked_in_by_name, :payment_notes, :receipt_number,
           :partner_name, :partner_email, :partner_phone,
@@ -721,9 +724,11 @@ module Api
             if can_view_finances
               row["add_ons_total_cents"] = g.add_ons_total_cents
               row["booked_amount_cents"] = g.booked_amount_cents
+              row["amount_to_confirm_cents"] = g.payment_amount_cents if g.filled_in_amount?
             end
             # Whoever takes the money at the door has to know how much. What was paid is only for people who see the finances.
             # The key is always there: a page that doesn't find it is talking to an older API and asks for the amount.
+            # Nil on an unpaid entry: what it owes isn't known, so staff have to check it and type it.
             row["amount_due_cents"] = can_view_finances || g.payment_status != 'paid' ? g.amount_due_cents : nil
             row
           },
@@ -848,14 +853,14 @@ module Api
         # Read it again under the lock, so an amount someone just recorded isn't replaced.
         saved = golfer.with_lock do
           golfer.assign_attributes(golfer_params)
-          golfer.record_accepted_amount
+          golfer.check_payment_edit!(params[:seen_updated_at])
           golfer.save
         end
         if saved
           owes_again = owes_again_message(golfer)
           if owes_again
             ActivityLog.log(admin: current_admin, action: 'payment_updated', target: golfer, details: owes_again,
-                            metadata: { previous_status: 'paid', new_status: 'unpaid', previous_amount_cents: golfer.forgotten_amount_cents })
+                            metadata: { previous_status: 'paid', new_status: 'unpaid', payment_amount_cents: golfer.payment_amount_cents })
           end
           render json: {
             golfer: golfer_response(golfer),

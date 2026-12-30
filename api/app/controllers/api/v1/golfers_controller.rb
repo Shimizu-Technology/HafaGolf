@@ -250,7 +250,7 @@ module Api
       # PATCH /api/v1/golfers/:id
       def update
         golfer = Golfer.find(params[:id])
-        old_values = golfer.attributes.slice('group_id', 'payment_status', 'registration_status', 'name', 'email', 'phone', 'company', 'address', 'payment_notes')
+        old_values = nil
         permitted = golfer_update_params
 
         if permitted[:group_id].present? && !golfer.tournament.groups.exists?(id: permitted[:group_id])
@@ -275,8 +275,9 @@ module Api
         ActiveRecord::Base.transaction(requires_new: true) do
           # Read it again under the lock, so an amount someone just recorded isn't replaced.
           golfer.lock!
+          old_values = golfer.attributes.slice('group_id', 'payment_status', 'registration_status', 'name', 'email', 'phone', 'company', 'address', 'payment_notes')
           golfer.assign_attributes(permitted)
-          golfer.record_accepted_amount
+          golfer.check_payment_edit!(params[:seen_updated_at])
           if golfer.save
             if permitted.key?(:is_employee) && ActiveModel::Type::Boolean.new.cast(permitted[:is_employee]) == false
               golfer.release_employee_number!
@@ -569,6 +570,7 @@ module Api
         golfer = Golfer.find(params[:id])
 
         accepted = golfer.verify_payment!(
+          amount_cents: typed_amount_cents,
           admin: current_admin,
           method: params[:payment_method] || 'swipe_simple_confirmed',
           notes: params[:notes]
@@ -894,6 +896,8 @@ module Api
         golfer = Golfer.find(params[:id])
 
         unless golfer.can_send_payment_link?
+          raise PaidAmount::Unknown if golfer.can_owe? && golfer.amount_due_cents.nil?
+
           render json: { error: "Cannot send payment link to this golfer" }, status: :unprocessable_entity
           return
         end
@@ -990,14 +994,13 @@ module Api
         old_status = golfer.payment_status
 
         if new_status == 'unpaid'
-          # Clear payment details when marking as unpaid (but keep payment_type)
-          golfer.update!(
-            payment_status: 'unpaid',
-            payment_method: nil,
-            receipt_number: nil,
-            payment_notes: nil,
-            paid_at: nil
-          )
+          # Clear payment details when marking as unpaid (but keep payment_type). The amount stays on record.
+          golfer.with_lock do
+            old_status = golfer.payment_status
+            golfer.assign_attributes(payment_status: 'unpaid', payment_method: nil, receipt_number: nil, payment_notes: nil)
+            golfer.check_payment_edit!(params[:seen_updated_at])
+            golfer.save!
+          end
         else
           accepted = golfer.accept_payment!(typed_cents: typed_amount_cents, shown_cents: shown_amount_cents, paid_at: Time.current)
           return render_already_paid(golfer) if accepted == :already_paid
@@ -1013,7 +1016,7 @@ module Api
           action: 'payment_updated',
           target: golfer,
           details: "Changed #{golfer.name} payment status from #{old_status} to #{new_status}",
-          metadata: { previous_status: old_status, new_status: new_status, previous_amount_cents: golfer.forgotten_amount_cents }.compact
+          metadata: { previous_status: old_status, new_status: new_status, payment_amount_cents: golfer.payment_amount_cents }
         )
 
         broadcast_golfer_update(golfer)
@@ -1050,7 +1053,9 @@ module Api
           # Skip if can't send payment link (already paid, cancelled, etc.)
           unless golfer.can_send_payment_link?
             skipped_count += 1
-            reason = if golfer.payment_status == "paid"
+            reason = if golfer.can_owe? && golfer.amount_due_cents.nil?
+              "check the amount"
+            elsif golfer.payment_status == "paid"
               "already paid"
             elsif golfer.payment_status == "refunded"
               "refunded"
@@ -1348,8 +1353,8 @@ module Api
             metadata: {
               previous_status: old_values['payment_status'],
               new_status: golfer.payment_status,
-              previous_amount_cents: golfer.forgotten_amount_cents
-            }.compact
+              payment_amount_cents: golfer.payment_amount_cents
+            }
           )
         end
 

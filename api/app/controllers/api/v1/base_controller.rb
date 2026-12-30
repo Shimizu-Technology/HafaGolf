@@ -14,6 +14,8 @@ module Api
       rescue_from PaidAmount::Invalid, with: :amount_not_accepted
       rescue_from PaidAmount::PageOutdated, with: :payment_page_outdated
       rescue_from PaidAmount::Changed, with: :amount_changed
+      rescue_from PaidAmount::Unknown, with: :amount_to_check
+      rescue_from PaidAmount::EntryChanged, with: :entry_changed
 
       private
 
@@ -86,22 +88,22 @@ module Api
       end
 
       # What an organizer is told after setting a paid golfer back to unpaid. Nil if this save didn't do that.
-      # A golfer record doesn't keep a price agreed before the payment, so it names the figure and asks them to check.
+      # The price agreed before the payment isn't kept, so it names the figure, if there is one, and asks them to check.
       def owes_again_message(golfer)
         return unless golfer.saved_change_to_payment_status? && golfer.payment_status == "unpaid" && golfer.payment_status_before_last_save == "paid"
 
         dollars = ->(cents) { "$#{format('%.2f', cents / 100.0)}" }
         due = golfer.amount_due_cents
-        taken = golfer.forgotten_amount_cents
+        taken = golfer.payment_amount_cents
+        by_hand = "take the payment yourself and type the amount."
+        undone = " The #{dollars.(taken)} recorded before no longer counts." if taken && taken != due
+        return "#{golfer.name} is unpaid again.#{undone} Check the amount: what it owes isn't known, so it can't be paid online. To record it, #{by_hand}" if due.nil?
+
         why = golfer.registration ? "the price saved with its team registration" : "what the event charges today"
-        message = "#{golfer.name} is unpaid again and owes #{dollars.(due)}, #{why}."
-        return message if taken.nil? || taken == due
+        message = "#{golfer.name} is unpaid again and owes #{dollars.(due)}, #{why}.#{undone}"
+        return message if golfer.registration || undone.nil?
 
-        message += " The #{dollars.(taken)} recorded before no longer counts."
-        return message if golfer.registration
-
-        "#{message} If another price was agreed, don't send a payment link: " \
-          "take the payment yourself and type the amount."
+        "#{message} If another price was agreed, don't send a payment link: #{by_hand}"
       end
 
       # What the window showed as owed, when nobody typed another amount.
@@ -115,6 +117,15 @@ module Api
 
       def payment_page_outdated
         message = "This page is out of date, so nothing was saved. Reload it, then record the payment again."
+        render json: { error: message, errors: [message], code: "page_outdated" }, status: :conflict
+      end
+
+      def amount_to_check(exception)
+        render json: { error: exception.message, errors: [exception.message], code: "amount_to_check" }, status: :unprocessable_entity
+      end
+
+      def entry_changed
+        message = "This entry changed after the page was opened, so nothing was saved. Reload the page and look at its payment again."
         render json: { error: message, errors: [message], code: "page_outdated" }, status: :conflict
       end
 

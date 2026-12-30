@@ -262,4 +262,36 @@ describe('admin check-in organization and refresh', () => {
       expect(toastError).toHaveBeenCalled();
     }
   });
+
+  it('asks for the amount only when nothing says what a team owes', async () => {
+    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    const team = { id: 31, golfer_id: null, display_team_name: 'Team One', registration_status: 'confirmed', payment_status: 'unpaid', team_members: [member] };
+    const sent: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/verify_payment')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return sent.length === 1
+          ? Response.json({ error: 'Check the amount', code: 'amount_to_check' }, { status: 422 })
+          : Response.json({ registration: { ...team, payment_status: 'paid' } });
+      }
+      return url.includes('/registrations?') ? Response.json({ registrations: [team] }) : detail();
+    }));
+    await render();
+    const verify = () => act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
+    const box = () => [...mount.querySelectorAll('label')].find((l) => l.textContent?.startsWith('Amount paid'))?.querySelector('input');
+    expect(box()).toBeUndefined();
+    await verify();
+    expect(sent[0]).not.toHaveProperty('payment_amount_cents');
+    expect(toastError).toHaveBeenCalledWith('Check the amount');
+    await verify();
+    expect(sent).toHaveLength(1);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box()!, '200');
+      box()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await verify();
+    expect(sent[1]).toMatchObject({ payment_amount_cents: 20_000, amount_typed: true });
+    expect(box()).toBeUndefined();
+  });
 });

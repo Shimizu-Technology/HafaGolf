@@ -44,6 +44,8 @@ interface Golfer {
   booked_amount_cents?: number;
   /** The agreed total, extras included. An older API doesn't send it. */
   amount_due_cents?: number | null;
+  /** What the old payment window saved by itself. It isn't in any total until someone says what was paid. */
+  amount_to_confirm_cents?: number;
   receipt_number: string | null;
   notes: string | null;
   checked_in_at: string | null;
@@ -279,6 +281,64 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
 };
 
 // ---------------------------------------------------------------------------
+// Amounts the old payment window filled in
+// ---------------------------------------------------------------------------
+
+const ConfirmAmountRow: React.FC<{ golfer: Golfer; onConfirm: (cents: number) => Promise<void> }> = ({ golfer, onConfirm }) => {
+  const [amount, setAmount] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const { sent, problem } = amountToSend(amount, null);
+    if (!sent || !('payment_amount_cents' in sent)) {
+      toast.error(problem ?? 'Type the amount paid.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await onConfirm(sent.payment_amount_cents);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The amount was not saved. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="min-w-0">
+        <p className="break-words font-medium text-gray-900">{golfer.name}</p>
+        <p className="text-sm text-gray-600">
+          {formatCurrency(golfer.amount_to_confirm_cents ?? 0)} saved, {PAYMENT_METHOD_LABELS[golfer.payment_method as PaymentMethod] ?? golfer.payment_method ?? 'no method'}
+          {golfer.paid_at && `, ${formatDateTime(golfer.paid_at)}`}
+        </p>
+      </div>
+      <form onSubmit={save} className="flex items-end gap-2">
+        <label className="block text-sm font-medium text-gray-700">
+          Amount paid ($)
+          <input
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="mt-1 block w-32 rounded-lg border border-gray-300 bg-white px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={saving}
+          className="min-h-[42px] rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-700 disabled:opacity-50"
+        >
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+      </form>
+    </li>
+  );
+};
+
+// ---------------------------------------------------------------------------
 // Main Page Component
 // ---------------------------------------------------------------------------
 
@@ -383,20 +443,38 @@ export const PaymentReconciliationPage: React.FC = () => {
     await fetchData();
   };
 
+  const handleConfirmAmount = async (golfer: Golfer, cents: number) => {
+    const token = await getToken();
+    if (!token) throw new Error('Not authenticated');
+
+    const response = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/golfers/${golfer.id}/mark_paid`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ correction: true, payment_amount_cents: cents, amount_typed: true }),
+    });
+    const answer = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(refusalReason(answer, 'The amount was not saved. Try again.'));
+
+    toast.success(`${golfer.name}: ${formatCurrency(cents)} saved`);
+    await fetchData();
+  };
+
   // Derived data
   const pendingGolfers = golfers.filter(
     (g) => g.payment_status === 'pending' || g.payment_status === 'unpaid'
   );
   const paidGolfers = golfers.filter((g) => g.payment_status === 'paid');
+  const toConfirm = paidGolfers.filter((g) => g.amount_to_confirm_cents != null);
   const walkinGolfers = golfers.filter((g) => g.payment_type === 'walk_in');
   const totalRevenue = paidGolfers.reduce(
     (sum, g) => sum + bookedCents(g, entryFee),
     0
   );
 
-  // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows the price saved for them, if any.
+  // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows what they owe, if that is known.
   const csvAmount = (g: Golfer) => {
-    const cents = g.payment_status === 'paid' ? bookedCents(g, entryFee) : g.payment_amount_cents;
+    const cents = g.payment_status === 'paid' ? bookedCents(g, entryFee)
+      : g.amount_due_cents === undefined ? g.payment_amount_cents : g.amount_due_cents;
     return cents == null ? '' : (cents / 100).toFixed(2);
   };
 
@@ -519,6 +597,28 @@ export const PaymentReconciliationPage: React.FC = () => {
           </div>
         </div>
 
+        {toConfirm.length > 0 && (
+          <section aria-labelledby="amounts-to-check" className="mb-5 overflow-hidden rounded-xl border border-amber-200 bg-amber-50 sm:mb-6">
+            <div className="flex items-start gap-3 px-4 py-4 sm:px-6">
+              <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-700" />
+              <div>
+                <h2 id="amounts-to-check" className="font-semibold text-gray-900">
+                  Check {toConfirm.length === 1 ? 'this amount' : `these ${toConfirm.length} amounts`}
+                </h2>
+                <p className="mt-1 text-sm text-gray-700">
+                  An older version of this page saved $300.00 by itself, and that isn’t the price. Until you type what was paid, the
+                  totals count {toConfirm.length === 1 ? 'it' : 'each one'} at the event’s fee, {formatCurrency(entryFee)}.
+                </p>
+              </div>
+            </div>
+            <ul className="divide-y divide-amber-200 border-t border-amber-200">
+              {toConfirm.map((golfer) => (
+                <ConfirmAmountRow key={golfer.id} golfer={golfer} onConfirm={(cents) => handleConfirmAmount(golfer, cents)} />
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* Tabs */}
         <div className="border-b border-gray-200 mb-5 sm:mb-6">
           <div className="flex gap-4 sm:gap-8 overflow-x-auto pb-px">
@@ -574,6 +674,9 @@ export const PaymentReconciliationPage: React.FC = () => {
                             <p className="font-medium text-gray-900">{golfer.name}</p>
                             {golfer.partner_name && (
                               <p className="text-sm text-gray-500">& {golfer.partner_name}</p>
+                            )}
+                            {golfer.amount_due_cents === null && (
+                              <p className="mt-1 text-sm font-medium text-amber-700">Check the amount</p>
                             )}
                           </td>
                           <td className="px-6 py-4 text-sm">

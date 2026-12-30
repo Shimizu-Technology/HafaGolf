@@ -28,6 +28,20 @@ interface FormData {
   notes: string;
 }
 
+const savedValues = (golfer: Golfer): FormData => ({
+  name: golfer.name || '',
+  email: golfer.email || '',
+  phone: golfer.phone || '',
+  company: golfer.company || '',
+  partner_name: golfer.partner_name || '',
+  partner_email: golfer.partner_email || '',
+  partner_phone: golfer.partner_phone || '',
+  team_category: golfer.team_category || '',
+  payment_status: golfer.payment_status || 'unpaid',
+  payment_method: golfer.payment_method || '',
+  notes: golfer.notes || '',
+});
+
 export const EditGolferModal: React.FC<EditGolferModalProps> = ({
   isOpen,
   onClose,
@@ -56,21 +70,7 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
 
   // Populate form when golfer changes
   useEffect(() => {
-    if (golfer) {
-      setFormData({
-        name: golfer.name || '',
-        email: golfer.email || '',
-        phone: golfer.phone || '',
-        company: golfer.company || '',
-        partner_name: golfer.partner_name || '',
-        partner_email: golfer.partner_email || '',
-        partner_phone: golfer.partner_phone || '',
-        team_category: golfer.team_category || '',
-        payment_status: golfer.payment_status || 'unpaid',
-        payment_method: golfer.payment_method || '',
-        notes: golfer.notes || '',
-      });
-    }
+    if (golfer) setFormData(savedValues(golfer));
   }, [golfer]);
 
   const handleChange = (
@@ -116,6 +116,16 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
       return;
     }
 
+    // Only what was changed here is sent. Someone else may have recorded a payment while this window was open,
+    // and sending the old status back would undo it.
+    const saved = savedValues(golfer);
+    const changed = Object.fromEntries(Object.entries(formData).filter(([field, value]) => value !== saved[field as keyof FormData]));
+    if ('payment_status' in changed) changed.payment_method = formData.payment_method;
+    if (Object.keys(changed).length === 0) {
+      onClose();
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -130,12 +140,8 @@ export const EditGolferModal: React.FC<EditGolferModalProps> = ({
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            golfer: {
-              ...formData,
-              team_category: formData.team_category,
-            },
-          }),
+          // Undoing a payment needs the version seen here. If the entry changed since, the server saves nothing.
+          body: JSON.stringify({ golfer: changed, seen_updated_at: golfer.updated_at }),
         }
       );
 

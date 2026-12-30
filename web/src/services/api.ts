@@ -1376,13 +1376,6 @@ export class ApiClient {
     });
   }
 
-  async updatePaymentStatus(id: number, paymentStatus: 'paid' | 'unpaid'): Promise<Golfer> {
-    return this.request(`/api/v1/golfers/${id}/update_payment_status`, {
-      method: 'POST',
-      body: JSON.stringify({ payment_status: paymentStatus }),
-    });
-  }
-
   async cancelGolfer(id: number, reason?: string): Promise<Golfer> {
     return this.request(`/api/v1/golfers/${id}/cancel`, {
       method: 'POST',

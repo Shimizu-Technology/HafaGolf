@@ -97,6 +97,7 @@ export const OrgCheckInPage: React.FC = () => {
   const [checkingIn, setCheckingIn] = useState<number | null>(null);
   const [selectedGolfer, setSelectedGolfer] = useState<ApiGolfer | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
+  const [askAmountFor, setAskAmountFor] = useState<{ id: number; typed: string } | null>(null);
   const [verifyMethod, setVerifyMethod] = useState('swipe_simple_confirmed');
   const [verifyNotes, setVerifyNotes] = useState('');
   const [revenue, setRevenue] = useState<number>(0);
@@ -558,6 +559,17 @@ export const OrgCheckInPage: React.FC = () => {
   };
 
   const handleVerifyRegistrationPayment = async (registration: ApiRegistration) => {
+    // Only a team whose owed amount isn't known asks for one. Then the person has to type it.
+    let amount: SentAmount | undefined;
+    if (askAmountFor?.id === registration.id) {
+      const { sent, problem } = amountToSend(askAmountFor.typed, null);
+      if (!sent) {
+        toast.error(problem);
+        return;
+      }
+      amount = sent;
+    }
+
     setVerifyingRegistrationId(registration.id);
     try {
       const token = await getToken();
@@ -568,12 +580,13 @@ export const OrgCheckInPage: React.FC = () => {
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ payment_method: verifyMethod, notes: verifyNotes }),
+          body: JSON.stringify({ payment_method: verifyMethod, notes: verifyNotes, ...amount }),
         }
       );
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
+        if (data.code === 'amount_to_check') setAskAmountFor({ id: registration.id, typed: '' });
         throw new Error(data.error || 'Failed to verify payment');
       }
 
@@ -583,6 +596,7 @@ export const OrgCheckInPage: React.FC = () => {
           prev.map((reg) => (reg.id === data.registration.id ? data.registration : reg))
         );
       }
+      setAskAmountFor(null);
       toast.success(`Payment verified for ${registration.display_team_name}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
@@ -961,6 +975,20 @@ export const OrgCheckInPage: React.FC = () => {
                     </button>
                   )}
                 </div>
+
+                {askAmountFor?.id === reg.id && reg.payment_status !== 'paid' && (
+                  <label className="mb-3 block text-sm font-medium text-gray-700">
+                    Amount paid ($)
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={askAmountFor.typed}
+                      onChange={(e) => setAskAmountFor({ id: reg.id, typed: e.target.value })}
+                      className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-base focus:ring-2 focus:ring-brand-500"
+                    />
+                  </label>
+                )}
 
                 <div className="space-y-2">
                   {reg.team_members.map((member) => (

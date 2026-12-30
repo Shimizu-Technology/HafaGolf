@@ -3,6 +3,8 @@
 module Api
   module V1
     class CheckoutController < BaseController
+      include ChargesKnownAmounts
+
       skip_before_action :authenticate_user!
       skip_around_action :with_tenant_rls_context
 
@@ -26,6 +28,7 @@ module Api
         tournament = record.tournament
         organization = tournament.organization
         amount_due = TenantContext.with_organization(organization.id) { record.amount_due_cents }
+        return if refuse_unknown_amount(amount_due)
         return render_amount_changed(amount_due) if amount_changed?(amount_due)
 
         payment_config = organization.effective_payment_config
@@ -480,6 +483,7 @@ module Api
         payment_url = nil
         already_paid = false
         changed_amount = nil
+        unknown_amount = false
 
         TenantContext.with_organization(tournament.organization_id) do
           ActiveRecord::Base.transaction(requires_new: true) do
@@ -490,6 +494,8 @@ module Api
             end
 
             amount_due = record.amount_due_cents
+            next unknown_amount = true if amount_due.nil?
+
             if amount_changed?(amount_due)
               changed_amount = amount_due
               next
@@ -517,6 +523,7 @@ module Api
           return
         end
 
+        return refuse_unknown_amount(nil) if unknown_amount
         return render_amount_changed(changed_amount) if changed_amount
 
         if payment_url.blank?
@@ -927,6 +934,8 @@ module Api
 
         golfer = record
         entry_fee = TenantContext.with_organization(golfer.tournament.organization_id) { golfer.amount_due_cents }
+        return if refuse_unknown_amount(entry_fee)
+
         emails_sent = false
         already_paid = false
 
@@ -1016,6 +1025,8 @@ module Api
 
       def handle_test_mode_confirm_registration(registration)
         entry_fee = TenantContext.with_organization(registration.tournament.organization_id) { registration.amount_due_cents }
+        return if refuse_unknown_amount(entry_fee)
+
         already_paid = false
 
         TenantContext.with_organization(registration.tournament.organization_id) do
