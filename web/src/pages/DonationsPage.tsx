@@ -4,7 +4,8 @@ import { Loader2 } from 'lucide-react';
 import { useOrganization } from '../components/OrganizationProvider';
 import { api, DonationSummaryResponse, Tournament } from '../services/api';
 import { useApplyBranding } from '../utils/branding';
-import { formatDate, formatEventDate } from '../utils/dates';
+import { formatDate } from '../utils/dates';
+import { eventDateText } from '../utils/tentativeDetails';
 import { withPreservedOrgParam } from '../utils/homepageConfig';
 import { getDefaultOrgSlug } from '../utils/tenant';
 import { PublicMessage } from '../components/themes/sites/PublicMessage';
@@ -202,7 +203,7 @@ export function DonationsPage() {
         links={crestNav}
         backTo={lineLinks.event}
         backLabel={tournament.name}
-        eyebrow={tournament.event_date ? formatEventDate(tournament.event_date) : undefined}
+        eyebrow={eventDateText(tournament) || undefined}
         title="Donate"
         subtitle={`Make a direct donation to ${orgName}.`}
       />

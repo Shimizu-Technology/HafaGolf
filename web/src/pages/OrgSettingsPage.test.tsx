@@ -137,6 +137,32 @@ describe('OrgSettingsPage', () => {
     expect(action('Save changes').disabled).toBe(true);
   });
 
+  it('keeps open registration and a tentative date apart, and saves the switch', async () => {
+    const select = () => [...mount.querySelectorAll('select')].find((field) => field.labels?.[0]?.textContent?.startsWith('Who can register'))!;
+    const pick = async (value: string) => act(async () => {
+      select().value = value;
+      select().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    // Registration is open, so neither can be marked yet.
+    expect(input('The date is tentative').disabled).toBe(true);
+    await act(async () => buttons()[2].click());
+    expect(input('The price is tentative').disabled).toBe(true);
+    await pick('closed');
+    await act(async () => input('The price is tentative').click());
+    expect(select().options[0].disabled).toBe(true);
+    expect(mount.textContent).toContain('The event price is marked tentative. Confirm it before opening online registration.');
+    await act(async () => buttons()[0].click());
+    await act(async () => input('The date is tentative').click());
+    await act(async () => action('Save changes').click());
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ tournament: { registration_open: false, tentative_date: true, tentative_price: true } });
+    // Turning both off again frees the choice.
+    await act(async () => input('The date is tentative').click());
+    await act(async () => buttons()[2].click());
+    await act(async () => input('The price is tentative').click());
+    expect(select().options[0].disabled).toBe(false);
+  });
+
   it('lets admins cancel leaving with edits or discard them and continue to the requested context', async () => {
     await act(async () => type(input('Event name'), 'Unsaved event'));
     await act(async () => { await router.navigate(`${path}?org=another-org`); });

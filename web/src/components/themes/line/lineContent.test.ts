@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PricedSponsorTier, Tournament } from '../../../services/api';
-import { buildEventFacts, buildFaq, findHoleTier, readableFee } from './lineContent';
+import { buildEventFacts, buildFaq, eventDateParts, findHoleTier, readableFee } from './lineContent';
 
 describe('crest public event copy', () => {
   it('keeps an organizer-entered entry fee override intact', () => {
@@ -11,6 +11,19 @@ describe('crest public event copy', () => {
     expect(readableFee(tournament)).toBe(entryFee);
     expect(buildEventFacts({ formatted_entry_fee_display: '$150/player' } as Tournament))
       .toContainEqual({ label: 'Entry', value: '$150', detail: 'per player' });
+  });
+
+  it('marks a date and a price the organizer has not confirmed', () => {
+    const tournament = { status: 'closed', event_date: '2027-05-15', formatted_entry_fee_display: '$150/player', tentative_date: true, tentative_price: true } as Tournament;
+    expect(buildEventFacts(tournament)).toEqual([
+      { label: 'Date', value: 'Sat, May 15', detail: '2027 (tentative)' },
+      { label: 'Entry', value: '$150', detail: 'per player (tentative)' },
+    ]);
+    expect(eventDateParts(tournament)?.long).toBe('Saturday, May 15, 2027 (tentative)');
+    expect(readableFee(tournament)).toBe('$150 per player (tentative)');
+    expect(readableFee({ ...tournament, entry_fee_display: '$150 (tentative)' })).toBe('$150 (tentative)');
+    expect(readableFee({ ...tournament, tentative_price: false })).toBe('$150 per player');
+    expect(eventDateParts({ ...tournament, tentative_date: false })?.long).toBe('Saturday, May 15, 2027');
   });
 
   it.each([

@@ -178,6 +178,7 @@ module Api
           year: tournament.year,
           status: tournament.status,
           event_date: tournament.event_date,
+          tentative_date: tournament.tentative_date,
           location_name: tournament.location_name,
           start_time: tournament.start_time,
           tournament_info: tournament.tournament_info,

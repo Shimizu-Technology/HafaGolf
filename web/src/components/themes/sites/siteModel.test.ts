@@ -118,6 +118,14 @@ it('writes the same entry as a calendar file, with the times and the link in the
   expect(calendarFile(event({ event_date: undefined }), 'https://example.com/open')).toBeNull();
 });
 
+it('says in the calendar entry itself that a date is tentative', () => {
+  const day = event({ id: 7, name: 'Sample Open', event_date: '2027-05-15', tentative_date: true });
+  const file = calendarFile(day, 'https://example.com/open')!;
+  expect(file).toContain('SUMMARY:Sample Open (tentative date)\r\n');
+  expect(file).toContain('DESCRIPTION:The date is tentative and may change.\\nhttps://example.com/open\r\n');
+  expect(new URL(calendarLink(day)!).searchParams.get('text')).toBe('Sample Open (tentative date)');
+});
+
 it('measures a title by its longest word', () => {
   expect(longestWord('A Samplewood Day')).toBeGreaterThan(longestWord('Sample wood day'));
   expect(longestWord('MMMM', true)).toBeCloseTo(5.4);

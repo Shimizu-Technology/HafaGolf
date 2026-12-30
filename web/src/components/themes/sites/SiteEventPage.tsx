@@ -33,7 +33,7 @@ import {
   feeItems,
   holeBoardNames,
   holesTaken,
-  lineDateParts,
+  eventDateParts,
   notOpenYet,
   dayTimes,
   eventContact,
@@ -195,7 +195,7 @@ export function SiteEventPage(props: SiteEventPageProps) {
   );
   // With nothing to sign up for or buy, the opening still leads somewhere: the rest of this page.
   const waiting = notOpenYet(tournament, phase);
-  const date = lineDateParts(tournament.event_date);
+  const date = eventDateParts(tournament);
   // Before sign-ups open and after they end, the day itself is what a golfer can keep.
   const keepDate = waiting || (date && (phase === 'pre-open' || phase === 'closed' || phase === 'full') ? `${statusText}.` : null);
   const saveDate: SiteAction | null = keepDate && date ? { label: 'Save the date', to: '#not-yet' } : null;
@@ -442,7 +442,7 @@ export function SiteHome({ organization, tournaments, pack, logoUrl, reversedLog
   const honored = pack.id === 'memorial-formal' ? only : null;
   const waiting = only && status ? notOpenYet(only, status) : null;
   const statusText = only && status ? siteStatusText(only, getTournamentPublicStatus(only), status) : '';
-  const date = lineDateParts(next?.event_date);
+  const date = next ? eventDateParts(next) : null;
   const saveDate: SiteAction | null = only && status === 'pre-open' && date ? { label: 'Save the date', to: '#save-the-date' } : null;
   // The first thing to do, then where to read more. The rest is listed under the opening.
   const lead = saveDate && links ? withSaveDate(saveDate, eventActions, links) : eventActions;

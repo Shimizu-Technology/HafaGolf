@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight, Flag, Plus } from 'lucide-react';
 import { api, type PricedSponsorTier, type StoryPhoto, type Tournament } from '../../../services/api';
 import { resolvePublicImageUrl } from '../../../utils/branding';
 import { withPreservedOrgParam } from '../../../utils/homepageConfig';
+import { isDateTentative } from '../../../utils/tentativeDetails';
 import { safeExternalUrl } from '../../../utils/publicLinks';
 import type { ThemePackDefinition } from '../../../utils/themePacks';
 import { getTournamentPublicStatus } from '../../../utils/tournamentStatus';
@@ -343,7 +344,7 @@ export function EventList({ tournaments, search }: { tournaments: Tournament[]; 
           <li key={tournament.id} data-phase={phase}>
             <Link to={withPreservedOrgParam(`/${tournament.slug}`, search)}>
               <span className="st-event-date">
-                {date ? <><span>{date.month}</span><b>{date.day}</b><span>{date.year}</span></> : <span>{phase === 'finished' ? tournament.year : 'Date to come'}</span>}
+                {date ? <><span>{date.month}</span><b>{date.day}</b><span>{date.year}</span>{isDateTentative(tournament) && <span>Tentative</span>}</> : <span>{phase === 'finished' ? tournament.year : 'Date to come'}</span>}
               </span>
               <span className="st-event-text">
                 <span className="st-event-status">{siteStatusText(tournament, status, phase)}</span>

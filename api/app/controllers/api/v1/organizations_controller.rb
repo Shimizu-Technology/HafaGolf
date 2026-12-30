@@ -454,6 +454,8 @@ module Api
           end
 
           if tournament.present? && tournament_input.is_a?(Hash) && tournament_input.any?
+            # The whole config is written back, so read it under the lock.
+            tournament.lock!
             config = (tournament.config || {}).deep_dup
             existing_features = config['features'].is_a?(Hash) ? config['features'].deep_dup : {}
 
@@ -746,6 +748,9 @@ module Api
         return if performed?
 
         attrs = tournament_params.to_h
+        tentative = Tournament.tentative_flags(attrs)
+        attrs = attrs.except(*tentative.keys)
+        attrs['config'] = (attrs['config'] || {}).merge(tentative) if tentative.any?
         if attrs.key?('course_configs')
           courses = Array(attrs.delete('course_configs')).map(&:to_h)
           attrs['config'] = (attrs['config'] || {}).merge('course_configs' => courses)
@@ -790,7 +795,8 @@ module Api
               only: [:id, :name, :slug, :year, :edition, :status, :event_date,
                      :location_name, :entry_fee, :max_capacity, :event_type,
                      :team_size, :capacity_unit, :allow_partial_teams,
-                     :theme_preset, :use_org_branding]
+                     :theme_preset, :use_org_branding],
+              methods: %i[tentative_date tentative_price]
             ),
             message: 'Tournament created successfully'
           }, status: :created
@@ -1384,7 +1390,7 @@ module Api
           :max_capacity, :reserved_slots, :waitlist_enabled, :waitlist_max,
           :entry_fee, :early_bird_fee, :early_bird_deadline,
           :allow_cash, :allow_check, :allow_card, :checks_payable_to, :payment_instructions,
-          :registration_opens_at, :registration_deadline,
+          :registration_opens_at, :registration_deadline, :tentative_date, :tentative_price,
           :contact_name, :contact_phone, :fee_includes, :tournament_info,
           :walkin_fee, :walkin_registration_open,
           :banner_url_override, :logo_url_override, :signature_image_url_override,

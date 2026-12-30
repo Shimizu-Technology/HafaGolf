@@ -1,5 +1,6 @@
 import type { PricedSponsorTier, Tournament } from '../../../services/api';
 import { formatEntryFeeDisplay } from '../../../utils/teamRegistration';
+import { isDateTentative, isPriceTentative } from '../../../utils/tentativeDetails';
 import type { ScorecardFact } from './Scorecard';
 
 export interface LineNavLink {
@@ -29,6 +30,8 @@ export interface LineDateParts {
   year: string;
   short: string;
   long: string;
+  /** The organizer has not confirmed it. Don't show it without saying so. */
+  tentative?: boolean;
 }
 
 export function lineDateParts(dateStr?: string | null): LineDateParts | null {
@@ -44,6 +47,12 @@ export function lineDateParts(dateStr?: string | null): LineDateParts | null {
   };
 }
 
+/** The event's own day, with "(tentative)" after it until the organizer confirms it. */
+export function eventDateParts(tournament: Tournament): LineDateParts | null {
+  const date = lineDateParts(tournament.event_date);
+  return date && isDateTentative(tournament) ? { ...date, long: `${date.long} (tentative)`, tentative: true } : date;
+}
+
 export function formatCurrencyCents(cents: number): string {
   return (cents / 100).toLocaleString('en-US', {
     style: 'currency',
@@ -54,6 +63,13 @@ export function formatCurrencyCents(cents: number): string {
 }
 
 function entryFeeFact(tournament: Tournament): Pick<ScorecardFact, 'value' | 'detail'> {
+  const fee = confirmedFeeFact(tournament);
+  // An organizer may already have written the word into their own fee text.
+  if (!isPriceTentative(tournament) || /tentative/i.test(fee.value)) return fee;
+  return { value: fee.value, detail: [fee.detail, '(tentative)'].filter(Boolean).join(' ') };
+}
+
+function confirmedFeeFact(tournament: Tournament): Pick<ScorecardFact, 'value' | 'detail'> {
   if (tournament.entry_fee_display) return { value: tournament.entry_fee_display };
 
   const fee = formatEntryFeeDisplay(tournament);
@@ -88,7 +104,7 @@ export function startLabel(tournament: Tournament): { value: string; detail?: st
 export function buildEventFacts(tournament: Tournament): ScorecardFact[] {
   const facts: ScorecardFact[] = [];
   const date = lineDateParts(tournament.event_date);
-  if (date) facts.push({ label: 'Date', value: `${date.weekday.slice(0, 3)}, ${date.short}`, detail: date.year });
+  if (date) facts.push({ label: 'Date', value: `${date.weekday.slice(0, 3)}, ${date.short}`, detail: isDateTentative(tournament) ? `${date.year} (tentative)` : date.year });
   if (tournament.format_name) {
     facts.push({ label: 'Format', value: tournament.format_name, detail: teamLabel(tournament.team_size) });
   }

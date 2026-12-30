@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Trophy } from 'lucide-react';
-import { formatEventDate } from '../../utils/dates';
+import { eventDateText, isPriceTentative } from '../../utils/tentativeDetails';
 import { formatRegistrationOpensLabel } from '../../utils/tournamentStatus';
 
 export interface DirectoryOrganization {
@@ -18,11 +18,13 @@ export interface DirectoryTournament {
   year: number;
   status: string;
   event_date: string | null;
+  tentative_date?: boolean;
   location_name: string | null;
   format_name: string | null;
   tournament_format: string | null;
   team_size: number | null;
   entry_fee_display: string | null;
+  tentative_price?: boolean;
   registration_open: boolean;
   registration_opens_at?: string | null;
   can_register: boolean;
@@ -164,12 +166,13 @@ export function TournamentsDirectory({
             const publicUrl = safeExternalUrl(item.public_url);
             const registerUrl = safeExternalUrl(item.register_url);
             const leaderboardUrl = safeExternalUrl(item.leaderboard_url);
-            const formatAndFee = [formatSummary(item), item.entry_fee_display].filter(Boolean).join(' · ');
+            const fee = item.entry_fee_display && isPriceTentative(item) ? `${item.entry_fee_display} (tentative)` : item.entry_fee_display;
+            const formatAndFee = [formatSummary(item), fee].filter(Boolean).join(' · ');
 
             return (
               <li key={`${item.organization.slug}-${item.slug}`} className="ph-event-row">
                 <div className="ph-event-date ph-display">
-                  {item.event_date && <time dateTime={item.event_date}>{formatEventDate(item.event_date)}</time>}
+                  {item.event_date && <time dateTime={item.event_date}>{eventDateText(item)}</time>}
                 </div>
                 <div>
                   <p className="ph-event-organization ph-label">

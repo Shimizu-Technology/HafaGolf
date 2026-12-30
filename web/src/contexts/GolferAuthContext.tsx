@@ -22,6 +22,7 @@ export interface TournamentInfo {
   year: number;
   status: string;
   event_date: string | null;
+  tentative_date?: boolean;
   location_name: string | null;
   start_time: string | null;
   tournament_info?: string | null;

@@ -95,11 +95,13 @@ module Api
           year: tournament.year,
           status: tournament.status,
           event_date: tournament.event_date.presence,
+          tentative_date: tournament.tentative_date,
           location_name: tournament.location_name.presence,
           format_name: tournament.format_name.presence,
           tournament_format: tournament.tournament_format.presence,
           team_size: tournament.team_size,
           entry_fee_display: tournament.formatted_entry_fee_display,
+          tentative_price: tournament.tentative_price,
           registration_open: tournament.registration_open,
           registration_opens_at: tournament.registration_opens_at,
           can_register: can_register,
@@ -122,6 +124,7 @@ module Api
         return ["completed", false] if tournament.completed?
         return ["coming_soon", false] if tournament.pre_open?
         return ["closed", false] unless tournament.open? && tournament.registration_open? && !tournament.registration_deadline_passed?
+        return ["closed", false] if tournament.tentative_details?
 
         # Compute capacity_summary at most once per open tournament card.
         summary = tournament.capacity_summary

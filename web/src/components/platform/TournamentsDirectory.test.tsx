@@ -113,6 +113,18 @@ describe('TournamentsDirectory', () => {
     expect(container.textContent).toContain('Completed');
   });
 
+  it('marks a date and a price the organizer has not confirmed', async () => {
+    const [event] = sampleResponse.upcoming;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ ...sampleResponse, upcoming: [{ ...event, status: 'closed', event_date: '2027-05-15', tentative_date: true, tentative_price: true }] }), { status: 200 })
+    );
+    act(() => root.render(<TournamentsDirectory />));
+    await flush();
+
+    expect(container.textContent).toContain('May 15, 2027 (tentative)');
+    expect(container.textContent).toContain('$150/player (tentative)');
+  });
+
   it('defaults to past tournaments when no upcoming tournaments exist', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ upcoming: [], past: sampleResponse.past }), { status: 200 })
