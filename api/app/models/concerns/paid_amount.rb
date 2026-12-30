@@ -176,6 +176,20 @@ module PaidAmount
     end
   end
 
+  # Undoes a payment or a comp recorded by hand. The amount stays on record, and the entry owes its price again.
+  # Answers :unpaid, or :unchanged when it wasn't paid.
+  def set_unpaid!(seen_updated_at)
+    with_entry_lock do
+      next :unchanged unless payment_on_record?
+      raise Invalid, "This entry's payment was #{payment_status}, so it can't be set to unpaid here." unless payment_status == "paid"
+
+      assign_attributes(payment_status: "unpaid", payment_method: nil, receipt_number: nil, payment_notes: nil)
+      check_payment_edit!(seen_updated_at)
+      save!
+      :unpaid
+    end
+  end
+
   # For edit forms, which can also change how and whether the entry was paid. Call it in the lock, after assigning and
   # before saving. An edit never changes the amount of a payment on record.
   def check_payment_edit!(seen_updated_at)
@@ -267,6 +281,8 @@ module PaidAmount
       other.update_columns(agreed_amount_cents: amount_due_cents)
     end
     columns = other.attributes.slice(*PAYMENT_COLUMNS)
+    # An older comp can say so only in its type, which isn't copied.
+    columns["payment_method"] = "comp" if other.paid_comp?
     columns["registration_status"] = "confirmed" if columns["payment_status"] == "paid" && registration_status == "pending"
     update_columns(columns.merge("updated_at" => Time.current))
   end

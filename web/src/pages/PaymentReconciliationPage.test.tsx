@@ -8,6 +8,8 @@ import { PaymentReconciliationPage } from './PaymentReconciliationPage';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { useOrganizationStore } from '../stores/organizationStore';
+// Has exactly the fields the server sends. An API test (paid_amount_table_test.rb) fails when they differ.
+import eventPage from '../test/eventPage.json';
 
 const mocks = vi.hoisted(() => ({ getToken: async () => 'test-session' }));
 vi.mock('../hooks/useAuthToken', () => ({ useAuthToken: () => mocks }));
@@ -323,8 +325,8 @@ describe('marking an entry paid by hand', () => {
   });
 
   describe('changing a payment that is on record', () => {
-    const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 8_000, booked_amount_cents: 8_000, updated_at: '2027-01-02T03:04:05.678Z' };
-    const team = { ...paid, name: 'Sample Team', players: ['Player Two'], contact_email: null, contact_phone: null, booked_amount_cents: 20_000 };
+    const [paid] = eventPage.golfers;
+    const [team] = eventPage.teams;
     const lastCall = () => { const [url, init] = vi.mocked(fetch).mock.calls.filter(([, i]) => i?.body).pop()!; return [init!.method, String(url).replace(/.*\/api\/v1/, ''), JSON.parse(String(init!.body))]; };
 
     it.each([['golfer', 'PATCH', '/golfers/7/mark_paid'], ['team', 'POST', '/registrations/7/verify_payment']])('corrects the amount of a %s', async (kind, method, path) => {
@@ -335,7 +337,7 @@ describe('marking an entry paid by hand', () => {
       await press(/^change$/i);
       await type(mount.querySelector<HTMLInputElement>('#change-payment-amount')!, '65');
       await press(/save amount/i);
-      expect(lastCall()).toEqual([method, path, { correction: true, payment_amount_cents: 6_500, amount_typed: true, seen_updated_at: paid.updated_at }]);
+      expect(lastCall()).toEqual([method, path, { correction: true, payment_amount_cents: 6_500, amount_typed: true, seen_updated_at: '2027-01-02T03:04:05.678+10:00' }]);
       expect(said).toHaveBeenCalledWith(expect.stringContaining('$65.00 saved'));
       expect(mount.querySelector('[role="dialog"]')).toBeNull();
     });
@@ -349,7 +351,7 @@ describe('marking an entry paid by hand', () => {
       await press(/paid teams/i);
       await press(/^change$/i);
       await press(/set to unpaid/i);
-      expect(lastCall()).toEqual(['POST', path, { payment_status: 'unpaid', seen_updated_at: paid.updated_at }]);
+      expect(lastCall()).toEqual(['POST', path, { payment_status: 'unpaid', seen_updated_at: '2027-01-02T03:04:05.678+10:00' }]);
       expect(mount.textContent).toContain('No payments recorded yet');
       await press(/pending payments/i);
       await press(/mark as paid/i);

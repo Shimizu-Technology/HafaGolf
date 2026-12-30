@@ -367,23 +367,19 @@ module Api
       end
 
       # POST /api/v1/registrations/:id/update_payment_status   (payment_status: "unpaid", seen_updated_at)
-      # Undoes a payment or a comp recorded by hand. The amount stays on record, and the team owes its price again.
+      # See PaidAmount#set_unpaid!
       def update_payment_status
         return render json: { error: "Invalid payment status. Must be 'unpaid'" }, status: :unprocessable_entity unless params[:payment_status] == "unpaid"
 
-        old_status = nil
-        @registration.with_entry_lock do
-          old_status = @registration.payment_status
-          @registration.assign_attributes(payment_status: "unpaid", payment_method: nil, receipt_number: nil, payment_notes: nil)
-          @registration.check_payment_edit!(params[:seen_updated_at])
-          @registration.save!
+        unchanged = @registration.set_unpaid!(params[:seen_updated_at]) == :unchanged
+        unless unchanged
+          ActivityLog.log(
+            admin: current_user, action: "payment_updated", target: @registration, tournament: @registration.tournament,
+            details: "Changed #{@registration.display_team_name} payment status from paid to unpaid",
+            metadata: { previous_status: "paid", new_status: "unpaid", payment_amount_cents: @registration.payment_amount_cents }
+          )
         end
-        ActivityLog.log(
-          admin: current_user, action: "payment_updated", target: @registration, tournament: @registration.tournament,
-          details: "Changed #{@registration.display_team_name} payment status from #{old_status} to unpaid",
-          metadata: { previous_status: old_status, new_status: "unpaid", payment_amount_cents: @registration.payment_amount_cents }
-        )
-        render json: { registration: RegistrationSerializer.new(@registration.reload).as_json }
+        render json: { registration: RegistrationSerializer.new(@registration.reload).as_json, unchanged: (true if unchanged) }.compact
       end
 
       # POST /api/v1/registrations/:id/assign_group

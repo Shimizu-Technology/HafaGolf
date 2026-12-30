@@ -1049,6 +1049,80 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     assert_equal EVEN.(20_000), totals.values
   end
 
+  test "every payment on the event page can be changed with the version that page was sent" do
+    skip if recording?
+    event(fee: FEE)
+    [golfer, team_only(20_000), imported(8_000, team: 8_000)].each do |entry|
+      group, path = entry.is_a?(Golfer) ? %w[golfers golfers] : %w[teams registrations]
+      page = lambda do
+        get admin_event_path, headers: auth_headers
+        response.parsed_body[group].find { |row| row["id"] == entry.id }
+      end
+      send_page = lambda do |verb, action, sent|
+        public_send(verb, "/api/v1/#{path}/#{entry.id}/#{action}", params: { **sent, seen_updated_at: page.call["updated_at"] }, headers: auth_headers, as: :json)
+        assert_response :success, "#{path}: #{action}"
+      end
+      pay, take = path == "golfers" ? [:patch, "mark_paid"] : [:post, "verify_payment"]
+      public_send(pay, "/api/v1/#{path}/#{entry.id}/#{take}", params: { payment_method: "cash", payment_amount_cents: 5_000, amount_typed: true }, headers: auth_headers, as: :json)
+      send_page.call(pay, take, { correction: true, payment_amount_cents: 6_500, amount_typed: true })
+      assert_equal 6_500, page.call["booked_amount_cents"], path
+      send_page.call(:post, "update_payment_status", { payment_status: "unpaid" })
+      assert_equal "unpaid", page.call["payment_status"], path
+    end
+  end
+
+  # The web tests open the Payments page with this file, so they can't pass on a field the server doesn't send.
+  test "the web tests' event page has the fields the server sends" do
+    skip if recording?
+    event(fee: FEE)
+    golfer
+    team_only(20_000)
+    get admin_event_path, headers: auth_headers
+    saved = JSON.parse(Rails.root.join("../web/src/test/eventPage.json").read)
+    %w[golfers teams].each { |group| assert_equal response.parsed_body[group].sole.keys.sort, saved[group].sole.keys.sort, group }
+  end
+
+  test "setting to unpaid is only for a paid entry, and a second press changes and logs nothing" do
+    skip if recording?
+    [["golfers", -> { golfer }], ["registrations", -> { team_only(20_000) }]].each do |path, build|
+      event(fee: FEE)
+      entry = build.call
+      undo = lambda do |page = seen(entry)|
+        post "/api/v1/#{path}/#{entry.id}/update_payment_status", params: { payment_status: "unpaid", seen_updated_at: page }, headers: auth_headers, as: :json
+      end
+      post "/api/v1/#{path}/#{entry.id}/verify_payment", params: { payment_method: "cash" }, headers: auth_headers, as: :json
+      page = seen(entry)
+      assert_difference("ActivityLog.count", 1, path) { undo.call(page) }
+      before = entry.reload.attributes
+      assert_no_difference("ActivityLog.count", path) { undo.call(page) }
+      assert_response :success, path
+      assert_equal before, entry.reload.attributes, path
+
+      %w[refunded disputed].each do |status|
+        entry.update_columns(payment_status: status, refund_amount_cents: 500)
+        before = entry.reload.attributes
+        assert_no_difference("ActivityLog.count", path) { undo.call }
+        assert_response :unprocessable_entity, "#{path}: #{status}"
+        assert_equal before, entry.reload.attributes, "#{path}: #{status}"
+      end
+    end
+  end
+
+  test "a paid comp that says so only in its type is a comp on the other record too" do
+    skip if recording?
+    [true, false].each do |on_team|
+      event(fee: FEE)
+      entry = imported(8_000, team: 8_000)
+      older, other = on_team ? [entry.registration, entry] : [entry, entry.registration]
+      older.update_columns(payment_status: "paid", payment_type: "comp", payment_method: nil)
+      post "/api/v1/registrations/#{entry.registration.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: 8_000, amount_typed: true }, headers: auth_headers, as: :json
+      assert_response :success
+      assert_equal %w[paid comp], other.reload.values_at(:payment_status, :payment_method)
+      assert_equal [1] * 5, comp_counts.values
+      assert_equal EVEN.(0), totals.values
+    end
+  end
+
   test "a raffle ticket is paid once, and a voided one stays out of the drawing" do
     skip if recording?
     event(fee: FEE, raffle_enabled: true)

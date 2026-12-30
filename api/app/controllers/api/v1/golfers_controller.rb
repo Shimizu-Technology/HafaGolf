@@ -991,13 +991,9 @@ module Api
         old_status = golfer.payment_status
 
         if new_status == 'unpaid'
-          # Clear payment details when marking as unpaid (but keep payment_type). The amount stays on record.
-          golfer.with_entry_lock do
-            old_status = golfer.payment_status
-            golfer.assign_attributes(payment_status: 'unpaid', payment_method: nil, receipt_number: nil, payment_notes: nil)
-            golfer.check_payment_edit!(params[:seen_updated_at])
-            golfer.save!
-          end
+          return render json: golfer.reload if golfer.set_unpaid!(params[:seen_updated_at]) == :unchanged
+
+          old_status = 'paid'
         else
           accepted = golfer.accept_payment!(typed_cents: typed_amount_cents, shown_cents: shown_amount_cents, paid_at: Time.current)
           return render_already_paid(golfer) if accepted == :already_paid

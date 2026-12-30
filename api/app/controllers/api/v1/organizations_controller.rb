@@ -752,7 +752,7 @@ module Api
           },
           teams: teams.map { |team|
             row = team.as_json(only: [:id, :contact_name, :contact_email, :contact_phone, :company, :registration_status, :payment_status,
-                                      :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at])
+                                      :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at, :updated_at])
                       .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name),
                              "amount_due_cents" => team.amount_due_cents, "payment_amount_cents" => team.payment_amount_cents,
                              "booked_amount_cents" => team.booked_amount_cents)
