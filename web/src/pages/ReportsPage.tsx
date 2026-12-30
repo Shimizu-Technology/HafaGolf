@@ -222,10 +222,7 @@ export function ReportsPage() {
     };
   }, [allPaidConfirmed, golfers]);
 
-  // During an update this page can be ahead of the server. That one still counts comps as money, so its totals can't be used.
-  const serverBehind = paymentReport != null && paymentReport.summary.registration_comp_count === undefined && paymentStats.comps > 0;
-  const totalsUnknown = serverBehind || missing.includes(PAYMENT_TOTALS);
-  const exportOff = missing.length > 0 || (serverBehind && activeTab === 'payments');
+  const totalsUnknown = missing.includes(PAYMENT_TOTALS);
 
   const groupsByStart = useMemo(() => {
     const courseOrder = new Map<string, number>(
@@ -435,7 +432,7 @@ export function ReportsPage() {
           </button>
           <button
             onClick={handleExport}
-            disabled={exportOff}
+            disabled={missing.length > 0}
             className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition disabled:opacity-40"
             title="Export to Excel"
           >
@@ -444,11 +441,9 @@ export function ReportsPage() {
         </div>
       </div>
 
-      {(missing.length > 0 || serverBehind) && (
+      {missing.length > 0 && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-          {missing.length > 0
-            ? `We couldn’t load: ${missing.join(', ')}. Lists and counts here are incomplete, so nothing can be exported yet.`
-            : 'The system is being updated, so the payment totals aren’t ready. Try again in a few minutes.'}
+          {`We couldn’t load: ${missing.join(', ')}. Lists and counts here are incomplete, so nothing can be exported yet.`}
           <button type="button" onClick={() => void fetchData()} className="min-h-[44px] rounded-lg px-3 font-semibold underline">Try again</button>
         </div>
       )}

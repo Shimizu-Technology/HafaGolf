@@ -79,7 +79,6 @@ describe('the paid list in Reports', () => {
 
   describe('when the numbers can’t be trusted', () => {
     const report = { summary: { registration_paid_count: 1, registration_revenue_cents: 8_000, raffle_revenue_cents: 0, total_revenue_cents: 8_000 }, raffle_sales: [], raffle_sale_groups: [], sponsored_registrations: [], registration_payments: [], combined_ledger: [] };
-    const comp = { ...golfer, id: 1, name: 'Free Player', payment_method: 'comp', booked_amount_cents: 15_000 };
     const exportButton = () => mount.querySelector<HTMLButtonElement>('button[title^="Export"]')!;
 
     async function openPayments(golfers: object[], answer: () => Promise<never>) {
@@ -110,13 +109,6 @@ describe('the paid list in Reports', () => {
       await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click());
       expect(mount.textContent).toContain('Total Collected$80');
       expect(exportButton().disabled).toBe(false);
-    });
-
-    it('shows no totals while an older server still counts comps as money', async () => {
-      await openPayments([comp], async () => report as never);
-      expect(mount.textContent).toContain('Registration Revenue—');
-      expect(mount.textContent).toContain('The system is being updated');
-      expect(exportButton().disabled).toBe(true);
     });
 
     it('reads every page of golfers and teams', async () => {

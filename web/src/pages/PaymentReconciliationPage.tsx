@@ -474,8 +474,6 @@ export const PaymentReconciliationPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [markingPaid, setMarkingPaid] = useState<Golfer | null>(null);
   const [changing, setChanging] = useState<Golfer | null>(null);
-  /** During an update this page can be ahead of the server. That one still counts comps as money. */
-  const [serverCountsComps, setServerCountsComps] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('pending');
 
   const startRefresh = useLatestRequest(`${organization?.slug}/${tournamentSlug}`);
@@ -509,7 +507,6 @@ export const PaymentReconciliationPage: React.FC = () => {
         (g: Golfer) => g.registration_status !== 'cancelled'
       );
       setGolfers(confirmed);
-      setServerCountsComps(data.stats?.revenue !== undefined && data.stats.comp === undefined);
       setLoaded(true);
       setError(null);
     } catch (err) {
@@ -619,8 +616,6 @@ export const PaymentReconciliationPage: React.FC = () => {
   const owing = pendingGolfers.filter((g) => g.payment_type !== 'sponsor');
   const outstanding = owing.reduce((sum, g) => sum + (g.amount_due_cents === undefined ? entryFee : g.amount_due_cents ?? 0), 0);
   const unknownDue = owing.filter((g) => g.amount_due_cents === null).length;
-  const totalsUnknown = serverCountsComps && comps > 0;
-  const total = (cents: number) => (totalsUnknown ? '—' : formatCurrency(cents));
 
   // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows what they owe, if that is known.
   const csvAmount = (g: Golfer) => {
@@ -745,17 +740,11 @@ export const PaymentReconciliationPage: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm text-gray-500">Revenue</p>
-                <p className="text-xl sm:text-2xl font-bold text-gray-900 truncate">{total(totalRevenue)}</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900 truncate">{formatCurrency(totalRevenue)}</p>
               </div>
             </div>
           </div>
         </div>
-
-        {totalsUnknown && (
-          <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            The system is being updated, so the payment totals aren’t ready. Refresh in a few minutes.
-          </p>
-        )}
 
         {toConfirm.length > 0 && (
           <section aria-labelledby="amounts-to-check" className="mb-5 overflow-hidden rounded-xl border border-amber-200 bg-amber-50 sm:mb-6">
@@ -973,15 +962,15 @@ export const PaymentReconciliationPage: React.FC = () => {
                 <div className="space-y-4">
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Revenue (Paid)</span>
-                    <span className="font-bold text-2xl text-green-600">{total(totalRevenue)}</span>
+                    <span className="font-bold text-2xl text-green-600">{formatCurrency(totalRevenue)}</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Expected (All)</span>
-                    <span className="font-semibold text-gray-900">{total(totalRevenue + outstanding)}</span>
+                    <span className="font-semibold text-gray-900">{formatCurrency(totalRevenue + outstanding)}</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Outstanding</span>
-                    <span className="font-semibold text-amber-600">{total(outstanding)}</span>
+                    <span className="font-semibold text-amber-600">{formatCurrency(outstanding)}</span>
                   </div>
                   {unknownDue > 0 && (
                     <p className="text-sm text-amber-700">
@@ -1018,8 +1007,7 @@ export const PaymentReconciliationPage: React.FC = () => {
             <div className="flex justify-end">
               <button
                 onClick={handleExportCSV}
-                disabled={totalsUnknown}
-                className="flex items-center gap-2 px-6 py-3 bg-brand-600 text-white rounded-xl hover:bg-brand-700 transition font-medium disabled:opacity-50"
+                className="flex items-center gap-2 px-6 py-3 bg-brand-600 text-white rounded-xl hover:bg-brand-700 transition font-medium"
               >
                 <Download className="w-5 h-5" />
                 Export CSV

@@ -41,14 +41,14 @@ describe('marking an entry paid by hand', () => {
     vi.unstubAllGlobals();
   });
 
-  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 }), teams?: object[], stats?: object) {
+  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 }), teams?: object[]) {
     const sent: Array<Record<string, unknown>> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (/\/(mark_paid|registrations\/\d+\/verify_payment|update_payment_status)$/.test(url)) {
         sent.push(JSON.parse(String(init?.body)));
         return answer(sent[sent.length - 1]);
       }
-      return Response.json({ tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: rows, teams, stats });
+      return Response.json({ tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: rows, teams });
     }));
     const router = createMemoryRouter([{
       path: '/admin/events/:tournamentSlug/payments',
@@ -373,20 +373,6 @@ describe('marking an entry paid by hand', () => {
       expect(mount.querySelector('#change-payment-amount')).toBeNull();
       expect(mount.querySelector('[role="dialog"]')!.textContent).toContain('Set to unpaid');
     });
-  });
-
-  it('shows no totals and exports nothing while an older server still counts comps as money', async () => {
-    const rows = [{ ...golfer, payment_status: 'paid', payment_method: 'comp', booked_amount_cents: 15_000 }];
-    await open(rows, undefined, [], { revenue: 15_000 });
-    expect(mount.textContent).toContain('Revenue—');
-    expect(mount.textContent).toContain('the payment totals aren’t ready');
-    await press(/^summary/i);
-    expect([...mount.querySelectorAll('button')].find((b) => /export csv/i.test(b.textContent ?? ''))!.disabled).toBe(true);
-  });
-
-  it('shows the totals once the server says how many comps there are', async () => {
-    await open([{ ...golfer, payment_status: 'paid', payment_method: 'comp', booked_amount_cents: 0 }], undefined, [], { revenue: 0, comp: 1 });
-    expect(mount.textContent).toContain('Revenue$0.00');
   });
 
   it('makes up no price for an entry nobody knows the price of', async () => {
