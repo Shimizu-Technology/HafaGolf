@@ -73,7 +73,7 @@
                     <table role="presentation" cellspacing="0" cellpadding="0">
                       <tr>
                         <td style="padding: 5px 0; color: #718096; font-size: 14px; width: 100px;">Date:</td>
-                        <td style="padding: 5px 0; color: #2d3748; font-size: 14px; font-weight: 500;"><%= @tournament&.date_text(@tournament.event_date) || 'TBA' %></td>
+                        <td style="padding: 5px 0; color: #2d3748; font-size: 14px; font-weight: 500;"><%= @tournament&.date_text(@tournament.written_event_date) || 'TBA' %></td>
                       </tr>
                       <tr>
                         <td style="padding: 5px 0; color: #718096; font-size: 14px;">Location:</td>
