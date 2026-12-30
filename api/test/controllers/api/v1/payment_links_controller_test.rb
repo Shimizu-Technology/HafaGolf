@@ -47,6 +47,16 @@ class Api::V1::PaymentLinksControllerTest < ActionDispatch::IntegrationTest
     assert_equal tournament.entry_fee, json["entry_fee_cents"]
   end
 
+  test "show says when the event's date or price is not confirmed" do
+    golfer = golfers(:confirmed_unpaid)
+    golfer.generate_payment_token!
+    golfer.tournament.update!(status: "closed", registration_open: false, config: { "tentative_date" => true })
+
+    get "/api/v1/payment_links/#{golfer.payment_token}"
+    assert_response :success
+    assert_equal ["closed", true, false], response.parsed_body["tournament"].values_at("status", "tentative_date", "tentative_price")
+  end
+
   # ==================
   # POST /api/v1/payment_links/:token/checkout (public)
   # ==================

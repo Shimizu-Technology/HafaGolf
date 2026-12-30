@@ -7,7 +7,7 @@
     'TBA'
   end
   brand = @primary_color || '#0f766e'
-  amount_due = "$#{sprintf('%.2f', @amount_due)}" if @amount_due
+  amount_due = amount_due_text(@amount_due, @golfer) if @amount_due
 %>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
   <tr>
@@ -110,7 +110,7 @@
                   <table role="presentation" cellspacing="0" cellpadding="0" width="100%">
                     <tr>
                       <td style="padding: 4px 0; color: #6b7280; font-size: 13px; width: 90px;">Date</td>
-                      <td style="padding: 4px 0; color: #111827; font-size: 13px; font-weight: 500;"><%= formatted_date %></td>
+                      <td style="padding: 4px 0; color: #111827; font-size: 13px; font-weight: 500;"><%= @tournament.date_text(formatted_date) %></td>
                     </tr>
                     <tr>
                       <td style="padding: 4px 0; color: #6b7280; font-size: 13px;">Location</td>

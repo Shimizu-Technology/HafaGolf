@@ -10,9 +10,9 @@ import { siteLinks } from '../components/themes/sites/siteLinks';
 import { eventContact, orgContact } from '../components/themes/sites/siteModel';
 import { LineFooter, LinePageHeader } from '../components/themes/line/LinePrimitives';
 import { useApplyBranding } from '../utils/branding';
-import { formatEventDate } from '../utils/dates';
 import { formatUsdFromCents } from '../utils/employeePricing';
 import { getDefaultOrgSlug } from '../utils/tenant';
+import { eventDateText, isPriceTentative } from '../utils/tentativeDetails';
 
 type State = NonNullable<PaymentLink['state']> | 'missing' | 'unread' | 'settled' | 'amount';
 
@@ -157,7 +157,7 @@ export function PaymentLinkPage() {
         links={[]}
         backTo={tournament?.slug ? links.event : undefined}
         backLabel={tournament?.slug ? tournament.name : undefined}
-        eyebrow={[tournament?.event_date ? formatEventDate(tournament.event_date) : null, tournament?.location_name].filter(Boolean).join(' · ') || undefined}
+        eyebrow={[tournament && eventDateText(tournament), tournament?.location_name].filter(Boolean).join(' · ') || undefined}
         title="Payment"
         subtitle={tournament?.name}
       />
@@ -185,7 +185,9 @@ export function PaymentLinkPage() {
                 ))}
                 <div className={`flex items-baseline justify-between gap-4 ${lines.length > 1 ? 'border-t border-neutral-300 pt-3' : ''}`}>
                   <dt className="text-sm font-medium text-neutral-700">Amount to pay</dt>
-                  <dd className="text-xl font-bold">{amount}</dd>
+                  <dd className="text-right text-xl font-bold">
+                    {amount}{tournament && !free && isPriceTentative(tournament) && <span className="text-base font-normal text-neutral-700"> (tentative)</span>}
+                  </dd>
                 </div>
               </dl>
             )}

@@ -61,7 +61,7 @@
                 <tr>
                   <td style="padding: 20px; text-align: center;">
                     <p style="margin: 0 0 5px 0; color: #92400e; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Amount Due</p>
-                    <p style="margin: 0; color: #92400e; font-size: 28px; font-weight: bold;">$<%= sprintf('%.2f', @entry_fee) %></p>
+                    <p style="margin: 0; color: #92400e; font-size: 28px; font-weight: bold;"><%= large_amount_due(@entry_fee, @golfer) %></p>
                     <% if @is_employee %>
                       <p style="margin: 8px 0 0 0; color: #92400e; font-size: 12px;">(Employee Rate)</p>
                     <% end %>

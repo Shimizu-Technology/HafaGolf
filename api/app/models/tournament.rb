@@ -401,6 +401,27 @@ class Tournament < ApplicationRecord
     tentative_date || tentative_price
   end
 
+  # The event's day as emails write it: "May 15, 2027". One saved in words stays as it is, because a guess could be
+  # another day: Date.parse reads "To be decided" as December 1.
+  def written_event_date
+    event_date.to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? Date.iso8601(event_date).strftime("%B %-d, %Y") : event_date
+  rescue Date::Error
+    event_date
+  end
+
+  # For emails and texts: a date or a price as written, with "(tentative)" after it until the organizer confirms it.
+  # The same words and the same rule as the public pages (web/src/utils/tentativeDetails.ts).
+  def date_text(written)
+    tentative_date && event_date.present? && !details_settled? ? "#{written} (tentative)" : written
+  end
+
+  def price_text(written)
+    tentative_price && !details_settled? ? "#{written} (tentative)" : written
+  end
+
+  # Once play starts, the day and the price are what they are.
+  def details_settled? = in_progress? || completed? || archived?
+
   # Why online registration can't open, in words for the organizer. Nil when nothing is tentative.
   def tentative_details_message
     return unless tentative_details?
