@@ -43,7 +43,7 @@ module Api
       end
 
       def registration_payment_row(golfer)
-        amount_cents = registration_amount_cents(golfer)
+        amount_cents = golfer.booked_amount_cents
         {
           id: golfer.id,
           type: "registration",
@@ -305,13 +305,6 @@ module Api
           reference: row[:receipt_number],
           notes: row[:refund_reason]
         }
-      end
-
-      def registration_amount_cents(golfer)
-        return golfer.payment_amount_cents.to_i if golfer.payment_amount_cents.present?
-        return golfer.tournament.entry_fee.to_i if golfer.payment_status == "paid"
-
-        0
       end
 
       def payment_method_label(method)

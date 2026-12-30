@@ -551,7 +551,6 @@ module Api
                                 "tournaments.*",
                                 "SUM(CASE WHEN golfers.registration_status = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count",
                                 "SUM(CASE WHEN golfers.registration_status = 'confirmed' AND golfers.payment_status != 'paid' AND COALESCE(golfers.payment_type, '') != 'sponsor' THEN 1 ELSE 0 END) AS pending_count",
-                                "SUM(CASE WHEN golfers.registration_status = 'confirmed' AND golfers.payment_status = 'paid' AND COALESCE(golfers.payment_type, '') != 'sponsor' THEN 1 ELSE 0 END) AS paying_count",
                                 "(SELECT COALESCE(SUM(sponsors.slot_count), 0) / 2 FROM sponsors WHERE sponsors.tournament_id = tournaments.id AND sponsors.active = true) AS sponsor_teams_count"
                               )
                               .group("tournaments.id")
@@ -559,7 +558,9 @@ module Api
                               .to_a
 
         tournament_ids = loaded.map(&:id)
-        bridged_golfer_ids_by_tournament = Golfer.where(tournament_id: tournament_ids).pluck(:tournament_id, :id).group_by(&:first).transform_values { |pairs| pairs.map(&:last).to_set }
+        golfer_rows = Golfer.where(tournament_id: tournament_ids).pluck(:tournament_id, :id, :registration_status, :payment_status, :payment_type, :payment_amount_cents)
+        bridged_golfer_ids_by_tournament = golfer_rows.group_by(&:first).transform_values { |rows| rows.to_set(&:second) }
+        paid_golfer_rows_by_tournament = golfer_rows.select { |(_, _, entered, paid, _, _)| entered == "confirmed" && paid == "paid" }.group_by(&:first)
         reg_rows_by_tournament = Registration.where(tournament_id: tournament_ids, registration_status: "confirmed")
                                              .pluck(:tournament_id, :golfer_id, :payment_status, :payment_type, :payment_amount_cents)
                                              .group_by(&:first)
@@ -572,9 +573,9 @@ module Api
           confirmed_count = capacity_summary[:confirmed_units].to_i
           reg_pending = standalone_regs.count { |(_, _, ps, pt, _)| ps != "paid" && pt.to_s != "sponsor" }
           pending_count = t.read_attribute(:pending_count).to_i + reg_pending
-          paying_count = t.read_attribute(:paying_count).to_i
-          reg_paid_revenue = standalone_regs.sum { |(_, _, ps, pt, amt)| (ps == "paid" && pt.to_s != "sponsor") ? amt.to_i : 0 }
-          tournament_revenue = (paying_count * (t.entry_fee || 0)) + reg_paid_revenue
+          paid_rows = paid_golfer_rows_by_tournament.fetch(t.id, []).map { |(_, _, _, _, type, cents)| [type, cents] } +
+                      standalone_regs.filter_map { |(_, _, paid, type, cents)| [type, cents] if paid == "paid" }
+          tournament_revenue = paid_rows.sum { |type, cents| PaidAmount.booked(amount_cents: cents, payment_status: "paid", payment_type: type, entry_fee: t.entry_fee) }
           sponsor_teams = t.read_attribute(:sponsor_teams_count).to_i
 
           row = {
@@ -595,6 +596,7 @@ module Api
             capacity: t.max_capacity,
             sponsor_reserved_teams: sponsor_teams,
             walkin_fee: t.walkin_fee,
+            walk_in_price_cents: t.walk_in_price_cents,
             swipe_simple_url: t.swipe_simple_url,
             walkin_swipe_simple_url: t.walkin_swipe_simple_url,
             entry_fee_display: t.entry_fee_display,
@@ -686,7 +688,7 @@ module Api
           public_at_capacity: tournament.public_at_capacity?
         }
         if can_view_finances
-          stats[:revenue] = golfers.count { |g| g.payment_status == 'paid' && g.payment_type != 'sponsor' } * (tournament.entry_fee || 0)
+          stats[:revenue] = golfers.select { |g| g.payment_status == 'paid' }.sum(&:booked_amount_cents)
         end
 
         golfer_fields = [
@@ -718,8 +720,11 @@ module Api
             )
             if can_view_finances
               row["add_ons_total_cents"] = g.add_ons_total_cents
-              row["amount_due_cents"] = g.amount_due_cents
+              row["booked_amount_cents"] = g.booked_amount_cents
             end
+            # Whoever takes the money at the door has to know how much. What was paid is only for people who see the finances.
+            # The key is always there: a page that doesn't find it is talking to an older API and asks for the amount.
+            row["amount_due_cents"] = can_view_finances || g.payment_status != 'paid' ? g.amount_due_cents : nil
             row
           },
           stats: stats
@@ -800,9 +805,16 @@ module Api
 
         tournament = organization.tournaments.find_by!(slug: params[:tournament_slug])
         golfer = tournament.golfers.build(golfer_params)
-        golfer.keep_accepted_amount
+        golfer.payment_amount_cents = tournament.walk_in_price_cents if golfer.payment_type == 'walk_in'
+        golfer.record_accepted_amount(typed_amount_cents)
+        if golfer.payment_status == 'paid'
+          golfer.assign_attributes(paid_at: Time.current, payment_verified_at: Time.current, payment_verified_by_id: current_admin&.id,
+                                   payment_verified_by_name: current_admin&.name || current_admin&.email,
+                                   payment_notes: params[:payment_notes].presence)
+        end
 
         if golfer.save
+          finish_paid_entry(golfer)
           render json: {
             golfer: golfer.as_json(
               only: [:id, :name, :email, :phone, :company, :registration_status,
@@ -828,7 +840,7 @@ module Api
         golfer = tournament.golfers.find(params[:golfer_id])
 
         golfer.assign_attributes(golfer_params)
-        golfer.keep_accepted_amount
+        golfer.record_accepted_amount
         if golfer.save
           render json: {
             golfer: golfer_response(golfer),
@@ -977,7 +989,7 @@ module Api
             old_group = golfer.group
             golfer.clear_group_assignment! if old_group.present?
 
-            refund_amount = params[:refund_amount_cents] || golfer.payment_amount_cents || golfer.tournament&.entry_fee
+            refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
 
             golfer.update!(
               registration_status: 'cancelled',
@@ -1308,6 +1320,21 @@ module Api
           invitation_pending: user.clerk_id&.start_with?('pending_') || false,
           created_at: membership.created_at
         }
+      end
+
+      # An entry added as already paid gets the same record and tickets as one marked paid later.
+      def finish_paid_entry(golfer)
+        return unless golfer.payment_status == 'paid'
+
+        ActivityLog.log(
+          admin: current_admin, action: 'payment_marked', target: golfer,
+          details: "Added #{golfer.name} as paid (#{golfer.payment_method.presence || 'no method given'})",
+          metadata: { payment_method: golfer.payment_method, payment_amount_cents: golfer.payment_amount_cents }
+        )
+        golfer.create_raffle_tickets!
+        golfer.create_purchased_raffle_tickets!
+      rescue StandardError => e
+        Rails.logger.warn("Failed to finish a new paid entry: #{e.message}")
       end
 
       def golfer_response(golfer)

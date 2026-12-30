@@ -154,6 +154,7 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
           is_team_captain: true,
           waiver_accepted_at: new Date().toISOString(),
         },
+        payment_notes: isPaid ? `Marked paid on registration (${formData.payment_method})` : undefined,
       };
 
       const response = await fetch(endpoint, {
@@ -191,6 +192,7 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
           toast.success(`${formData.name} added! Payment link could not be sent — you can resend from their details.`);
         }
       } else if (isPaid && golferId) {
+        // The new API has saved the payment by now and leaves it alone here. An older one saves its details only on this call.
         try {
           await fetch(
             `${import.meta.env.VITE_API_URL}/api/v1/golfers/${golferId}/mark_paid`,

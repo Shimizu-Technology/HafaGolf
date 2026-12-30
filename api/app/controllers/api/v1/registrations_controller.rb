@@ -288,14 +288,10 @@ module Api
         ActiveRecord::Base.transaction(requires_new: true) do
           target_group.lock! if target_group
           @registration.lock!
-          updated = @registration.update(permitted)
+          @registration.assign_attributes(permitted)
+          @registration.record_accepted_amount
+          updated = @registration.save
           raise ActiveRecord::Rollback unless updated
-
-          # Marking it paid here accepts what it owes now, so that is saved with the payment.
-          if @registration.saved_change_to_payment_status? && @registration.payment_status == "paid" &&
-             @registration.payment_amount_cents.nil? && !@registration.sponsored?
-            @registration.update!(payment_amount_cents: @registration.amount_due_cents)
-          end
 
           if @registration.registration_status == "cancelled"
             @registration.release_claimed_employee_numbers!
@@ -320,22 +316,7 @@ module Api
 
       # POST /api/v1/registrations/:id/verify_payment
       def verify_payment
-        amount_cents = nil
-        if params.key?(:payment_amount_cents) && params[:payment_amount_cents].present?
-          raw_amount = params[:payment_amount_cents]
-          parsed = begin
-            Integer(raw_amount.to_s.strip, 10)
-          rescue ArgumentError, TypeError
-            nil
-          end
-
-          if parsed.nil? || parsed.negative?
-            render json: { errors: ["payment_amount_cents must be a non-negative integer"] }, status: :unprocessable_entity
-            return
-          end
-          amount_cents = parsed
-        end
-
+        amount_cents = typed_amount_cents
         verified_now = false
 
         ActiveRecord::Base.transaction(requires_new: true) do
@@ -490,8 +471,7 @@ module Api
           return
         end
 
-        gross = @registration.payment_amount_cents.to_i
-        gross = @registration.expected_entry_fee_cents + @registration.add_ons_total_cents if gross <= 0
+        gross = @registration.payment_amount_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents)
         remaining = [gross - @registration.refund_amount_cents.to_i, 0].max
 
         unless @registration.payment_status == "paid" && remaining.positive?

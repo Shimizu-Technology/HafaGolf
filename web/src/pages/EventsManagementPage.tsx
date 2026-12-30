@@ -66,7 +66,7 @@ export const EventsManagementPage: React.FC = () => {
         0
       ),
       total_revenue: tournaments.reduce(
-        (sum, tournament) => sum + (tournament.revenue ?? tournament.paid_count * Math.round((tournament.entry_fee_dollars || 0) * 100)),
+        (sum, tournament) => sum + (tournament.revenue ?? 0),
         0
       ),
     }),
@@ -388,7 +388,7 @@ export const EventsManagementPage: React.FC = () => {
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <CreditCard className="h-4 w-4" />
-                        {formatCurrency(tournament.paid_count * Math.round((tournament.entry_fee_dollars || 0) * 100))}
+                        {formatCurrency(tournament.revenue ?? 0)}
                       </span>
                     </div>
                   </div>

@@ -34,6 +34,7 @@ import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
 import { isFeatureEnabled } from '../utils/features';
+import { amountShown, amountToSend, paidMessage, refusalReason, type TypedAmount } from '../utils/paidAmount';
 import {
   ALPHA_LANES,
   type AlphaLane,
@@ -105,7 +106,7 @@ export const OrgCheckInPage: React.FC = () => {
   const [promotingGolfer, setPromotingGolfer] = useState<ApiGolfer | null>(null);
   const [promoteMarkPaid, setPromoteMarkPaid] = useState(true);
   const [promoteMethod, setPromoteMethod] = useState('cash');
-  const [promoteAmountDollars, setPromoteAmountDollars] = useState('');
+  const [promoteAmount, setPromoteAmount] = useState<TypedAmount>(null);
   const [promoteReceipt, setPromoteReceipt] = useState('');
   const [promoteNotes, setPromoteNotes] = useState('');
   const [submittingPromote, setSubmittingPromote] = useState(false);
@@ -394,18 +395,10 @@ export const OrgCheckInPage: React.FC = () => {
   }, [queueBaseGolfers, alphaLanesEnabled, activeLane, searchTerm]);
 
   const openPromoteModal = (golfer: ApiGolfer) => {
-    const defaultCents =
-      golfer.amount_due_cents ??
-      golfer.expected_entry_fee_cents ??
-      golfer.payment_amount_cents ??
-      (golfer.is_employee && typeof tournament?.employee_entry_fee === 'number'
-        ? tournament.employee_entry_fee
-        : tournament?.entry_fee ?? 0);
-
     setPromotingGolfer(golfer);
     setPromoteMarkPaid(golfer.payment_status !== 'paid');
     setPromoteMethod('cash');
-    setPromoteAmountDollars((defaultCents / 100).toFixed(2));
+    setPromoteAmount(null);
     setPromoteReceipt('');
     setPromoteNotes('');
   };
@@ -426,13 +419,13 @@ export const OrgCheckInPage: React.FC = () => {
     };
 
     if (shouldRecordPayment) {
-      const parsedDollars = Number(promoteAmountDollars);
-      if (Number.isNaN(parsedDollars) || parsedDollars < 0) {
-        toast.error('Enter a valid non-negative payment amount');
+      const { cents, problem } = amountToSend(promoteAmount, promotingGolfer.amount_due_cents);
+      if (problem) {
+        toast.error(problem);
         return;
       }
       payload.payment_method = promoteMethod;
-      payload.payment_amount_cents = Math.round(parsedDollars * 100);
+      payload.payment_amount_cents = cents;
       if (promoteReceipt.trim()) payload.receipt_number = promoteReceipt.trim();
       if (promoteNotes.trim()) payload.payment_notes = promoteNotes.trim();
     }
@@ -452,13 +445,13 @@ export const OrgCheckInPage: React.FC = () => {
       );
 
       if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || errData.errors?.[0] || 'Failed to promote and check in');
+        throw new Error(refusalReason(await response.json().catch(() => null), 'Failed to promote and check in'));
       }
 
+      const answer = await response.json().catch(() => null);
       toast.success(
-        promoteMarkPaid
-          ? `${promotingGolfer.name} promoted, marked paid, and checked in!`
+        shouldRecordPayment
+          ? `${paidMessage(promotingGolfer.name, answer)}. Promoted and checked in.`
           : `${promotingGolfer.name} promoted and checked in!`,
         { duration: 2500 }
       );
@@ -1749,13 +1742,12 @@ export const OrgCheckInPage: React.FC = () => {
                       </label>
                       <input
                         id="promote-payment-amount"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={promoteAmountDollars}
-                        onChange={(e) => setPromoteAmountDollars(e.target.value)}
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={amountShown(promoteAmount, promotingGolfer.amount_due_cents)}
+                        onChange={(e) => setPromoteAmount(e.target.value)}
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-gray-900 text-sm focus:ring-2 focus:ring-purple-500"
-                        required
                       />
                     </div>
                   </div>

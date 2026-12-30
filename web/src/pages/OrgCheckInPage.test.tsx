@@ -209,4 +209,49 @@ describe('admin check-in organization and refresh', () => {
     expect(checkInBtn?.className).toContain('min-h-[44px]');
     expect(checkInBtn?.className).not.toContain('hidden');
   });
+
+  it.each([
+    ['leaves the amount to the server when nobody typed one', 12_500, null, undefined, 1],
+    ['leaves a saved $0 to the server too', 0, null, undefined, 1],
+    ['sends the amount the organizer typed', 12_500, '40', 4_000, 1],
+    ['asks for the amount when an older API sent no total', undefined, null, undefined, 0],
+    ['refuses a negative amount', 12_500, '-1', undefined, 0],
+  ])('taking someone off the waitlist %s', async (_, owed, typed, cents, calls) => {
+    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+    vi.spyOn(toast, 'success').mockReturnValue('');
+    const waiting = { ...golfer, registration_status: 'waitlist', payment_status: 'unpaid', expected_entry_fee_cents: 30_000, amount_due_cents: owed } as Golfer;
+    const sent: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/registrations?')) return Response.json({ registrations: [] });
+      if (url.endsWith('/promote_and_checkin')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return Response.json({ booked_amount_cents: 10_000 });
+      }
+      return detail('Spring Open', [waiting]);
+    }));
+    await render();
+    const press = async (label: RegExp) => {
+      const found = [...mount.querySelectorAll('button')].reverse().find((b) => label.test(b.textContent ?? ''));
+      await act(async () => found!.click());
+    };
+    await press(/^waitlist/i);
+    await press(/promote/i);
+    const box = mount.querySelector<HTMLInputElement>('#promote-payment-amount')!;
+    expect(box.value).toBe(owed === undefined ? '' : (owed / 100).toFixed(2));
+    if (typed !== null) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, typed);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await act(async () => box.closest('form')!.requestSubmit());
+    expect(sent).toHaveLength(calls);
+    if (calls) {
+      expect(sent[0]).toMatchObject({ mark_paid: true, payment_method: 'cash' });
+      expect(sent[0].payment_amount_cents).toBe(cents);
+      expect(toast.success).toHaveBeenCalledWith('Player One marked as paid: $100. Promoted and checked in.', expect.anything());
+    } else {
+      expect(toastError).toHaveBeenCalled();
+    }
+  });
 });

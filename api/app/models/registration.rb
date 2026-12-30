@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Registration < ApplicationRecord
+  include PaidAmount
+
   SOURCES = %w[public admin sponsor walk_in].freeze
   STATUSES = %w[confirmed waitlist pending cancelled].freeze
   PAYMENT_TYPES = %w[stripe pay_on_day swipe_simple walk_in sponsor offline comp].freeze
@@ -199,19 +201,15 @@ class Registration < ApplicationRecord
   end
 
   def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil)
-    attrs = {
-      payment_status: "paid",
+    accept_payment!(
+      typed_cents: amount_cents,
       paid_at: paid_at || Time.current,
       payment_method: method.presence || payment_method,
       payment_notes: notes.presence || payment_notes,
       payment_verified_by_id: admin&.id,
       payment_verified_by_name: admin&.name || admin&.email,
       payment_verified_at: Time.current
-    }
-    attrs[:registration_status] = "confirmed" if registration_status == "pending"
-    attrs[:payment_amount_cents] = amount_cents || amount_due_cents
-
-    update!(attrs)
+    )
   end
 
   def cancel!(admin: nil, reason: nil)

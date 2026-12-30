@@ -32,6 +32,7 @@ import {
 import { useGolferChannel } from '../hooks/useGolferChannel';
 import { useTournament } from '../contexts';
 import { formatDate, formatDateTime, formatShortDate } from '../utils/dates';
+import { bookedCents } from '../utils/paidAmount';
 
 type ReportTab = 'registrations' | 'checkin' | 'payments' | 'payouts' | 'groups' | 'contacts';
 type PaymentReportSection = 'registrations' | 'sponsors' | 'raffle' | 'included' | 'ledger';
@@ -46,6 +47,8 @@ const formatCents = (cents?: number | null) => `$${((cents || 0) / 100).toLocale
 
 const formatReportDate = (value?: string | null) => (value ? formatShortDate(value) : '');
 const formatReportDateTime = (value?: string | null) => (value ? formatDateTime(value) : '');
+
+const bookedText = (g: Golfer) => `$${(bookedCents(g) / 100).toFixed(2)}`;
 
 export function ReportsPage() {
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
@@ -168,16 +171,16 @@ export function ReportsPage() {
   );
 
   const paymentStats = useMemo(() => {
-    const totalAmount = allPaidConfirmed.reduce((s, g) => s + (g.payment_amount_cents || 0), 0);
+    const totalAmount = allPaidConfirmed.reduce((s, g) => s + bookedCents(g), 0);
     const prePaid = allPaidConfirmed.filter((g) => g.payment_timing === 'pre_paid');
     const dayOf = allPaidConfirmed.filter((g) => g.payment_timing === 'day_of');
     return {
       totalPaid: allPaidConfirmed.length,
       totalAmount: totalAmount / 100,
       prePaid: prePaid.length,
-      prePaidAmount: prePaid.reduce((s, g) => s + (g.payment_amount_cents || 0), 0) / 100,
+      prePaidAmount: prePaid.reduce((s, g) => s + bookedCents(g), 0) / 100,
       dayOf: dayOf.length,
-      dayOfAmount: dayOf.reduce((s, g) => s + (g.payment_amount_cents || 0), 0) / 100,
+      dayOfAmount: dayOf.reduce((s, g) => s + bookedCents(g), 0) / 100,
       unpaid: golfers.filter((g) => g.registration_status === 'confirmed' && g.payment_status !== 'paid').length,
     };
   }, [allPaidConfirmed, golfers]);
@@ -293,7 +296,7 @@ export function ReportsPage() {
           Timing: g.payment_timing || '',
           Method: g.payment_channel || g.payment_type || '',
           'Paid At': g.paid_at ? formatShortDate(g.paid_at) : '',
-          Amount: g.payment_amount_cents ? `$${(g.payment_amount_cents / 100).toFixed(2)}` : '',
+          Amount: bookedText(g),
         }));
         const unpaidData = unpaidGolfers.map((g) => ({
           'Player 1': g.name,
@@ -886,7 +889,7 @@ function PaymentsTab({ paid, unpaid, report, stats, timingFilter, channelFilter,
                 {g.partner_name && <span className="text-gray-400 font-normal"> &amp; {g.partner_name}</span>}
               </span>
               <span className="text-xs font-medium text-green-700">
-                {g.payment_amount_cents ? `$${(g.payment_amount_cents / 100).toFixed(2)}` : ''}
+                {bookedText(g)}
               </span>
             </div>
             <div className="text-xs text-gray-400 mt-0.5">
@@ -926,7 +929,7 @@ function PaymentsTab({ paid, unpaid, report, stats, timingFilter, channelFilter,
                   {g.paid_at ? formatDate(g.paid_at) : '-'}
                 </td>
                 <td className="px-4 py-2.5 text-right font-medium text-gray-900">
-                  {g.payment_amount_cents ? `$${(g.payment_amount_cents / 100).toFixed(2)}` : '-'}
+                  {bookedText(g)}
                 </td>
               </tr>
             ))}

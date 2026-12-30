@@ -512,8 +512,10 @@ export interface Golfer {
   employee_number: string | null;
   employee_number_record_id?: number | null;
   expected_entry_fee_cents?: number | null;
-  /** The agreed total, extras included. Only sent to people who can see finances. */
-  amount_due_cents?: number;
+  /** What the entry owes, extras included. Null when it is paid and the reader can't see finances. An older API doesn't send it. */
+  amount_due_cents?: number | null;
+  /** What every report counts for a paid entry. */
+  booked_amount_cents?: number;
   // Payment link
   payment_token: string | null;
   // Sponsor fields

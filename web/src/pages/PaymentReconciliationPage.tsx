@@ -20,6 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
+import { amountShown, amountToSend, bookedCents, paidMessage, refusalReason, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -40,8 +41,9 @@ interface Golfer {
   payment_type: string | null;
   payment_notes: string | null;
   payment_amount_cents: number | null;
+  booked_amount_cents?: number;
   /** The agreed total, extras included. An older API doesn't send it. */
-  amount_due_cents?: number;
+  amount_due_cents?: number | null;
   receipt_number: string | null;
   notes: string | null;
   checked_in_at: string | null;
@@ -116,13 +118,17 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
   const [method, setMethod] = useState<PaymentMethod>('swipesimple');
   const [checkNumber, setCheckNumber] = useState('');
   const [dateReceived, setDateReceived] = useState('');
-  const [amount, setAmount] = useState(
-    golfer.amount_due_cents === undefined ? '' : (golfer.amount_due_cents / 100).toFixed(2)
-  );
+  const [amount, setAmount] = useState<TypedAmount>(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
+    const { cents, problem } = amountToSend(amount, golfer.amount_due_cents);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+
     setSubmitting(true);
     try {
       let finalNotes = notes;
@@ -139,9 +145,10 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
         payment_method: method,
         payment_notes: finalNotes,
         receipt_number: method === 'check' ? checkNumber : '',
-        // Left empty, the server saves the agreed total.
-        payment_amount_cents: amount.trim() ? Math.round(parseFloat(amount) * 100) : undefined,
+        payment_amount_cents: cents,
       });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The payment was not saved. Try again.');
     } finally {
       setSubmitting(false);
     }
@@ -191,10 +198,10 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
             </label>
             <input
               id="mark-paid-amount"
-              type="number"
-              min="0"
-              step="0.01"
-              value={amount}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amountShown(amount, golfer.amount_due_cents)}
               onChange={(e) => setAmount(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
@@ -359,9 +366,10 @@ export const PaymentReconciliationPage: React.FC = () => {
       }
     );
 
-    if (!response.ok) throw new Error('Failed to update payment');
+    const answer = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(refusalReason(answer, 'The payment was not saved. Try again.'));
 
-    toast.success(`${golfer.name} marked as paid`);
+    toast.success(paidMessage(golfer.name, answer));
     setMarkingPaid(null);
     await fetchData();
   };
@@ -373,9 +381,15 @@ export const PaymentReconciliationPage: React.FC = () => {
   const paidGolfers = golfers.filter((g) => g.payment_status === 'paid');
   const walkinGolfers = golfers.filter((g) => g.payment_type === 'walk_in');
   const totalRevenue = paidGolfers.reduce(
-    (sum, g) => sum + (g.payment_amount_cents || entryFee),
+    (sum, g) => sum + bookedCents(g, entryFee),
     0
   );
+
+  // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows the price saved for them, if any.
+  const csvAmount = (g: Golfer) => {
+    const cents = g.payment_status === 'paid' ? bookedCents(g, entryFee) : g.payment_amount_cents;
+    return cents == null ? '' : (cents / 100).toFixed(2);
+  };
 
   const handleExportCSV = () => {
     const headers = ['Name', 'Partner', 'Email', 'Phone', 'Payment Status', 'Payment Method', 'Amount', 'Paid At', 'Registered At'];
@@ -386,7 +400,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       g.phone,
       g.payment_status,
       g.payment_method || '',
-      g.payment_amount_cents ? (g.payment_amount_cents / 100).toFixed(2) : '',
+      csvAmount(g),
       g.paid_at || '',
       g.created_at,
     ]);
@@ -624,9 +638,7 @@ export const PaymentReconciliationPage: React.FC = () => {
                             {getPaymentBadge(golfer.payment_type === 'sponsor' ? 'sponsor' : golfer.payment_method)}
                           </td>
                           <td className="px-6 py-4 text-sm font-medium text-gray-900">
-                            {golfer.payment_amount_cents
-                              ? formatCurrency(golfer.payment_amount_cents)
-                              : formatCurrency(entryFee)}
+                            {formatCurrency(bookedCents(golfer, entryFee))}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-500">
                             {golfer.receipt_number || '--'}

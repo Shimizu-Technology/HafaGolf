@@ -11,6 +11,7 @@ module Api
       rescue_from ActiveRecord::RecordInvalid, with: :record_invalid
       rescue_from ActionController::ParameterMissing, with: :parameter_missing
       rescue_from ArgumentError, with: :bad_request_error
+      rescue_from PaidAmount::Invalid, with: :amount_not_accepted
 
       private
 
@@ -71,6 +72,15 @@ module Api
           status: :bad_request,
           code: 'BAD_REQUEST'
         )
+      end
+
+      # The amount an organizer typed. Every way to mark an entry paid by hand reads it here.
+      def typed_amount_cents
+        PaidAmount.typed(params[:payment_amount_cents])
+      end
+
+      def amount_not_accepted(exception)
+        render json: { error: exception.message, errors: [exception.message], code: "invalid_amount" }, status: :unprocessable_entity
       end
 
       def internal_server_error(exception)

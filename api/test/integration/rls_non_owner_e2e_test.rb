@@ -109,6 +109,7 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
 
       ActivityLog.where(tournament_id: t_ids).delete_all if t_ids.any?
       ActivityLog.where(organization_id: o_ids).delete_all if o_ids.any?
+      OrganizationPaymentConfig.where(organization_id: o_ids).delete_all if o_ids.any?
       Donation.where(tournament_id: t_ids).delete_all if t_ids.any?
       SponsorSlot.where(sponsor_id: Sponsor.where(tournament_id: t_ids).select(:id)).delete_all if t_ids.any?
       Sponsor.where(tournament_id: t_ids).delete_all if t_ids.any?
@@ -217,16 +218,37 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
       assert_equal "1× Mulligan", JSON.parse(response.body).dig("registration", "add_ons_summary")
 
       # A started checkout is asked about with this organization's own settings, read inside its scope.
-      # There is no processor to ask here, so payment is not offered.
+      # Without them there is no processor to ask, so payment is not offered.
       TenantContext.with_organization(@org_a) { Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_started") }
-      post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
-      assert_equal "checking", JSON.parse(response.body)["state"]
+      assert_equal "checking", resumed_state(path, token)
+
+      TenantContext.with_organization(@org_a) do
+        OrganizationPaymentConfig.create!(organization: @org_a, payment_mode: "client_processor", processor_provider: "stripe", test_mode: false,
+                                          encrypted_public_key: "pk_live_rls_a", encrypted_secret_key: "sk_live_rls_a", encrypted_webhook_secret: "whsec_rls_a")
+      end
+      assert_equal "unpaid", resumed_state(path, token, checkout: ["open", "unpaid"])
+      assert_equal "checking", resumed_state(path, token, checkout: ["complete", "paid"])
 
       post "/api/v1/tournaments/#{@tournament_b.id}/registrations/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
       assert_response :not_found
       post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
       assert_response :not_found
     end
+  end
+
+  # What the reload says. `checkout` is what the stubbed processor answers, and only to this organization's key.
+  def resumed_state(path, token, checkout: nil)
+    original = Stripe::Checkout::Session.method(:retrieve)
+    Stripe::Checkout::Session.define_singleton_method(:retrieve) do |id, opts = {}|
+      raise Stripe::AuthenticationError, "not this organization's key" unless checkout && opts[:api_key] == "sk_live_rls_a"
+
+      Struct.new(:id, :status, :payment_status).new(id, *checkout)
+    end
+    post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
+    assert_response :success, response.body
+    JSON.parse(response.body)["state"]
+  ensure
+    Stripe::Checkout::Session.define_singleton_method(:retrieve, original)
   end
 
   test "refund endpoints and sponsor tier fallback execute cleanly under non-owner RLS while blocking cross-org admins" do

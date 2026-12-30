@@ -143,7 +143,7 @@ module Api
           return
         end
 
-        entry_fee = tournament.entry_fee || 12500
+        entry_fee = tournament.entry_fee.to_i
 
         if adapter.test_mode?
           return handle_test_mode_embedded(golfer_data, tournament)
@@ -837,7 +837,7 @@ module Api
 
       def handle_test_mode_embedded(golfer_data, tournament)
         test_session_id = "test_embedded_#{SecureRandom.hex(16)}"
-        entry_fee = tournament.entry_fee || 12500
+        entry_fee = tournament.entry_fee.to_i
 
         Rails.cache.write(
           "test_embedded_#{test_session_id}",

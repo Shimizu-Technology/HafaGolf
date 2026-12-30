@@ -1,4 +1,6 @@
 class Golfer < ApplicationRecord
+  include PaidAmount
+
   attr_accessor :historical_import
 
   belongs_to :tournament
@@ -213,18 +215,15 @@ class Golfer < ApplicationRecord
   end
 
   def verify_payment!(admin:, method: nil, notes: nil)
-    attrs = paid_registration_attributes(
-      payment_status: 'paid',
+    accept_payment!(
+      validate: false,
       paid_at: Time.current,
-      payment_amount_cents: accepted_amount_cents,
       payment_method: method,
       payment_notes: notes,
       payment_verified_by_id: admin.id,
       payment_verified_by_name: admin.name || admin.email,
       payment_verified_at: Time.current
     )
-    assign_attributes(attrs)
-    save!(validate: false)
   end
 
   def add_ons_total_cents
@@ -263,13 +262,14 @@ class Golfer < ApplicationRecord
     name.split.last
   end
 
-  def expected_entry_fee_cents(fallback: 12500)
+  # An event without a fee is shown as Free, so it costs nothing.
+  def expected_entry_fee_cents
     if is_employee? &&
        tournament&.employee_entry_fee.present? &&
        Features.for(tournament.organization, tournament).enabled?(:employee_pricing)
       tournament.employee_entry_fee
     else
-      tournament&.entry_fee || fallback
+      tournament&.entry_fee.to_i
     end
   end
 
@@ -289,21 +289,6 @@ class Golfer < ApplicationRecord
     PriceLines.for(self)
   end
 
-  # What an organizer accepts when they mark this entry paid by hand and name no other amount.
-  # It is saved with the payment, so a later price edit can't change it or its receipt.
-  def accepted_amount_cents
-    return payment_amount_cents if payment_status_in_database == "paid" && payment_amount_cents
-
-    amount_due_cents
-  end
-
-  # For edits that can also mark the entry paid. Call it after assigning and before saving.
-  def keep_accepted_amount
-    return unless payment_status == "paid" && will_save_change_to_payment_status? && payment_type != "sponsor"
-
-    self.payment_amount_cents = accepted_amount_cents unless will_save_change_to_payment_amount_cents?
-  end
-
   def release_employee_number!
     record = employee_number_record || EmployeeNumber.find_by(used_by_golfer_id: id)
     if record
@@ -313,12 +298,6 @@ class Golfer < ApplicationRecord
       assign_attributes(employee_number_record_id: nil, is_employee: false)
       save!(validate: false)
     end
-  end
-
-  def paid_registration_attributes(attributes)
-    return attributes unless registration_status == "pending"
-
-    attributes.merge(registration_status: "confirmed")
   end
 
   def create_raffle_tickets!
@@ -458,8 +437,7 @@ class Golfer < ApplicationRecord
             "Refund in the original Stripe dashboard and use Mark Refunded."
     end
 
-    gross = payment_amount_cents.to_i
-    gross = tournament&.entry_fee.to_i if gross <= 0
+    gross = booked_amount_cents
     remaining = gross.positive? ? [gross - refund_amount_cents.to_i, 0].max : nil
 
     # Process the refund through Stripe OUTSIDE any DB transaction using per-request api_key

@@ -1,0 +1,344 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+# What is booked when an organizer marks an entry paid by hand and types no amount: every kind of entry, by
+# Cash, Check and Comp, and what each report then says. The rule itself is in app/models/concerns/paid_amount.rb.
+#
+# `books` is the amount, in cents, that all five totals must show.
+# `main` is what those five totals said on main (62da5a5a), where the window always sent $300:
+#   [events list, event page, Paid Teams and its CSV, payment report, settlement].
+# They were recorded by running this file on main with PAID_TABLE=record. Main was right where all five are the
+# entry's own price, and there nothing may have changed.
+class PaidAmountTableTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
+  FEE = 30_000
+  EMPLOYEE_FEE = 5_000
+  MULLIGAN = 1_000
+  METHODS = %w[cash check comp].freeze
+  REPORTS = %i[events_list event_page paid_teams payment_report settlement].freeze
+  EVEN = ->(cents) { [cents] * 5 }
+
+  TABLE = {
+    "ordinary" => { books: FEE, main: EVEN.(FEE), build: ->(t) { t.golfer } },
+    "ordinary, price saved with the entry" => { books: FEE, main: EVEN.(FEE), build: ->(t) { t.golfer(payment_amount_cents: FEE) } },
+    "imported at the event's price" => { books: FEE, main: EVEN.(FEE), build: ->(t) { t.imported(FEE, team: FEE) } },
+    "imported at $250, its team then edited to $200" => { books: 20_000, main: EVEN.(FEE), build: ->(t) { t.imported(25_000, team: 20_000) } },
+    "employee rate" => { books: EMPLOYEE_FEE, main: EVEN.(FEE), build: ->(t) { t.golfer(is_employee: true) } },
+    "employee rate and an extra" => { books: EMPLOYEE_FEE + MULLIGAN, main: EVEN.(FEE), build: ->(t) { t.golfer(is_employee: true).tap { |g| t.add_mulligan(g) } } },
+    "an extra" => { books: FEE + MULLIGAN, main: EVEN.(FEE), build: ->(t) { t.golfer.tap { |g| t.add_mulligan(g) } } },
+    "event without a fee, shown as Free" => { books: 0, main: [0, 0, FEE, FEE, FEE], fee: nil, build: ->(t) { t.golfer } },
+    "price saved as $0" => { books: 0, main: EVEN.(FEE), build: ->(t) { t.golfer(payment_amount_cents: 0) } },
+    "already paid at the event's price" => { books: FEE, main: EVEN.(FEE), paid: true, build: ->(t) { t.golfer(payment_status: "paid", payment_amount_cents: FEE) } },
+    "already paid at $275" => { books: 27_500, main: EVEN.(FEE), paid: true, build: ->(t) { t.golfer(payment_status: "paid", payment_amount_cents: 27_500) } },
+    "already paid $0" => { books: 0, main: EVEN.(FEE), paid: true, build: ->(t) { t.golfer(payment_status: "paid", payment_amount_cents: 0) } },
+    "older payment without an amount" => { books: FEE, main: EVEN.(FEE), paid: true, saved: nil, build: ->(t) { t.golfer(payment_status: "paid") } },
+    "older import without an amount, its team edited to $200" => { books: FEE, main: EVEN.(FEE), paid: true, saved: nil, build: ->(t) { t.imported(nil, team: 20_000, payment_status: "paid") } },
+    "on the waitlist" => { books: FEE, main: EVEN.(FEE), door: :check_in, build: ->(t) { t.golfer(registration_status: "waitlist") } },
+    "on the waitlist, repriced from $80 to $100 after the page was opened" => {
+      books: 10_000, main: EVEN.(FEE), door: :check_in,
+      build: ->(t) { t.imported(8_000, team: 8_000, registration_status: "waitlist").tap { |g| g.registration.update!(payment_amount_cents: 10_000) } }
+    }
+  }.freeze
+
+  def setup
+    super
+    @org = Organization.create!(name: "Paid Table Club", slug: "paid-table-#{SecureRandom.hex(4)}", settings: { "features" => { "employee_pricing" => true } })
+    OrganizationPaymentConfig.create!(organization: @org, payment_mode: "offline", processor_provider: "none")
+    authenticate_as(users(:super_admin))
+  end
+
+  TABLE.each do |kind, row|
+    test "#{kind}: Cash, Check and Comp" do
+      METHODS.each do |method|
+        case_name = "#{kind}, #{method}"
+        event(fee: row.fetch(:fee, FEE))
+        golfer = row[:build].call(self)
+        before = golfer.reload.attributes.except("updated_at")
+        logged = ActivityLog.count
+        clear_enqueued_jobs
+
+        row[:door] == :check_in ? promote(golfer, method) : mark_paid(golfer, method)
+
+        if recording?
+          puts "MAIN #{case_name}: #{totals.values.inspect}"
+          next
+        end
+
+        assert_equal EVEN.(row[:books]), totals.values, "#{case_name}: #{REPORTS.join(', ')}"
+        assert_equal ["paid", row.fetch(:saved, row[:books])], golfer.reload.values_at(:payment_status, :payment_amount_cents), case_name
+        if row[:paid]
+          assert_equal before, golfer.attributes.except("updated_at"), "#{case_name} was changed"
+          assert_equal logged, ActivityLog.count, case_name
+          assert_no_enqueued_jobs
+        end
+        # Where main was right, every report still says the same.
+        assert_equal row[:main], totals.values, case_name if row[:main] == EVEN.(row[:books])
+      end
+    end
+  end
+
+  test "one event with every kind of entry: the five totals are the same, and the sum of the rows" do
+    skip if recording?
+    rows = TABLE.reject { |_, row| row.key?(:fee) }.values
+    event(fee: FEE)
+    rows.each_with_index do |row, index|
+      golfer = row[:build].call(self)
+      method = METHODS[index % 3]
+      row[:door] == :check_in ? promote(golfer, method) : mark_paid(golfer, method)
+    end
+    # A sponsored team is paid through its sponsor, so no entry total counts it.
+    golfer(payment_type: "sponsor", payment_status: "paid")
+    assert_equal EVEN.(rows.sum { |row| row[:books] }), totals.values
+  end
+
+  # Every other way to mark an entry paid by hand uses the same rule.
+  OTHER_DOORS = {
+    "verify_payment" => ->(t, g) { t.post "/api/v1/golfers/#{g.id}/verify_payment", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json },
+    "payment_details" => ->(t, g) { t.post "/api/v1/golfers/#{g.id}/payment_details", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json },
+    "update_payment_status" => ->(t, g) { t.post "/api/v1/golfers/#{g.id}/update_payment_status", params: { payment_status: "paid" }, headers: t.auth_headers, as: :json },
+    "golfer edit" => ->(t, g) { t.patch "/api/v1/golfers/#{g.id}", params: { golfer: { payment_status: "paid" } }, headers: t.auth_headers, as: :json },
+    "event admin edit" => ->(t, g) { t.patch t.admin_golfers_path(g.id), params: { golfer: { payment_status: "paid" } }, headers: t.auth_headers, as: :json }
+  }.freeze
+
+  test "every other way to mark an entry paid books the same, and leaves a paid one alone" do
+    skip if recording?
+    TABLE.reject { |_, row| row[:door] }.each do |kind, row|
+      OTHER_DOORS.each do |door, request|
+        event(fee: row.fetch(:fee, FEE))
+        golfer = row[:build].call(self)
+        before = golfer.reload.attributes.except("updated_at")
+        clear_enqueued_jobs
+        request.call(self, golfer)
+        assert_response :success, "#{kind}, #{door}"
+        assert_equal ["paid", row.fetch(:saved, row[:books])], golfer.reload.values_at(:payment_status, :payment_amount_cents), "#{kind}, #{door}"
+        next unless row[:paid]
+
+        assert_equal before, golfer.attributes.except("updated_at"), "#{kind}, #{door} was changed"
+        assert_no_enqueued_jobs
+      end
+    end
+  end
+
+  test "an amount the organizer types is the one booked, zero included" do
+    skip if recording?
+    [0, 1, 12_345].each do |cents|
+      METHODS.each do |method|
+        event(fee: FEE)
+        mark_paid(golfer, method, cents)
+        assert_equal EVEN.(cents), totals.values, "#{method} #{cents}"
+      end
+      event(fee: FEE)
+      promote(golfer(registration_status: "waitlist"), "cash", cents)
+      assert_equal EVEN.(cents), totals.values, "check-in #{cents}"
+    end
+  end
+
+  test "a negative amount, or one that is no whole number of cents, is refused for every method and changes nothing" do
+    skip if recording?
+    event(fee: FEE)
+    unpaid = golfer
+    waiting = golfer(registration_status: "waitlist")
+    team = imported(FEE, team: FEE).registration
+    [-1_000, "-10", "abc", "10.50", 10.5, "1e3", true, 3_000_000_000].each do |bad|
+      METHODS.each do |method|
+        patch "/api/v1/golfers/#{unpaid.id}/mark_paid", params: { payment_method: method, payment_amount_cents: bad }, headers: auth_headers, as: :json
+        assert_refused bad, method
+      end
+      post "/api/v1/golfers/#{unpaid.id}/payment_details", params: { payment_method: "cash", payment_amount_cents: bad }, headers: auth_headers, as: :json
+      assert_refused bad, "payment_details"
+      post "/api/v1/golfers/#{unpaid.id}/update_payment_status", params: { payment_status: "paid", payment_amount_cents: bad }, headers: auth_headers, as: :json
+      assert_refused bad, "update_payment_status"
+      post "/api/v1/golfers/#{waiting.id}/promote_and_checkin", params: { payment_method: "cash", payment_amount_cents: bad }, headers: auth_headers, as: :json
+      assert_refused bad, "check-in"
+      post "/api/v1/registrations/#{team.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: bad }, headers: auth_headers, as: :json
+      assert_refused bad, "team"
+      patch "/api/v1/registrations/#{team.id}", params: { registration: { payment_status: "paid", payment_amount_cents: bad } }, headers: auth_headers, as: :json
+      assert_response :unprocessable_entity, "team edit #{bad.inspect}" unless bad == true || bad == 10.5
+      assert_no_difference("Golfer.count") { add_paid(payment_amount_cents: bad) }
+      assert_refused bad, "new entry"
+    end
+    assert_equal ["unpaid", nil], unpaid.reload.values_at(:payment_status, :payment_amount_cents)
+    assert_equal ["unpaid", "waitlist"], waiting.reload.values_at(:payment_status, :registration_status)
+  end
+
+  test "a paid entry changes only by a correction, which books the new amount and emails nothing" do
+    skip if recording?
+    event(fee: FEE)
+    paid = golfer(payment_status: "paid", payment_amount_cents: 27_500, payment_method: "check", receipt_number: "104")
+    clear_enqueued_jobs
+    # A page that was open before it was paid.
+    mark_paid(paid, "cash", 1_000)
+    assert response.parsed_body["already_paid"]
+    assert_equal [27_500, "check", "104"], paid.reload.values_at(:payment_amount_cents, :payment_method, :receipt_number)
+
+    patch "/api/v1/golfers/#{paid.id}/mark_paid", params: { correction: true, payment_amount_cents: 25_000 }, headers: auth_headers, as: :json
+    assert_response :success
+    assert_equal [25_000, "check", "104"], paid.reload.values_at(:payment_amount_cents, :payment_method, :receipt_number)
+    assert_equal EVEN.(25_000), totals.values
+    assert_no_enqueued_jobs
+
+    paid.update_columns(stripe_payment_intent_id: "pi_sample")
+    patch "/api/v1/golfers/#{paid.id}/mark_paid", params: { correction: true, payment_amount_cents: 1 }, headers: auth_headers, as: :json
+    assert_response :unprocessable_entity
+    assert_equal 25_000, paid.reload.payment_amount_cents
+  end
+
+  test "an entry added as already paid books what was typed, or the price it was added at" do
+    skip if recording?
+    [
+      [{}, { payment_type: "pay_on_day" }, FEE],
+      [{ payment_amount_cents: 12_000 }, { payment_type: "pay_on_day" }, 12_000],
+      [{ payment_amount_cents: 0 }, { payment_type: "walk_in" }, 0],
+      [{}, { payment_type: "walk_in" }, 35_000]
+    ].each do |params, attributes, books|
+      event(fee: FEE, walkin_fee: 35_000)
+      add_paid(attributes, **params)
+      assert_response :created
+      added = @event.golfers.sole
+      assert_equal [books, "cash", users(:super_admin).id], added.values_at(:payment_amount_cents, :payment_method, :payment_verified_by_id)
+      assert_equal 1, ActivityLog.where(action: "payment_marked", target_type: "Golfer", target_id: added.id).count
+      # The windows then call mark_paid, which an older API needs. Here it changes nothing.
+      mark_paid(added, "cash", 1)
+      assert_equal EVEN.(books), totals.values
+    end
+  end
+
+  test "a team that signed up books the same way, and the events list and settlement agree" do
+    skip if recording?
+    { nil => FEE, 0 => 0, 20_000 => 20_000 }.each do |saved, books|
+      event(fee: FEE)
+      team = team_only(saved)
+      post "/api/v1/registrations/#{team.id}/verify_payment", params: { payment_method: "cash" }, headers: auth_headers, as: :json
+      assert_response :success
+      assert_equal books, team.reload.payment_amount_cents
+      assert_equal [books, books], totals.values_at(:events_list, :settlement)
+
+      @event.update!(entry_fee: 1)
+      post "/api/v1/registrations/#{team.id}/verify_payment", params: { payment_method: "cash", payment_amount_cents: 5 }, headers: auth_headers, as: :json
+      assert_equal books, team.reload.payment_amount_cents
+    end
+  end
+
+  test "an event fee with cents is shown and booked, and the events list still opens" do
+    skip if recording?
+    event(fee: 12_550)
+    assert_equal "$125.50/player", @event.formatted_entry_fee_display
+    mark_paid(golfer, "cash")
+    assert_equal EVEN.(12_550), totals.values
+  end
+
+  test "a visitor's sign-up can't mark itself paid or sponsored" do
+    skip if recording?
+    event(fee: FEE)
+    @event.update!(status: "open", registration_open: true)
+    entry = { name: "Visitor", email: "visitor@example.test", phone: "671-555-0100", team_category: "Co-Ed", payment_type: "pay_on_day", payment_status: "paid" }
+    send_form = ->(golfer) { post "/api/v1/golfers", params: { tournament_id: @event.id, waiver_accepted: true, golfer: golfer }, as: :json }
+
+    send_form.(entry)
+    assert_response :created
+    assert_equal "unpaid", @event.golfers.sole.payment_status
+    send_form.(entry.merge(payment_type: "sponsor", email: "second@example.test"))
+    assert_response :unprocessable_entity
+    assert_equal EVEN.(0), totals.values
+  end
+
+  test "someone at the door sees what is owed, and not what was paid" do
+    skip if recording?
+    event(fee: FEE)
+    owing = golfer(payment_amount_cents: 20_000)
+    paid = golfer(payment_status: "paid", payment_amount_cents: 27_500)
+    helper = User.create!(email: "door-#{SecureRandom.hex(4)}@example.test", name: "Door Helper", clerk_id: "clerk_#{SecureRandom.hex(6)}", role: "org_admin")
+    @org.add_member(helper, role: "checkin_volunteer")
+    get "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}", headers: { "Authorization" => "Bearer test_token_#{helper.id}" }
+    assert_response :success
+    rows = response.parsed_body["golfers"].index_by { |row| row["id"] }
+    assert_equal 20_000, rows[owing.id]["amount_due_cents"]
+    assert rows[paid.id].key?("amount_due_cents")
+    assert_nil rows[paid.id]["amount_due_cents"]
+    assert_not rows[paid.id].key?("booked_amount_cents")
+  end
+
+  # --- Building -------------------------------------------------------------------
+
+  def event(fee:, **attributes)
+    @event = Tournament.create!(organization: @org, name: "Sample Classic", slug: "sample-#{SecureRandom.hex(4)}", year: 2027, status: "open",
+                                registration_open: true, team_size: 2, allow_partial_teams: true, max_capacity: 100, waitlist_enabled: true,
+                                entry_fee: fee, employee_entry_fee: EMPLOYEE_FEE, **attributes)
+  end
+
+  def golfer(**attributes)
+    @event.golfers.create!(name: "Sample Player", email: "sample-#{SecureRandom.hex(5)}@example.test", phone: "+16715550142", team_category: "Male",
+                           payment_type: "pay_on_day", payment_status: "unpaid", registration_status: "confirmed", waiver_accepted_at: Time.current, **attributes)
+  end
+
+  # An imported entry is a golfer and a team registration that point at each other.
+  def imported(cents, team:, **attributes)
+    golfer(payment_amount_cents: cents, **attributes).tap { |record| team_only(team, golfer: record, **attributes.slice(:registration_status, :payment_status)) }.reload
+  end
+
+  def team_only(cents, **attributes)
+    Registration.create!(organization: @org, tournament: @event, team_name: "Sample Team", contact_name: "Sample Player", contact_email: "team@example.test",
+                         registration_source: "admin", registration_status: "confirmed", payment_type: "pay_on_day", payment_status: "unpaid", payment_amount_cents: cents,
+                         team_members_attributes: [{ name: "Sample Player", position: 1, is_captain: true }], **attributes)
+  end
+
+  def add_mulligan(golfer)
+    item = @event.tournament_add_ons.create!(organization: @org, name: "Mulligan", price_cents: MULLIGAN, max_quantity_per_order: 5, active: true)
+    golfer.golfer_add_ons.create!(organization: @org, tournament: @event, tournament_add_on: item, quantity: 1, unit_price_cents: MULLIGAN)
+  end
+
+  # --- Doing ----------------------------------------------------------------------
+
+  def recording? = ENV["PAID_TABLE"] == "record"
+
+  # The window sends an amount only when one was typed. On main it always sent $300.
+  def mark_paid(golfer, method, typed = nil)
+    typed ||= 30_000 if recording?
+    patch "/api/v1/golfers/#{golfer.id}/mark_paid", params: { payment_method: method, payment_amount_cents: typed }.compact, headers: auth_headers, as: :json
+    assert_response :success
+  end
+
+  # The check-in window has no Comp, so a comp is promoted there and marked paid in the other window.
+  # On main the check-in window sent the event's price.
+  def promote(golfer, method, typed = nil)
+    typed ||= golfer.expected_entry_fee_cents if recording?
+    comp = method == "comp"
+    params = comp ? { mark_paid: false } : { mark_paid: true, payment_method: method, payment_amount_cents: typed }.compact
+    post "/api/v1/golfers/#{golfer.id}/promote_and_checkin", params: params, headers: auth_headers, as: :json
+    assert_response :success
+    mark_paid(golfer, method) if comp
+  end
+
+  def add_paid(attributes = {}, **params)
+    post admin_golfers_path,
+         params: { golfer: { name: "Sample Walk-in", email: "walkin@example.test", phone: "+16715550177", team_category: "Male", payment_type: "pay_on_day", payment_status: "paid",
+                             payment_method: "cash", registration_status: "confirmed", waiver_accepted_at: Time.current }.merge(attributes) }.merge(params),
+         headers: auth_headers, as: :json
+  end
+
+  def admin_golfers_path(id = nil) = ["/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}/golfers", id].compact.join("/")
+
+  def assert_refused(amount, where)
+    assert_response :unprocessable_entity, "#{where} took #{amount.inspect}"
+    assert_equal "invalid_amount", response.parsed_body["code"], where
+  end
+
+  # The five places an organizer reads this money. Paid Teams and its CSV print the row's booked amount;
+  # on main they printed the saved amount, or the event's fee when that was missing or zero.
+  def totals
+    get "/api/v1/admin/organizations/#{@org.slug}/tournaments", headers: auth_headers
+    assert_response :success, response.body.first(300)
+    listed = response.parsed_body["tournaments"].find { |row| row["id"] == @event.id }["revenue"]
+    get "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}", headers: auth_headers
+    page = response.parsed_body
+    teams = page["golfers"].select { |row| row["payment_status"] == "paid" }.sum do |row|
+      row.fetch("booked_amount_cents") { row["payment_amount_cents"].to_i.nonzero? || @event.entry_fee.to_i }
+    end
+    get "/api/v1/tournaments/#{@event.id}/payment_report", headers: auth_headers
+    report = response.parsed_body.dig("summary", "registration_revenue_cents")
+    settlement = Settlements::Calculator.call(@event.reload).breakdown_json.dig("direct_collected", "registrations", "gross_cents")
+    REPORTS.zip([listed, page.dig("stats", "revenue"), teams, report, settlement]).to_h
+  end
+end

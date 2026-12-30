@@ -21,6 +21,7 @@ import { useTournament, useAdmin } from '../contexts';
 import { useAuthToken } from '../hooks/useAuthToken';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatShortDate } from '../utils/dates';
+import { amountShown, amountToSend, refusalReason, type TypedAmount } from '../utils/paidAmount';
 
 interface TournamentSummary {
   id: string;
@@ -32,6 +33,8 @@ interface TournamentSummary {
   capacity: number | null;
   revenue: number;
   walkin_fee?: number;
+  /** What a walk-in pays today. An older API doesn't send it. */
+  walk_in_price_cents?: number;
   walkin_swipe_simple_url?: string;
   entry_fee_display?: string;
   sponsor_reserved_teams?: number;
@@ -44,7 +47,7 @@ interface OrgStats {
   total_revenue: number;
 }
 
-const WalkInModal: React.FC<{
+export const WalkInModal: React.FC<{
   tournament: TournamentSummary;
   organizationSlug: string;
   getToken: () => Promise<string | null>;
@@ -52,9 +55,7 @@ const WalkInModal: React.FC<{
   onSuccess: () => void;
 }> = ({ tournament, organizationSlug, getToken, onClose, onSuccess }) => {
   const [saving, setSaving] = useState(false);
-  const defaultAmount = tournament.walkin_fee
-    ? (tournament.walkin_fee / 100).toString()
-    : '';
+  const [amount, setAmount] = useState<TypedAmount>(null);
 
   const [form, setForm] = useState({
     captainName: '',
@@ -64,7 +65,6 @@ const WalkInModal: React.FC<{
     partnerEmail: '',
     partnerPhone: '',
     paymentMethod: 'cash' as 'cash' | 'check' | 'swipesimple',
-    amount: defaultAmount,
   });
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -73,6 +73,15 @@ const WalkInModal: React.FC<{
       toast.error('Captain name, email, and phone are required');
       return;
     }
+    const { cents, problem } = amountToSend(amount, tournament.walk_in_price_cents);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    const payment = {
+      payment_amount_cents: cents,
+      payment_notes: `Walk-in registration - ${form.paymentMethod}`,
+    };
 
     setSaving(true);
     try {
@@ -93,33 +102,37 @@ const WalkInModal: React.FC<{
               partner_phone: form.partnerPhone || undefined,
               payment_type: 'walk_in',
               payment_status: 'paid',
+              payment_method: form.paymentMethod,
             },
             waiver_accepted: true,
+            ...payment,
           }),
         }
       );
 
       if (!createResponse.ok) {
-        const data = await createResponse.json();
-        throw new Error(data.errors?.join(', ') || data.error || 'Failed to create walk-in');
+        throw new Error(refusalReason(await createResponse.json().catch(() => null), 'Failed to create walk-in'));
       }
 
       const data = await createResponse.json();
       const golferId = data.golfer?.id || data.id;
 
+      // The new API has saved the payment by now and leaves it alone here. An older one saves it only on this call.
+      let paymentSaved = true;
       if (golferId) {
-        await fetch(`${import.meta.env.VITE_API_URL}/api/v1/golfers/${golferId}/mark_paid`, {
+        const paid = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/golfers/${golferId}/mark_paid`, {
           method: 'PATCH',
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             payment_method: form.paymentMethod,
-            payment_amount_cents: Math.round(parseFloat(form.amount || '300') * 100),
-            payment_notes: `Walk-in registration - ${form.paymentMethod}`,
+            ...payment,
           }),
-        });
+        }).catch(() => null);
+        paymentSaved = Boolean(paid?.ok);
       }
 
-      toast.success('Walk-in registered successfully');
+      if (paymentSaved) toast.success('Walk-in registered successfully');
+      else toast.error('The walk-in was added. Check the amount paid on the Payments page.');
       onSuccess();
       onClose();
     } catch (err) {
@@ -176,12 +189,14 @@ const WalkInModal: React.FC<{
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-neutral-700">Amount ($)</label>
+              <label htmlFor="walk-in-amount" className="mb-1 block text-sm font-medium text-neutral-700">Amount ($)</label>
               <input
-                type="number"
-                step="0.01"
-                value={form.amount}
-                onChange={(event) => setForm({ ...form, amount: event.target.value })}
+                id="walk-in-amount"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amountShown(amount, tournament.walk_in_price_cents)}
+                onChange={(event) => setAmount(event.target.value)}
                 className="w-full rounded-2xl border border-neutral-200 px-3 py-2.5 text-base text-neutral-900 outline-none transition focus:border-brand-400"
               />
             </div>

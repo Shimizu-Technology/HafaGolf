@@ -1,0 +1,85 @@
+# frozen_string_literal: true
+
+# The one rule for the money booked when an organizer marks an entry paid. Golfer and Registration share it.
+#
+# - The amount is written once, when the entry goes from not paid to paid. Marking a paid entry paid again
+#   changes nothing, unless the organizer sends a correction.
+# - It is the amount the organizer typed. If they typed none, it is what the entry owes at that moment.
+#   The payment method makes no difference: a comp is booked at the entry's price, like cash.
+# - Zero is an amount. Only a missing one falls back.
+# - Every report reads `booked_amount_cents`. Old payments saved without an amount count at the event's fee,
+#   and nothing fills them in later.
+module PaidAmount
+  extend ActiveSupport::Concern
+
+  MOST_CENTS = 2_147_483_647 # What the column holds.
+  CHARGED = %w[paid refunded].freeze
+
+  class Invalid < StandardError; end
+
+  included do
+    validates :payment_amount_cents,
+              numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: MOST_CENTS },
+              allow_nil: true, if: :will_save_change_to_payment_amount_cents?
+  end
+
+  # What an organizer typed, in whole cents. Nil when they typed nothing.
+  def self.typed(raw)
+    return if raw.nil? || (raw.is_a?(String) && raw.strip.empty?)
+
+    digits = raw.to_s.strip
+    cents = digits.to_i if (raw.is_a?(Integer) || raw.is_a?(String)) && digits.match?(/\A\d{1,10}\z/)
+    raise Invalid, "Payment amount must be a non-negative integer (in cents)" if cents.nil? || cents > MOST_CENTS
+
+    cents
+  end
+
+  # The amount every report counts. A sponsored entry is paid through its sponsor, so it counts nothing here.
+  def self.booked(amount_cents:, payment_status:, payment_type:, entry_fee:)
+    return 0 if payment_type == "sponsor"
+    return amount_cents unless amount_cents.nil?
+
+    payment_status.in?(CHARGED) ? entry_fee.to_i : 0
+  end
+
+  def booked_amount_cents
+    PaidAmount.booked(amount_cents: payment_amount_cents, payment_status: payment_status,
+                      payment_type: payment_type, entry_fee: tournament&.entry_fee)
+  end
+
+  # Marks the entry paid by hand and saves it. Answers :accepted, :corrected or :already_paid.
+  # `details` are the other columns to save with the payment.
+  def accept_payment!(typed_cents: nil, correction: false, validate: true, **details)
+    with_lock do
+      if payment_status != "paid"
+        assign_attributes(paid_registration_attributes(details.merge(payment_status: "paid")))
+        record_accepted_amount(typed_cents)
+        save!(validate: validate)
+        :accepted
+      elsif correction && typed_cents
+        raise Invalid, "This entry was paid by card, so its amount can't be changed here. Refund it in Stripe instead." if stripe_payment_intent_id.present?
+
+        update_columns(payment_amount_cents: typed_cents, updated_at: Time.current)
+        :corrected
+      else
+        :already_paid
+      end
+    end
+  end
+
+  # For edits and new entries that may also mark the entry paid. Call it after assigning and before saving.
+  def record_accepted_amount(typed_cents = nil)
+    return if payment_status != "paid" || payment_status_in_database == "paid" || payment_type == "sponsor"
+
+    if typed_cents
+      self.payment_amount_cents = typed_cents
+    elsif !will_save_change_to_payment_amount_cents?
+      self.payment_amount_cents = amount_due_cents
+    end
+  end
+
+  # Being paid also confirms an entry that was only waiting for its payment.
+  def paid_registration_attributes(attributes)
+    registration_status == "pending" ? attributes.merge(registration_status: "confirmed") : attributes
+  end
+end
