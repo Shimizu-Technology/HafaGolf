@@ -247,6 +247,10 @@ Changing a payment that is already on record needs `seen_updated_at`: the entry'
 is looking at. That covers its amount, method, type, receipt number and status, and a refund given by hand. Without it,
 or when the entry changed since, nothing is saved and the answer is 409 `page_outdated`.
 
+Taking a payment for an entry that is already paid saves nothing. The answer has `already_paid: true` and the payment on
+record. `correction: true` changes the amount of a paid entry. It needs the amount and `seen_updated_at`, and never takes a
+first payment.
+
 ### Payment Links
 
 **GET** `/payment_links/:token`

@@ -137,7 +137,6 @@ describe('marking an entry paid by hand', () => {
 
   it('says why the server refused, and that an entry was already paid', async () => {
     const failed = vi.spyOn(toast, 'error').mockReturnValue('');
-    const said = vi.spyOn(toast, 'success').mockReturnValue('');
     let calls = 0;
     await open([{ ...golfer, amount_due_cents: 8_000 }], () => (calls++ === 0
       ? Response.json({ error: 'This amount is not accepted' }, { status: 422 })
@@ -146,7 +145,7 @@ describe('marking an entry paid by hand', () => {
     await press(/confirm payment/i);
     expect(failed).toHaveBeenCalledWith('This amount is not accepted');
     await press(/confirm payment/i);
-    expect(said).toHaveBeenCalledWith('Player One was already paid. Nothing was changed.');
+    expect(failed).toHaveBeenLastCalledWith('Already paid: $50 is recorded for Player One. Check before taking more.', expect.anything());
   });
 
   it('counts the same booked amounts in Paid Teams, the total and the CSV, zero included', async () => {

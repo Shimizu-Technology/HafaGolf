@@ -32,7 +32,7 @@ import { AmountPaidField } from '../components/AmountPaidField';
 import type { ActivityLog, Golfer as ApiGolfer } from '../services/api';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatDateTime, formatShortDate } from '../utils/dates';
-import { amountToSend, changedAmount, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountToSend, changedAmount, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 type Golfer = ApiGolfer;
 
@@ -364,7 +364,9 @@ export const OrgTournamentAdmin: React.FC = () => {
         throw new Error(refusalReason(answer, 'Failed to verify payment'));
       }
 
-      toast.success(`Payment verified for ${golfer.name}`);
+      const answer = await response.json().catch(() => null);
+      if (answer?.already_paid) toast.error(alreadyPaidMessage(golfer.name, answer), { duration: 10_000 });
+      else toast.success(`Payment verified for ${golfer.name}`);
       setVerifyingGolfer(null);
       setSelectedGolfer(null);
       fetchData();

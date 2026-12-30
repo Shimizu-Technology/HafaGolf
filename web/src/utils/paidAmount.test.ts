@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason } from './paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason } from './paidAmount';
 
 describe('the amount a window sends when an entry is marked paid', () => {
   it.each([
@@ -54,7 +54,15 @@ describe('what the organizer is told', () => {
     expect(paidMessage('Team One', { booked_amount_cents: 12_550 })).toBe('Team One marked as paid: $125.50');
     expect(paidMessage('Team One', { payment_amount_cents: 0 })).toBe('Team One marked as paid: $0');
     expect(paidMessage('Team One', null)).toBe('Team One marked as paid');
-    expect(paidMessage('Team One', { already_paid: true, booked_amount_cents: 5 })).toBe('Team One was already paid. Nothing was changed.');
+  });
+
+  it('tells a second desk what is already on record', () => {
+    expect(alreadyPaidMessage('Team One', { booked_amount_cents: 10_000, payment_method: 'cash', payment_verified_by_name: 'Desk One' }))
+      .toBe('Already paid: $100 cash is recorded for Team One, taken by Desk One. Check before taking more.');
+    expect(alreadyPaidMessage('Team One', { payment_amount_cents: 8_050, payment_method: 'check' }))
+      .toBe('Already paid: $80.50 by check is recorded for Team One. Check before taking more.');
+    expect(alreadyPaidMessage('Team One', { payment_amount_cents: null })).toBe('Already paid: a payment is recorded for Team One. Check before taking more.');
+    expect(alreadyPaidMessage('Team One', { payment_type: 'sponsor', payment_amount_cents: 0 })).toBe('Already paid: a sponsor covers Team One. Check before taking more.');
   });
 
   it('takes the new figure only from a refusal about the amount', () => {

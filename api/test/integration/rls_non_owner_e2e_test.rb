@@ -333,6 +333,28 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a paid team saved without an amount is refunded at its price, extras included, under non-owner RLS" do
+    team = TenantContext.with_platform_access do
+      item = @tournament_a.tournament_add_ons.create!(organization: @org_a, name: "Mulligan", price_cents: 2_000, max_quantity_per_order: 5, active: true)
+      registration = @tournament_a.registrations.new(
+        organization: @org_a, team_name: "Older Team", contact_name: "Sample Captain", contact_email: "older@example.com",
+        payment_type: "pay_on_day", payment_method: "cash", payment_status: "paid", registration_status: "confirmed", paid_at: 10.minutes.ago
+      )
+      registration.save!(validate: false)
+      registration.golfer_add_ons.create!(organization: @org_a, tournament: @tournament_a, tournament_add_on: item, quantity: 1, unit_price_cents: 2_000)
+      registration.update_columns(payment_amount_cents: nil)
+      registration.reload
+    end
+    price = TenantContext.with_platform_access { team.expected_entry_fee_cents + 2_000 }
+
+    with_non_owner_role do
+      post "/api/v1/registrations/#{team.id}/refund", params: { seen_updated_at: team.updated_at }, headers: auth_headers_for(@admin_a), as: :json
+      assert_response :ok, response.body
+      assert_equal [price, true], response.parsed_body["refund"].values_at("amount_cents", "full_refund")
+    end
+    assert_operator price, :>=, 14_500
+  end
+
   private
 
   def with_non_owner_role

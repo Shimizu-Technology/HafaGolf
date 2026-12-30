@@ -263,6 +263,9 @@ module Payments
               next
             end
 
+            # The caller's own check, made in the lock that writes the refund.
+            yield record if block_given?
+
             if record.is_a?(Registration) && record.payment_type == "sponsor"
               raise InvalidRefundError, "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead."
             end

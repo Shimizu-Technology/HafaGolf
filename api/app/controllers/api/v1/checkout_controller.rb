@@ -484,6 +484,7 @@ module Api
         already_paid = false
         changed_amount = nil
         unknown_amount = false
+        ended_payment = nil
 
         TenantContext.with_organization(tournament.organization_id) do
           ActiveRecord::Base.transaction(requires_new: true) do
@@ -492,6 +493,9 @@ module Api
               already_paid = true
               next
             end
+
+            # A refund or a dispute is on record. Paying again is for the organizer to arrange.
+            next ended_payment = record.payment_status if record.payment_on_record?
 
             amount_due = record.amount_due_cents
             next unknown_amount = true if amount_due.nil?
@@ -520,6 +524,11 @@ module Api
 
         if already_paid
           render json: { error: "Already paid" }, status: :unprocessable_entity
+          return
+        end
+
+        if ended_payment
+          render json: { error: "This entry's payment was #{ended_payment}, so it can't be paid online. Ask the organizer." }, status: :unprocessable_entity
           return
         end
 

@@ -35,7 +35,7 @@ import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
 import { isFeatureEnabled } from '../utils/features';
-import { amountShown, amountToSend, changedAmount, paidMessage, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, changedAmount, paidMessage, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 import {
   ALPHA_LANES,
   type AlphaLane,
@@ -98,7 +98,7 @@ export const OrgCheckInPage: React.FC = () => {
   const [checkingIn, setCheckingIn] = useState<number | null>(null);
   const [selectedGolfer, setSelectedGolfer] = useState<ApiGolfer | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
-  const [askAmountFor, setAskAmountFor] = useState<{ id: number; typed: string } | null>(null);
+  const [verifyingTeam, setVerifyingTeam] = useState<{ id: number; typed: TypedAmount } | null>(null);
   const [verifyMethod, setVerifyMethod] = useState('swipe_simple_confirmed');
   const [verifyNotes, setVerifyNotes] = useState('');
   const [verifyAmount, setVerifyAmount] = useState<TypedAmount>(null);
@@ -564,15 +564,10 @@ export const OrgCheckInPage: React.FC = () => {
   };
 
   const handleVerifyRegistrationPayment = async (registration: ApiRegistration) => {
-    // Only a team whose owed amount isn't known asks for one. Then the person has to type it.
-    let amount: SentAmount | undefined;
-    if (askAmountFor?.id === registration.id) {
-      const { sent, problem } = amountToSend(askAmountFor.typed, null);
-      if (!sent) {
-        toast.error(problem);
-        return;
-      }
-      amount = sent;
+    const { sent, problem } = amountToSend(verifyingTeam?.typed ?? null, registration.amount_due_cents);
+    if (!sent) {
+      toast.error(problem);
+      return;
     }
 
     setVerifyingRegistrationId(registration.id);
@@ -585,14 +580,15 @@ export const OrgCheckInPage: React.FC = () => {
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ payment_method: verifyMethod, notes: verifyNotes, ...amount }),
+          body: JSON.stringify({ payment_method: verifyMethod, notes: verifyNotes, ...sent }),
         }
       );
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        if (data.code === 'amount_to_check') setAskAmountFor({ id: registration.id, typed: '' });
-        throw new Error(data.error || 'Failed to verify payment');
+        const answer = await response.json().catch(() => null);
+        const owedNow = changedAmount(answer);
+        if (owedNow !== undefined) setRegistrations((prev) => prev.map((reg) => (reg.id === registration.id ? { ...reg, amount_due_cents: owedNow } : reg)));
+        throw new Error(refusalReason(answer, 'Failed to verify payment'));
       }
 
       const data = await response.json();
@@ -601,8 +597,9 @@ export const OrgCheckInPage: React.FC = () => {
           prev.map((reg) => (reg.id === data.registration.id ? data.registration : reg))
         );
       }
-      setAskAmountFor(null);
-      toast.success(`Payment verified for ${registration.display_team_name}`);
+      setVerifyingTeam(null);
+      if (data.already_paid) toast.error(alreadyPaidMessage(registration.display_team_name, data.registration), { duration: 10_000 });
+      else toast.success(`Payment verified for ${registration.display_team_name}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to verify payment');
     } finally {
@@ -711,7 +708,9 @@ export const OrgCheckInPage: React.FC = () => {
         throw new Error(refusalReason(answer, 'Failed to verify payment'));
       }
 
-      toast.success(`Payment verified for ${golfer.name}`);
+      const answer = await response.json().catch(() => null);
+      if (answer?.already_paid) toast.error(alreadyPaidMessage(golfer.name, answer), { duration: 10_000 });
+      else toast.success(`Payment verified for ${golfer.name}`);
       setVerifyingPayment(false);
       setVerifyMethod('swipe_simple_confirmed');
       setVerifyNotes('');
@@ -973,26 +972,39 @@ export const OrgCheckInPage: React.FC = () => {
                     )}
                   </div>
 
-                  {reg.payment_status !== 'paid' && (
+                  {reg.payment_status !== 'paid' && verifyingTeam?.id !== reg.id && (
                     <button
                       type="button"
-                      onClick={() => handleVerifyRegistrationPayment(reg)}
-                      disabled={verifyingRegistrationId === reg.id}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shrink-0 disabled:opacity-50"
+                      onClick={() => setVerifyingTeam({ id: reg.id, typed: null })}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shrink-0"
                     >
-                      {verifyingRegistrationId === reg.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                      )}
+                      <ShieldCheck className="w-3.5 h-3.5" />
                       Verify Payment
                     </button>
                   )}
                 </div>
 
-                {askAmountFor?.id === reg.id && reg.payment_status !== 'paid' && (
-                  <div className="mb-3">
-                    <AmountPaidField owed={null} typed={askAmountFor.typed} onType={(typed) => setAskAmountFor({ id: reg.id, typed })} />
+                {verifyingTeam?.id === reg.id && reg.payment_status !== 'paid' && (
+                  <div className="mb-3 space-y-3">
+                    <AmountPaidField owed={reg.amount_due_cents} typed={verifyingTeam.typed} onType={(typed) => setVerifyingTeam({ id: reg.id, typed })} />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVerifyingTeam(null)}
+                        className="min-h-[44px] flex-1 rounded-xl bg-gray-100 px-4 py-2 text-sm text-gray-600 hover:bg-gray-200"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleVerifyRegistrationPayment(reg)}
+                        disabled={verifyingRegistrationId === reg.id}
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-500 disabled:opacity-50"
+                      >
+                        {verifyingRegistrationId === reg.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                        Confirm
+                      </button>
+                    </div>
                   </div>
                 )}
 

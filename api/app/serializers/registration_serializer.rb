@@ -5,7 +5,7 @@ class RegistrationSerializer < ActiveModel::Serializer
              :team_name, :display_team_name, :team_category,
              :registration_source, :registration_status,
              :contact_name, :contact_email, :contact_phone, :company, :notes,
-             :payment_type, :payment_status, :payment_method, :payment_amount_cents,
+             :payment_type, :payment_status, :payment_method, :payment_amount_cents, :amount_due_cents,
              :expected_entry_fee_cents, :is_employee, :employee_number,
              :paid_at, :payment_verified_at, :payment_verified_by_id, :payment_verified_by_name,
              :payment_token, :receipt_number, :payment_notes,

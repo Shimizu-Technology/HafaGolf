@@ -310,6 +310,13 @@ describe('admin check-in organization and refresh', () => {
       expect([...mount.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Check In Player')).toBe(true);
     });
 
+    it('tells the second desk what is on record', async () => {
+      const { confirm } = await openForm(8_000, [() => Response.json({ already_paid: true, booked_amount_cents: 10_000, payment_method: 'cash' })]);
+      await confirm();
+      expect(toastError).toHaveBeenCalledWith('Already paid: $100 cash is recorded for Player One. Check before taking more.', expect.anything());
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
     it('asks again when the server refuses the amount shown', async () => {
       const { sent, box, confirm, type } = await openForm(8_000, [
         () => Response.json({ error: 'The amount is now $100.00', code: 'amount_changed', amount_due_cents: 10_000 }, { status: 409 }),
@@ -330,35 +337,66 @@ describe('admin check-in organization and refresh', () => {
     });
   });
 
-  it('asks for the amount only when nothing says what a team owes', async () => {
-    vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
-    vi.spyOn(toast, 'success').mockReturnValue('');
-    const team = { id: 31, golfer_id: null, display_team_name: 'Team One', registration_status: 'confirmed', payment_status: 'unpaid', team_members: [member] };
-    const sent: Array<Record<string, unknown>> = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/verify_payment')) {
-        sent.push(JSON.parse(String(init?.body)));
-        return sent.length === 1
-          ? Response.json({ error: 'Check the amount', code: 'amount_to_check' }, { status: 422 })
-          : Response.json({ registration: { ...team, payment_status: 'paid' } });
-      }
-      return url.includes('/registrations?') ? Response.json({ registrations: [team] }) : detail();
-    }));
-    await render();
-    const verify = () => act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
-    const box = () => [...mount.querySelectorAll('label')].find((l) => l.textContent?.startsWith('Amount paid'))?.querySelector('input');
-    expect(box()).toBeUndefined();
-    await verify();
-    expect(sent[0]).not.toHaveProperty('payment_amount_cents');
-    expect(toastError).toHaveBeenCalledWith('Check the amount');
-    await verify();
-    expect(sent).toHaveLength(1);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box()!, '200');
-      box()!.dispatchEvent(new Event('input', { bubbles: true }));
+  describe('verifying a team', () => {
+    async function openTeam(owed: number | null, answers: Array<(team: object) => Response>) {
+      vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+      vi.spyOn(toast, 'success').mockReturnValue('');
+      const team = { id: 31, golfer_id: null, display_team_name: 'Team One', registration_status: 'confirmed', payment_status: 'unpaid', amount_due_cents: owed, team_members: [member] };
+      const sent: Array<Record<string, unknown>> = [];
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/registrations/31/verify_payment')) {
+          sent.push(JSON.parse(String(init?.body)));
+          return answers[sent.length - 1](team);
+        }
+        return url.includes('/registrations?') ? Response.json({ registrations: [team] }) : detail();
+      }));
+      await render();
+      const press = (label: string) => act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!.click());
+      const box = () => [...mount.querySelectorAll('label')].find((l) => l.textContent?.startsWith('Amount paid'))?.querySelector('input');
+      const type = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box()!, value);
+        box()!.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(box()).toBeUndefined();
+      await press('Verify Payment');
+      return { sent, press, box, type };
+    }
+    const paid = (team: object) => Response.json({ registration: { ...team, payment_status: 'paid' } });
+
+    it('shows what it owes, sends that figure, and asks again when it changed', async () => {
+      const { sent, press, box } = await openTeam(8_000, [
+        () => Response.json({ error: 'The amount is now $100.00', code: 'amount_changed', amount_due_cents: 10_000 }, { status: 409 }),
+        paid,
+      ]);
+      expect(sent).toHaveLength(0);
+      expect(box()!.value).toBe('80.00');
+      await press('Confirm');
+      expect(sent[0]).toMatchObject({ shown_amount_cents: 8_000 });
+      expect(toastError).toHaveBeenCalledWith('The amount is now $100.00');
+      expect(box()!.value).toBe('100.00');
+      await press('Confirm');
+      expect(sent[1]).toMatchObject({ shown_amount_cents: 10_000 });
+      expect(toast.success).toHaveBeenCalledWith('Payment verified for Team One');
+      expect(box()).toBeUndefined();
     });
-    await verify();
-    expect(sent[1]).toMatchObject({ payment_amount_cents: 20_000, amount_typed: true });
-    expect(box()).toBeUndefined();
+
+    it('asks staff to type the amount when nothing says what it owes', async () => {
+      const { sent, press, box, type } = await openTeam(null, [paid]);
+      expect(box()!.value).toBe('');
+      await press('Confirm');
+      expect(sent).toHaveLength(0);
+      await type('200');
+      await press('Confirm');
+      expect(sent[0]).toMatchObject({ payment_amount_cents: 20_000, amount_typed: true });
+    });
+
+    it('tells the second desk what is on record', async () => {
+      const { press } = await openTeam(8_000, [(team) => Response.json({
+        already_paid: true, registration: { ...team, payment_status: 'paid', payment_amount_cents: 10_000, payment_method: 'cash', payment_verified_by_name: 'Desk One' },
+      })]);
+      await press('Confirm');
+      expect(toastError).toHaveBeenCalledWith('Already paid: $100 cash is recorded for Team One, taken by Desk One. Check before taking more.', expect.anything());
+      expect(toast.success).not.toHaveBeenCalled();
+    });
   });
 });

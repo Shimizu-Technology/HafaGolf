@@ -162,6 +162,8 @@ export interface Registration {
   payment_status: 'unpaid' | 'pending' | 'paid' | 'refunded' | null;
   payment_method: string | null;
   payment_amount_cents: number | null;
+  /** What the team owes, extras included. Null when nothing says. An older API doesn't send it. */
+  amount_due_cents?: number | null;
   expected_entry_fee_cents?: number | null;
   is_employee?: boolean;
   employee_number?: string | null;

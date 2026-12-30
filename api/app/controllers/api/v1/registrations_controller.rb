@@ -288,8 +288,10 @@ module Api
         ActiveRecord::Base.transaction(requires_new: true) do
           target_group.lock! if target_group
           @registration.lock!
+          correction = ActiveModel::Type::Boolean.new.cast(params[:correction])
+          @registration.check_correction!(PaidAmount.typed(permitted[:payment_amount_cents]), params[:seen_updated_at]) if correction
           @registration.assign_attributes(permitted)
-          @registration.check_payment_edit!(params[:seen_updated_at], correction: ActiveModel::Type::Boolean.new.cast(params[:correction]))
+          @registration.check_payment_edit!(params[:seen_updated_at], correction: correction)
           updated = @registration.save
           raise ActiveRecord::Rollback unless updated
 
@@ -350,8 +352,10 @@ module Api
         end
 
         render json: {
-          registration: RegistrationSerializer.new(@registration.reload).as_json
-        }
+          registration: RegistrationSerializer.new(@registration.reload).as_json,
+          # Someone else recorded a payment first. This one wasn't saved, and the page has to say so.
+          already_paid: (true unless verified_now)
+        }.compact
       end
 
       # POST /api/v1/registrations/:id/assign_group
@@ -472,10 +476,8 @@ module Api
           return
         end
 
-        # Stripe keeps its own record of a card payment. Any other refund needs a page that shows the payment as it is now.
-        with_user_rls_context { @registration.with_lock { @registration.check_page!(params[:seen_updated_at]) } } unless @registration.payment_type == "stripe"
-
-        gross = @registration.payment_amount_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents)
+        # The price comes from the event and the extras, which can only be read inside this block.
+        gross = with_user_rls_context { @registration.payment_amount_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents) }
         remaining = [gross - @registration.refund_amount_cents.to_i, 0].max
 
         unless @registration.payment_status == "paid" && remaining.positive?
@@ -549,7 +551,10 @@ module Api
             refund_status: stripe_refund&.status || "succeeded",
             reason: reason,
             operation_key: client_key
-          )
+          ) do |locked|
+            # Stripe keeps its own record of a card payment. Any other refund needs a page that shows the payment as it is now.
+            locked.check_page!(params[:seen_updated_at]) unless stripe_refund
+          end
         rescue Payments::StripeReconciler::InvalidRefundError => e
           render json: { error: e.message }, status: :unprocessable_entity
           return

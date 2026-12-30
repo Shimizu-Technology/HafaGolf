@@ -20,7 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
-import { amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -439,7 +439,8 @@ export const PaymentReconciliationPage: React.FC = () => {
       return owedNow;
     }
 
-    toast.success(paidMessage(golfer.name, answer));
+    if (answer?.already_paid) toast.error(alreadyPaidMessage(golfer.name, answer), { duration: 10_000 });
+    else toast.success(paidMessage(golfer.name, answer));
     setMarkingPaid(null);
     await fetchData();
   };

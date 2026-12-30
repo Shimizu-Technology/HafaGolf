@@ -569,31 +569,31 @@ module Api
           notes: params[:notes]
         )
 
-        unless accepted == :already_paid
-          begin
-            ActivityLog.log(
-              admin: current_admin,
-              action: 'payment_verified',
-              target: golfer,
-              details: "Verified payment for #{golfer.name} (#{params[:payment_method] || 'SwipeSimple'})"
-            )
-          rescue => e
-            Rails.logger.warn("Failed to log payment_verified activity: #{e.message}")
-          end
+        return render_already_paid(golfer) if accepted == :already_paid
 
-          if golfer.email.present?
-            GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later rescue nil
-          end
-
-          begin
-            golfer.create_raffle_tickets!
-            golfer.create_purchased_raffle_tickets!
-          rescue => e
-            Rails.logger.warn("Failed to create raffle tickets for #{golfer.name}: #{e.message}")
-          end
-
-          broadcast_golfer_update(golfer)
+        begin
+          ActivityLog.log(
+            admin: current_admin,
+            action: 'payment_verified',
+            target: golfer,
+            details: "Verified payment for #{golfer.name} (#{params[:payment_method] || 'SwipeSimple'})"
+          )
+        rescue => e
+          Rails.logger.warn("Failed to log payment_verified activity: #{e.message}")
         end
+
+        if golfer.email.present?
+          GolferMailer.with(accepted_cents: golfer.payment_amount_cents).payment_confirmation_email(golfer).deliver_later rescue nil
+        end
+
+        begin
+          golfer.create_raffle_tickets!
+          golfer.create_purchased_raffle_tickets!
+        rescue => e
+          Rails.logger.warn("Failed to create raffle tickets for #{golfer.name}: #{e.message}")
+        end
+
+        broadcast_golfer_update(golfer)
 
         render json: golfer
       end

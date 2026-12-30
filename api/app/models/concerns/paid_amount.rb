@@ -99,10 +99,8 @@ module PaidAmount
   # `details` are the other columns to save with the payment.
   def accept_payment!(typed_cents: nil, shown_cents: nil, correction: false, seen_updated_at: nil, validate: true, **details)
     with_lock do
-      if correction && typed_cents
-        raise EntryChanged unless payment_status == "paid"
-
-        check_page!(seen_updated_at)
+      if correction
+        check_correction!(typed_cents, seen_updated_at)
         raise Invalid, PAID_BY_CARD if card_charged?
 
         update_columns(payment_amount_cents: typed_cents, updated_at: Time.current)
@@ -140,6 +138,15 @@ module PaidAmount
     return if seen_updated_at.blank? && !payment_on_record?
 
     raise EntryChanged unless seen_updated_at.to_s.in?([updated_at_in_database.iso8601(3), updated_at_in_database.utc.iso8601(3)])
+  end
+
+  # A correction changes the amount of a payment that is on record, from the page that shows it. It never takes a first
+  # payment. Call it in the lock, before assigning anything.
+  def check_correction!(cents, seen_updated_at)
+    raise EntryChanged unless payment_status_in_database == "paid"
+
+    check_page!(seen_updated_at)
+    raise Invalid, "Type the amount that was paid." if cents.nil?
   end
 
   # The windows that take a payment are for an entry nobody has paid. Bringing back a refunded one is an edit.

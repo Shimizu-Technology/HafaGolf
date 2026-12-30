@@ -51,9 +51,28 @@ export function bookedCents(row: PaidRow, entryFeeCents = 0): number {
   return row.booked_amount_cents ?? row.payment_amount_cents ?? entryFeeCents;
 }
 
+interface PaymentOnRecord extends PaidRow {
+  payment_type?: string | null;
+  payment_method?: string | null;
+  payment_verified_by_name?: string | null;
+}
+
+const PAID_WITH: Record<string, string> = {
+  cash: ' cash', check: ' by check', card: ' by card', credit: ' by card', stripe: ' by card', comp: ' as a comp',
+  swipesimple: ' by SwipeSimple', swipe_simple: ' by SwipeSimple', swipe_simple_confirmed: ' by SwipeSimple',
+};
+
+/** For whoever tried to take a payment that someone else had already recorded. Theirs was not saved. */
+export function alreadyPaidMessage(name: string, entry: PaymentOnRecord): string {
+  if (entry.payment_type === 'sponsor') return `Already paid: a sponsor covers ${name}. Check before taking more.`;
+  const cents = entry.booked_amount_cents ?? entry.payment_amount_cents;
+  const what = `${cents == null ? 'a payment' : formatUsdFromCents(cents)}${PAID_WITH[entry.payment_method ?? ''] ?? ''}`;
+  const who = entry.payment_verified_by_name ? `, taken by ${entry.payment_verified_by_name}` : '';
+  return `Already paid: ${what} is recorded for ${name}${who}. Check before taking more.`;
+}
+
 /** What to say once the server answers. */
-export function paidMessage(name: string, answer: (PaidRow & { already_paid?: boolean }) | null): string {
-  if (answer?.already_paid) return `${name} was already paid. Nothing was changed.`;
+export function paidMessage(name: string, answer: PaidRow | null): string {
   const cents = answer?.booked_amount_cents ?? answer?.payment_amount_cents;
   return cents == null ? `${name} marked as paid` : `${name} marked as paid: ${formatUsdFromCents(cents)}`;
 }

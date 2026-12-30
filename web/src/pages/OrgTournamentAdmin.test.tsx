@@ -89,6 +89,17 @@ describe('payments on the event page', () => {
     expect(sent[1][1]).toMatchObject({ payment_amount_cents: 20_000, amount_typed: true });
   });
 
+  it('tells whoever verifies second what is on record', async () => {
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    const verified = vi.spyOn(toast, 'success').mockReturnValue('');
+    await open({ ...golfer, amount_due_cents: 8_000 }, () => Response.json({ already_paid: true, booked_amount_cents: 10_000, payment_method: 'cash' }));
+    await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
+    await press(/^\s*verify payment/i);
+    await press(/confirm payment/i);
+    expect(failed).toHaveBeenCalledWith('Already paid: $100 cash is recorded for Player One. Check before taking more.', expect.anything());
+    expect(verified).not.toHaveBeenCalled();
+  });
+
   it('refunds only the payment that was on the screen', async () => {
     const sent = await open({ ...golfer, payment_status: 'paid', payment_method: 'cash' }, () => Response.json({}));
     await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());

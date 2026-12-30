@@ -664,6 +664,105 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the second desk to take a payment is told what is already on record" do
+    skip if recording?
+    event(fee: FEE)
+    { "golfers" => golfer, "registrations" => team_only(10_000) }.each do |kind, entry|
+      take = ->(cents, method) { post "/api/v1/#{kind}/#{entry.id}/verify_payment", params: { payment_method: method, payment_amount_cents: cents, amount_typed: true }, headers: auth_headers, as: :json }
+      take.(10_000, "cash")
+      assert_response :success
+      assert_nil response.parsed_body["already_paid"], kind
+      take.(8_000, "check")
+      answer = response.parsed_body
+      assert_equal true, answer["already_paid"], kind
+      assert_equal [10_000, "cash", users(:super_admin).name], (answer["registration"] || answer).values_at("payment_amount_cents", "payment_method", "payment_verified_by_name"), kind
+    end
+  end
+
+  test "a team shows what it owes, extras included, before it is verified" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(12_000)
+    get "/api/v1/tournaments/#{@event.id}/registrations", headers: auth_headers
+    assert_equal 12_000, response.parsed_body["registrations"].sole["amount_due_cents"]
+    team.update_columns(payment_verified_at: Time.current) # Set back to unpaid, so nothing says what it owes.
+    get "/api/v1/tournaments/#{@event.id}/registrations", headers: auth_headers
+    assert_equal [nil, true], response.parsed_body["registrations"].sole.then { |row| [row["amount_due_cents"], row.key?("amount_due_cents")] }
+  end
+
+  test "a correction never takes a first payment, and needs the version and an amount" do
+    skip if recording?
+    event(fee: FEE)
+    ways = {
+      "golfer" => ->(entry, cents, page) { patch "/api/v1/golfers/#{entry.id}/mark_paid", params: { correction: true, payment_method: "cash", payment_amount_cents: cents, amount_typed: true, seen_updated_at: page }.compact, headers: auth_headers, as: :json },
+      "team" => ->(entry, cents, page) { patch "/api/v1/registrations/#{entry.id}", params: { correction: true, seen_updated_at: page, registration: { payment_status: "paid", payment_amount_cents: cents } }, headers: auth_headers, as: :json }
+    }
+    ways.each do |kind, request|
+      entry = kind == "team" ? team_only(10_000) : golfer(payment_amount_cents: 10_000)
+      before = entry.reload.attributes
+      [[nil, nil], [9_000, nil], [nil, seen(entry)], [9_000, seen(entry)]].each do |cents, page|
+        request.call(entry, cents, page)
+        assert_equal ["409", "page_outdated"], [response.code, response.parsed_body["code"]], "#{kind}: #{cents.inspect}, #{page.inspect}"
+        assert_equal before, entry.reload.attributes, kind
+      end
+
+      entry.update!(payment_status: "paid", payment_method: "cash")
+      before = entry.reload.attributes
+      request.call(entry, 9_000, nil)
+      assert_response :conflict, kind
+      [nil, ""].each do |blank|
+        request.call(entry, blank, seen(entry))
+        assert_response :unprocessable_entity, kind
+        assert_match(/type the amount/i, response.parsed_body["error"], kind)
+      end
+      assert_equal before, entry.reload.attributes, kind
+      request.call(entry, 9_000, seen(entry))
+      assert_response :success, kind
+      assert_equal 9_000, entry.reload.payment_amount_cents, kind
+    end
+  end
+
+  test "of two hand refunds sent from the same page, only the first is saved" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(10_000, payment_status: "paid", payment_method: "cash", paid_at: Time.current)
+    page = seen(team)
+    travel 1.minute
+    original = Payments::StripeReconciler.method(:apply_admin_refund!)
+    # The other refund is saved after this one read the entry and before it locks it.
+    Payments::StripeReconciler.define_singleton_method(:apply_admin_refund!) do |record:, **options, &block|
+      Registration.where(id: record.id).update_all(refund_amount_cents: 4_000, updated_at: Time.current)
+      original.call(record: record, **options, &block)
+    end
+    begin
+      post "/api/v1/registrations/#{team.id}/refund", params: { amount_cents: 4_000, seen_updated_at: page }, headers: auth_headers, as: :json
+    ensure
+      Payments::StripeReconciler.define_singleton_method(:apply_admin_refund!, original)
+    end
+    assert_equal ["409", "page_outdated"], [response.code, response.parsed_body["code"]]
+    assert_equal 4_000, team.reload.refund_amount_cents
+  end
+
+  test "a refunded or disputed entry can't be sent to the outside payment page" do
+    skip if recording?
+    @org.organization_domains.create!(hostname: HOST, is_primary: true)
+    event(fee: FEE, swipe_simple_url: "https://swipesimple.test/pay")
+    %w[refunded disputed].product([:golfer, :team]).each do |status, kind|
+      paid = { payment_status: status, payment_method: "cash", paid_at: Time.current }
+      entry = kind == :team ? team_only(10_000, **paid) : golfer(payment_amount_cents: 10_000, **paid)
+      entry.generate_payment_token!
+      before = entry.reload.attributes
+      post "/api/v1/checkout/swipe_simple", params: { payment_token: entry.payment_token }, headers: { "Host" => HOST }, as: :json
+      assert_response :unprocessable_entity, "#{status} #{kind}"
+      assert_match status, response.parsed_body["error"]
+      assert_equal before, entry.reload.attributes, "#{status} #{kind}"
+    end
+    entry = golfer(payment_amount_cents: 10_000, payment_status: "pending")
+    entry.generate_payment_token!
+    post "/api/v1/checkout/swipe_simple", params: { payment_token: entry.payment_token }, headers: { "Host" => HOST }, as: :json
+    assert_response :success
+  end
+
   test "a golfer never marked paid still owes the price saved with the entry" do
     skip if recording?
     take_cards
