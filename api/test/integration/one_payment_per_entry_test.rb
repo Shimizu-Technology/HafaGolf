@@ -618,6 +618,80 @@ class OnePaymentPerEntryTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # --- Pages opened before this release ------------------------------------------
+  # Each request is word for word what the older published pages send. The server goes live first, so they meet it.
+
+  test "a team's payment from the old check-in window is refused, because that window never showed the method it sends" do
+    team = team_entry
+    before = team.reload.attributes
+    admin_post "/api/v1/registrations/#{team.id}/verify_payment", payment_method: "swipe_simple_confirmed", notes: "", shown_amount_cents: 10_000
+    assert_response :conflict
+    assert_equal "page_outdated", body["code"]
+    assert_match(/nothing was saved\. Reload/, body["error"])
+    assert_equal before, team.reload.attributes
+  end
+
+  test "the old walk-in window, which can't send the category, adds nobody and says to refresh" do
+    assert_no_difference -> { Golfer.count } do
+      admin_post "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@tournament.slug}/golfers",
+                 golfer: { name: "Sample Walk-in", email: "walkin@example.test", phone: "+16715550100", payment_type: "walk_in", payment_status: "paid", payment_method: "cash" },
+                 waiver_accepted: true, payment_amount_cents: 10_000, amount_typed: true, payment_notes: "Walk-in registration - cash"
+    end
+    assert_response :conflict
+    assert_equal "page_outdated", body["code"]
+    assert_match(/nothing was saved\. Reload/, body["error"])
+  end
+
+  test "a comp from the old Payments window is saved as no money, whatever amount it sends" do
+    [{ shown_amount_cents: 10_000 }, { payment_amount_cents: 10_000, amount_typed: true }].each do |amount|
+      golfer = golfer_entry
+      admin_patch "/api/v1/golfers/#{golfer.id}/mark_paid", payment_method: "comp", payment_notes: "", receipt_number: "", **amount
+      assert_response :success
+      assert_equal ["paid", "comp", 0, 0], golfer.reload.then { |g| [g.payment_status, g.payment_method, g.payment_amount_cents, g.booked_amount_cents] }
+      assert_equal 10_000, golfer.agreed_amount_cents
+    end
+  end
+
+  test "the old Add window's two requests record one payment" do
+    admin_post "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@tournament.slug}/golfers",
+               golfer: { name: "Sample Player", email: "added@example.test", phone: "+16715550101", team_category: "Co-Ed", tournament_id: @tournament.id,
+                         registration_status: "confirmed", registration_source: "admin", payment_type: "pay_on_day", payment_status: "paid",
+                         payment_method: "cash", is_team_captain: true, waiver_accepted_at: Time.current.iso8601 },
+               payment_notes: "Marked paid on registration (cash)"
+    assert_response :created
+    golfer = Golfer.find(body.dig("golfer", "id"))
+    before = golfer.attributes
+    admin_patch "/api/v1/golfers/#{golfer.id}/mark_paid", payment_method: "cash", payment_notes: "Marked paid on registration (cash)"
+    assert_response :success
+    assert body["already_paid"]
+    assert_equal before, golfer.reload.attributes
+    assert_equal ["paid", "cash", 10_000], [golfer.payment_status, golfer.payment_method, golfer.payment_amount_cents]
+  end
+
+  test "the old edit window can undo a payment it shows, and can't turn it into a comp" do
+    golfer = golfer_entry
+    admin_patch "/api/v1/golfers/#{golfer.id}/mark_paid", payment_method: "cash", payment_amount_cents: 1_000, amount_typed: true
+    before = golfer.reload.attributes
+    admin_patch event_golfer_path(golfer), golfer: { payment_method: "comp" }, seen_updated_at: seen(golfer)
+    assert_response :unprocessable_entity
+    assert_match(/unpaid first/i, body["error"])
+    assert_equal before, golfer.reload.attributes
+    admin_patch event_golfer_path(golfer), golfer: { payment_status: "unpaid", payment_method: "" }, seen_updated_at: seen(golfer)
+    assert_response :success
+    assert_equal ["unpaid", 10_000], [golfer.reload.payment_status, golfer.amount_due_cents]
+  end
+
+  test "an old page that is sent to Payments to check is told to refresh if it has no such list" do
+    @tournament.update!(swipe_simple_url: "https://pay.example.test/event")
+    golfer = golfer_entry
+    pay_outside(golfer)
+    assert_response :success
+    admin_post "#{event_golfer_path(golfer)}/cancel"
+    assert_response :conflict
+    assert_match(/Payments to check.*refresh/i, body["error"])
+    assert_not golfer.reload.cancelled?
+  end
+
   test "the old embedded address refuses, saves nothing and says what to do" do
     assert_no_difference ["Golfer.count", "PaymentAttempt.count"] do
       @stripe.use do

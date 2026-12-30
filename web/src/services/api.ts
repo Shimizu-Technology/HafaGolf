@@ -1955,16 +1955,6 @@ export class ApiClient {
     });
   }
 
-  async verifyRegistrationPayment(
-    id: number,
-    data?: { payment_method?: string; notes?: string; receipt_number?: string } & (SentAmount | object)
-  ): Promise<{ registration: Registration }> {
-    return this.request(`/api/v1/registrations/${id}/verify_payment`, {
-      method: 'POST',
-      body: JSON.stringify(data || {}),
-    });
-  }
-
   async assignRegistrationGroup(
     id: number,
     groupId: number | null

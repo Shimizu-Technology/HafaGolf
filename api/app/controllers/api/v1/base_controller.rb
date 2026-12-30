@@ -48,12 +48,12 @@ module Api
           "This entry was just paid online with Stripe, so nothing was changed. Reload to see the payment. If you still want to change or cancel the entry, refund it first."
         elsif answer.problem == :outside
           "This golfer was sent to your outside payment page and may have paid there, so nothing was changed. Check that payment account. " \
-            "Then, under \"Payments to check\", mark the entry paid or press \"Not paid. Let them pay again\"."
+            "Then, under \"Payments to check\", mark the entry paid or press \"Not paid. Let them pay again\". If you don't see that list, refresh the page."
         elsif answer.code == :processing
           "Stripe is still processing a payment for this entry, so nothing was changed. Try again in a few minutes."
         else
           "This golfer has a Stripe payment page open and it couldn't be closed, so nothing was changed. #{"#{answer.problem}. " if answer.problem}" \
-            "Try again in a minute. If it keeps happening, look under \"Payments to check\"."
+            "Try again in a minute. If it keeps happening, look under \"Payments to check\". If you don't see that list, refresh the page."
         end
       end
 

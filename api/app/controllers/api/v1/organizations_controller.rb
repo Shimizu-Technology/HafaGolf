@@ -836,6 +836,9 @@ module Api
         return if performed?
 
         tournament = organization.tournaments.find_by!(slug: params[:tournament_slug])
+        # The walk-in window asks for the category. One opened before it did can only be refreshed.
+        raise PaidAmount::PageOutdated if golfer_params[:payment_type] == 'walk_in' && golfer_params[:team_category].blank?
+
         typed_cents = typed_amount_cents
         golfer = nil
         # The event's price can't change between comparing it with the one on screen and saving.

@@ -316,6 +316,9 @@ module Api
       # Marks a team paid by hand, by the same rule as a golfer. An imported team is paid through its golfer,
       # the record its reports and payment links read. `correction: true` changes the amount of a paid one.
       def verify_payment
+        # Only the check-in window from before this release sends `notes`. It sent a payment method without showing it.
+        raise PaidAmount::PageOutdated if params.key?(:notes)
+
         entry = @registration.golfer || @registration
         method = params[:payment_method].presence || "swipe_simple_confirmed"
 
@@ -323,7 +326,7 @@ module Api
                      # The page shows the team's row, so that is the version it sends. Both rows are corrected.
                      @registration.accept_payment!(typed_cents: typed_amount_cents, correction: true, seen_updated_at: params[:seen_updated_at])
                    else
-                     entry.verify_payment!(admin: current_user, method: method, notes: params[:payment_notes].presence || params[:notes],
+                     entry.verify_payment!(admin: current_user, method: method, notes: params[:payment_notes].presence,
                                            amount_cents: typed_amount_cents, shown_cents: shown_amount_cents,
                                            receipt_number: params[:receipt_number].presence)
                    end
