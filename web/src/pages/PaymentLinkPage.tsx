@@ -14,7 +14,7 @@ import { formatEventDate } from '../utils/dates';
 import { formatUsdFromCents } from '../utils/employeePricing';
 import { getDefaultOrgSlug } from '../utils/tenant';
 
-type State = NonNullable<PaymentLink['state']> | 'missing' | 'unread' | 'settled';
+type State = NonNullable<PaymentLink['state']> | 'missing' | 'unread' | 'settled' | 'amount';
 
 /** What the server says when there is nothing to pay here, by the code it sends with the refusal. */
 const REFUSED: Record<string, State> = {
@@ -23,12 +23,14 @@ const REFUSED: Record<string, State> = {
   not_payable: 'cancelled',
   payment_closed: 'closed',
   payment_checking: 'checking',
+  amount_to_check: 'amount',
 };
 
 const WORDS: Record<Exclude<State, 'unpaid' | 'missing' | 'unread'>, [string, string]> = {
   paid: ['This is already paid', 'There is nothing more to pay.'],
   settled: ['Nothing to pay', 'The total for this entry is $0.00, so you’re all set.'],
   checking: ['We’re checking this payment', 'A payment for this entry was started, and it isn’t confirmed yet. Don’t pay again.'],
+  amount: ['The amount isn’t confirmed yet', 'The organizer has to confirm what this entry costs. Nothing was charged.'],
   waitlist: ['This entry is on the waitlist', 'There is nothing to pay now. You pay only if a spot opens for you.'],
   cancelled: ['This entry can’t be paid', 'It was cancelled or is on the waitlist. Nothing was charged here.'],
   closed: ['This entry can’t be paid here', 'Ask the organizer about it.'],

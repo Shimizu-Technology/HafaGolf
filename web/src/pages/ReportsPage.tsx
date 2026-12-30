@@ -33,7 +33,7 @@ import {
 import { useGolferChannel } from '../hooks/useGolferChannel';
 import { useTournament } from '../contexts';
 import { formatDate, formatDateTime, formatShortDate } from '../utils/dates';
-import { bookedCents, isComp } from '../utils/paidAmount';
+import { bookedCents, compsText, isComp } from '../utils/paidAmount';
 
 type ReportTab = 'registrations' | 'checkin' | 'payments' | 'payouts' | 'groups' | 'contacts';
 type PaymentReportSection = 'registrations' | 'sponsors' | 'raffle' | 'included' | 'ledger';
@@ -192,11 +192,12 @@ export function ReportsPage() {
 
   const paymentStats = useMemo(() => {
     const totalAmount = allPaidConfirmed.reduce((s, g) => s + bookedCents(g), 0);
-    const prePaid = allPaidConfirmed.filter((g) => g.payment_timing === 'pre_paid');
-    const dayOf = allPaidConfirmed.filter((g) => g.payment_timing === 'day_of');
+    const paid = allPaidConfirmed.filter((g) => !isComp(g));
+    const prePaid = paid.filter((g) => g.payment_timing === 'pre_paid');
+    const dayOf = paid.filter((g) => g.payment_timing === 'day_of');
     return {
-      totalPaid: allPaidConfirmed.filter((g) => !isComp(g)).length,
-      comps: allPaidConfirmed.filter(isComp).length,
+      totalPaid: paid.length,
+      comps: allPaidConfirmed.length - paid.length,
       totalAmount: totalAmount / 100,
       prePaid: prePaid.length,
       prePaidAmount: prePaid.reduce((s, g) => s + bookedCents(g), 0) / 100,
@@ -441,7 +442,8 @@ export function ReportsPage() {
               </div>
             </div>
             <p className="text-[10px] lg:text-xs text-green-600 font-medium">Paid</p>
-            <p className="text-lg lg:text-2xl font-bold text-green-900">{stats.paid}</p>
+            <p className="text-lg lg:text-2xl font-bold text-green-900">{paymentStats.totalPaid}</p>
+            {paymentStats.comps > 0 && <p className="text-[10px] text-green-700">{compsText(paymentStats.comps)}</p>}
           </div>
           <div className="bg-emerald-50 rounded-xl p-3 lg:p-4">
             <div className="flex items-center gap-2 mb-1">

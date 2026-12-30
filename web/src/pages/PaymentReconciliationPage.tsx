@@ -304,7 +304,7 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
             ) : (
               <CheckCircle className="w-4 h-4" />
             )}
-            Confirm Payment
+            {method === 'comp' ? 'Confirm comp' : 'Confirm Payment'}
           </button>
         </div>
       </div>

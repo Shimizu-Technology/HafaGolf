@@ -100,7 +100,7 @@ describe('marking an entry paid by hand', () => {
     await type(mount.querySelector('.fixed select')!, 'comp');
     expect(amountBox()).toBeNull();
     expect(mount.querySelector('.fixed')!.textContent).toContain('A comp counts as an entry, not as money.');
-    await press(/confirm payment/i);
+    await press(/confirm comp/i);
     expect(sent[0]).toMatchObject({ payment_method: 'comp', payment_amount_cents: 0 });
     expect(said).toHaveBeenCalledWith('Player One marked as a comp');
     // The mocked list still has the entry unpaid, so look before it is read again: the saved answer decides.
@@ -142,7 +142,7 @@ describe('marking an entry paid by hand', () => {
     vi.mocked(fetch).mockImplementation((url, init) => (String(url).endsWith('/verify_payment') ? normally(url, init) : new Promise<Response>(() => {})));
     await press(/mark as paid/i);
     await type(mount.querySelector('.fixed select')!, 'comp');
-    await press(/confirm payment/i);
+    await press(/confirm comp/i);
     await press(/paid teams/i);
     const rows = [...mount.querySelectorAll('tbody tr')].map((row) => [row.children[0].textContent, row.children[2].textContent]);
     expect(rows).toEqual([[expect.stringContaining('Player One'), '$80.00'], [expect.stringContaining('Sample Team'), 'No money']]);

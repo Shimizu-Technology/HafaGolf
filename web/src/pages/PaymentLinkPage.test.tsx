@@ -83,6 +83,7 @@ describe('the page behind an emailed payment link', () => {
     ['the organizer takes the money', { ...link, pay_with: 'organizer' }, 'Ask the organizer how to pay'],
     ['paid', new ApiError('paid', 422, { code: 'already_paid' }), 'already paid'],
     ['cancelled', new ApiError('cancelled', 422, { code: 'not_payable' }), 'can’t be paid'],
+    ['nothing says what is owed', new ApiError('check', 409, { code: 'amount_to_check' }), 'The organizer has to confirm what this entry costs'],
     ['a wrong link', new ApiError('missing', 404, {}), 'doesn’t work'],
     ['an unread answer', new Error('offline'), 'Nothing was charged'],
   ] as Array<[string, PaymentLink | Error, string]>)('offers no Pay button: %s', async (_case, answer, words) => {

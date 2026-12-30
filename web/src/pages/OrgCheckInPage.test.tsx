@@ -303,7 +303,7 @@ describe('admin check-in organization and refresh', () => {
           if (answer.ok) row.payment_status = 'paid';
           return answer;
         }
-        return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [{ ...row }, { ...row, id: 2, name: 'Player Zed', partner_name: null, payment_status: 'unpaid' } as Golfer]);
+        return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [{ ...row }, { ...row, id: 2, name: 'Player Zed', partner_name: null, payment_status: 'unpaid' } as Golfer, { ...row, id: 3, name: 'Waiting Player', partner_name: null, registration_status: 'waitlist', payment_status: 'unpaid' } as Golfer]);
       }));
       await render();
       await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
@@ -361,9 +361,15 @@ describe('admin check-in organization and refresh', () => {
       for (const element of [named('Cancel')[form], ...closers, ...named('Verify Payment'), otherRow]) await act(async () => element.click());
       expect(headings()).toEqual(opened);
       expect(box().value).toBe('80.00');
+      const tab = (label: RegExp) => act(async () => [...mount.querySelectorAll('button')].find((b) => label.test(b.textContent ?? ''))!.click());
+      await tab(/^waitlist/i);
+      const promote = [...mount.querySelectorAll('button')].filter((b) => /promote/i.test(b.textContent ?? ''));
+      expect(promote.length).toBeGreaterThan(0);
+      expect(promote.every((b) => b.disabled)).toBe(true);
       await act(async () => refuse());
       expect(box().value).toBe('90.00');
-      await act(async () => otherRow.click());
+      await tab(/^ready/i);
+      await act(async () => [...mount.querySelectorAll<HTMLElement>('.cursor-pointer')].find((el) => el.textContent?.includes('Player Zed'))!.click());
       expect(headings()).toEqual(['Player Zed', 'Player Zed']);
     });
 
