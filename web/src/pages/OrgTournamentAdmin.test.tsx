@@ -14,7 +14,12 @@ const admin = vi.hoisted(() => ({ isOrgAdmin: true, may: [] as string[] }));
 vi.mock('../contexts', () => ({ useAdmin: () => ({ isOrgAdmin: admin.isOrgAdmin, can: (capability: string) => admin.may.includes(capability) }) }));
 vi.mock('../hooks/useAuthToken', () => ({ useAuthToken: () => mocks }));
 vi.mock('../components/AddGolferModal', () => ({ AddGolferModal: () => null }));
-vi.mock('../components/EditGolferModal', () => ({ EditGolferModal: () => null }));
+const edit = vi.hoisted(() => ({ saved: null as object | null }));
+vi.mock('../components/EditGolferModal', () => ({
+  EditGolferModal: ({ isOpen, onSuccess, onClose }: { isOpen: boolean; onSuccess: (saved: object | null) => void; onClose: () => void }) => (
+    isOpen && edit.saved ? <button onClick={() => { onSuccess(edit.saved); onClose(); }}>Save edit</button> : null
+  ),
+}));
 
 const org = { id: '1', name: 'Organization A', slug: 'org-a' };
 const golfer = {
@@ -262,5 +267,18 @@ describe('payments on the event page', () => {
     await open({ ...golfer, ...details }, () => Response.json({}));
     await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
     expect([...mount.querySelectorAll('button')].some((b) => /send payment link/i.test(b.textContent ?? ''))).toBe(offered);
+  });
+
+  it.each([['unpaid', true], ['paid', false]])('offers the payment link by what an edit to %s saved, when the list then fails to load', async (payment_status, offered) => {
+    admin.may.push('manage_finances');
+    await open({ ...golfer, payment_status: offered ? 'paid' : 'unpaid', can_send_payment_link: !offered }, () => Response.json({}));
+    vi.mocked(fetch).mockImplementation(async () => Response.json({}, { status: 500 }));
+    edit.saved = { id: 7, payment_status, can_send_payment_link: offered };
+    await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
+    await press(/^\s*edit\s*$/i);
+    await press(/save edit/i);
+    await act(async () => mount.querySelector<HTMLElement>('tbody tr')!.click());
+    expect([...mount.querySelectorAll('button')].some((b) => /send payment link/i.test(b.textContent ?? ''))).toBe(offered);
+    edit.saved = null;
   });
 });

@@ -603,7 +603,8 @@ module Api
 
         broadcast_golfer_update(golfer)
 
-        render json: golfer
+        # The event page puts this in its row, and offers the payment link by it.
+        render json: GolferSerializer.new(golfer).as_json.merge(can_send_payment_link: golfer.can_send_payment_link?)
       end
 
       # POST /api/v1/golfers/:id/mark_waiver_signed
@@ -1199,7 +1200,7 @@ module Api
 
       # Nothing was changed and nothing is sent. The page can say so.
       def render_already_paid(golfer)
-        render json: GolferSerializer.new(golfer).as_json.merge(already_paid: true)
+        render json: GolferSerializer.new(golfer).as_json.merge(already_paid: true, can_send_payment_link: golfer.can_send_payment_link?)
       end
 
       def authorize_collection_volunteer_access!

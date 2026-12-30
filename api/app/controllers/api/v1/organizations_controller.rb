@@ -1403,7 +1403,7 @@ module Api
           only: [:id, :name, :email, :phone, :company, :registration_status,
                  :payment_status, :payment_method, :payment_type, :notes, 
                  :checked_in_at, :created_at, :updated_at]
-        )
+        ).merge("can_send_payment_link" => golfer.can_send_payment_link?)
       end
 
       def broadcast_golfer_update(golfer)
