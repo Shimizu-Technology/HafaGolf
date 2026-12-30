@@ -214,9 +214,10 @@ class Golfer < ApplicationRecord
     save!(validate: false)
   end
 
-  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil)
+  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil)
     accept_payment!(
       typed_cents: amount_cents,
+      shown_cents: shown_cents,
       validate: false,
       paid_at: Time.current,
       payment_method: method,
@@ -225,6 +226,15 @@ class Golfer < ApplicationRecord
       payment_verified_by_name: admin.name || admin.email,
       payment_verified_at: Time.current
     )
+  end
+
+  # A refund given by hand. Call it in the lock.
+  def check_manual_refund!(seen_updated_at)
+    raise PaidAmount::Invalid, "This golfer has already been refunded" if refunded?
+    raise PaidAmount::Invalid, "This golfer paid via Stripe. Use the refund action to process through Stripe." if payment_type == "stripe" && payment_status == "paid"
+
+    check_page!(seen_updated_at)
+    raise PaidAmount::Invalid, "This golfer hasn't paid, so there is nothing to refund" unless payment_status == "paid"
   end
 
   def add_ons_total_cents
@@ -292,14 +302,15 @@ class Golfer < ApplicationRecord
   OLD_WINDOW_CENTS = 30_000
 
   # The old payment window filled in $300 by itself, whatever the price was, and hid it unless the method was Check.
-  # Its log entries have no amount. Until someone confirms what was paid, this counts like a payment without an amount.
+  # Its log entry has the method and no amount. That method counts, not today's: an edit can't show what the window hid.
+  # Until someone confirms what was paid, this counts like a payment without an amount.
   def filled_in_amount?
     return false unless payment_amount_cents == OLD_WINDOW_CENTS && payment_status.in?(PaidAmount::CHARGED) && !card_charged?
-    return false if payment_type == "sponsor" || payment_method == "check"
+    return false if payment_type == "sponsor"
     return false if (payment_type == "walk_in" ? tournament&.walk_in_price_cents : full_price_cents) == OLD_WINDOW_CENTS
 
-    latest = payment_log.reverse.find { |action, _| action != "payment_updated" }
-    latest.present? && latest.first == "payment_marked" && !latest.last.key?("payment_amount_cents")
+    latest = payment_log.reverse.find { |action, metadata| action != "payment_updated" || metadata.key?("payment_amount_cents") }
+    latest.present? && latest.first == "payment_marked" && !latest.last.key?("payment_amount_cents") && latest.last["payment_method"] != "check"
   end
 
   # Reads the payment history of many golfers at once, so a list doesn't ask for each one.

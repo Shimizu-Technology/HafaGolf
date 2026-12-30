@@ -1890,7 +1890,7 @@ class RefundsAndDisputesReconciliationTest < ActionDispatch::IntegrationTest
     )
     stub_clerk_user(@admin_a) do
       post "/api/v1/registrations/#{prior_reg.id}/refund",
-           params: { amount_cents: 4_000, reason: "partial offline" },
+           params: { amount_cents: 4_000, reason: "partial offline", seen_updated_at: prior_reg.reload.updated_at },
            headers: auth_headers_for(@admin_a).merge("Idempotency-Key" => "reg-sponsor-flip-key"),
            as: :json
       assert_response :ok

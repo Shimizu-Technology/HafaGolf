@@ -243,6 +243,10 @@ Update golfer details.
 **POST** `/golfers/:id/mark_refunded` — Mark cash refund  
 **POST** `/golfers/:id/send_payment_link` — Send payment email
 
+Changing a payment that is already on record needs `seen_updated_at`: the entry's `updated_at` from the page the person
+is looking at. That covers its amount, method, type, receipt number and status, and a refund given by hand. Without it,
+or when the entry changed since, nothing is saved and the answer is 409 `page_outdated`.
+
 ### Payment Links
 
 **GET** `/payment_links/:token`

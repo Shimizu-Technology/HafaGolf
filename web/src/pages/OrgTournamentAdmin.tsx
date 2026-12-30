@@ -28,9 +28,11 @@ import {
 import toast from 'react-hot-toast';
 import { AddGolferModal } from '../components/AddGolferModal';
 import { EditGolferModal } from '../components/EditGolferModal';
+import { AmountPaidField } from '../components/AmountPaidField';
 import type { ActivityLog, Golfer as ApiGolfer } from '../services/api';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatDateTime, formatShortDate } from '../utils/dates';
+import { amountToSend, changedAmount, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 type Golfer = ApiGolfer;
 
@@ -67,12 +69,19 @@ interface Stats {
 
 const VerifyPaymentModal: React.FC<{
   golfer: Golfer;
-  onConfirm: (method: string, notes: string) => void;
+  onConfirm: (method: string, notes: string, amount: SentAmount) => void;
   onCancel: () => void;
   loading: boolean;
 }> = ({ golfer, onConfirm, onCancel, loading }) => {
   const [method, setMethod] = useState('swipe_simple_confirmed');
   const [notes, setNotes] = useState('');
+  const [amount, setAmount] = useState<TypedAmount>(null);
+
+  const confirm = () => {
+    const { sent, problem } = amountToSend(amount, golfer.amount_due_cents);
+    if (sent) onConfirm(method, notes, sent);
+    else toast.error(problem);
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4" onClick={onCancel}>
@@ -103,6 +112,7 @@ const VerifyPaymentModal: React.FC<{
               <option value="other">Other</option>
             </select>
           </div>
+          <AmountPaidField owed={golfer.amount_due_cents} typed={amount} onType={setAmount} />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
             <textarea
@@ -119,7 +129,7 @@ const VerifyPaymentModal: React.FC<{
             Cancel
           </button>
           <button
-            onClick={() => onConfirm(method, notes)}
+            onClick={confirm}
             disabled={loading}
             className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
           >
@@ -332,7 +342,7 @@ export const OrgTournamentAdmin: React.FC = () => {
     }
   };
 
-  const handleVerifyPayment = async (golfer: Golfer, method: string, notes: string) => {
+  const handleVerifyPayment = async (golfer: Golfer, method: string, notes: string, amount: SentAmount) => {
     setActionLoading(`verify-${golfer.id}`);
     try {
       const token = await getToken();
@@ -343,13 +353,15 @@ export const OrgTournamentAdmin: React.FC = () => {
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ payment_method: method, notes }),
+          body: JSON.stringify({ payment_method: method, notes, ...amount }),
         }
       );
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to verify payment');
+        const answer = await response.json().catch(() => null);
+        const owedNow = changedAmount(answer);
+        if (owedNow !== undefined) setVerifyingGolfer({ ...golfer, amount_due_cents: owedNow });
+        throw new Error(refusalReason(answer, 'Failed to verify payment'));
       }
 
       toast.success(`Payment verified for ${golfer.name}`);
@@ -417,6 +429,8 @@ export const OrgTournamentAdmin: React.FC = () => {
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          // The server refunds only the payment seen here.
+          body: JSON.stringify({ seen_updated_at: golfer.updated_at }),
         }
       );
 
@@ -1346,7 +1360,7 @@ export const OrgTournamentAdmin: React.FC = () => {
         {verifyingGolfer && (
           <VerifyPaymentModal
             golfer={verifyingGolfer}
-            onConfirm={(method, notes) => handleVerifyPayment(verifyingGolfer, method, notes)}
+            onConfirm={(method, notes, amount) => handleVerifyPayment(verifyingGolfer, method, notes, amount)}
             onCancel={() => setVerifyingGolfer(null)}
             loading={actionLoading === `verify-${verifyingGolfer.id}`}
           />

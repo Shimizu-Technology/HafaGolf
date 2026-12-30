@@ -323,7 +323,7 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
       assert_response :ok, "Donation refund failed under non-owner RLS: #{response.body}"
 
       post "/api/v1/registrations/#{registration_a.id}/refund",
-           params: { reason: "rls check" }, headers: auth_headers_for(@admin_a), as: :json
+           params: { reason: "rls check", seen_updated_at: registration_a.updated_at }, headers: auth_headers_for(@admin_a), as: :json
       assert_response :ok, "Registration refund failed under non-owner RLS: #{response.body}"
 
       post "/api/v1/tournaments/#{@tournament_a.id}/sponsors/#{sponsor_a.id}/refund",

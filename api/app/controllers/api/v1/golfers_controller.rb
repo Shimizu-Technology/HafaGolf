@@ -471,22 +471,14 @@ module Api
       # For non-Stripe payments (cash/check) where refund was processed manually
       def mark_refunded
         golfer = Golfer.find(params[:id])
-
-        if golfer.refunded?
-          render json: { error: "This golfer has already been refunded" }, status: :unprocessable_entity
-          return
-        end
-
-        if golfer.payment_type == "stripe" && golfer.payment_status == "paid"
-          render json: { error: "This golfer paid via Stripe. Use the refund action to process through Stripe." }, status: :unprocessable_entity
-          return
-        end
-
         reason = params[:reason]
-        refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
-        old_group = golfer.group
+        refund_amount = nil
+        old_group = nil
 
-        Golfer.transaction do
+        golfer.with_lock do
+          golfer.check_manual_refund!(params[:seen_updated_at])
+          old_group = golfer.group
+          refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
           # CRITICAL: Remove from group first (refunded golfers shouldn't hold spots)
           golfer.clear_group_assignment! if old_group.present?
           golfer.release_employee_number!
@@ -571,6 +563,7 @@ module Api
 
         accepted = golfer.verify_payment!(
           amount_cents: typed_amount_cents,
+          shown_cents: shown_amount_cents,
           admin: current_admin,
           method: params[:payment_method] || 'swipe_simple_confirmed',
           notes: params[:notes]
@@ -793,6 +786,7 @@ module Api
           end
 
           golfer.assign_attributes(attrs)
+          golfer.check_first_payment! if should_mark_paid
           golfer.record_accepted_amount(typed_cents, shown_cents)
           unless golfer.save
             error_response = {
@@ -934,7 +928,7 @@ module Api
       # PATCH /api/v1/golfers/:id/mark_paid
       # `payment_amount_cents` is only for an amount the organizer typed, and comes with `amount_typed: true`.
       # Otherwise `shown_amount_cents` is what the window showed as owed. A paid entry is left as it is,
-      # unless `correction: true` comes with the right amount.
+      # unless `correction: true` comes with the right amount and `seen_updated_at`, the entry's version on the page.
       def mark_paid
         golfer = Golfer.find(params[:id])
 
@@ -943,6 +937,7 @@ module Api
           typed_cents: typed_amount_cents,
           shown_cents: shown_amount_cents,
           correction: ActiveModel::Type::Boolean.new.cast(params[:correction]),
+          seen_updated_at: params[:seen_updated_at],
           paid_at: Time.current,
           payment_method: params[:payment_method],
           payment_notes: params[:payment_notes],

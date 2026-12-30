@@ -15,15 +15,22 @@
 #   on record, with the day it was recorded. That day tells it apart from a price, so it is never charged.
 #   A golfer then owes what the event charges today, extras included. For a team, or for a captured card payment,
 #   nothing says what is owed: `amount_due_cents` is nil, nobody can pay online, and staff type the amount.
+# - Every change by hand goes through `accept_payment!` or `check_payment_edit!`, in the entry's lock. A payment on
+#   record changes only from a page that shows the entry as it is now (`check_page!`). A first payment needs no such
+#   version: it is only taken while the entry isn't paid, at the amount the page showed, so a check-in or a waiver
+#   saved on another device doesn't stop the desk.
 module PaidAmount
   extend ActiveSupport::Concern
 
   MOST_CENTS = 2_147_483_647 # What the column holds.
   CHARGED = %w[paid refunded].freeze
   NOT_PAID = [nil, "", "unpaid", "pending"].freeze
+  PAYMENT_FACTS = %w[payment_status payment_amount_cents payment_method payment_type receipt_number].freeze
 
   CHECK_AMOUNT = "Check the amount: an earlier payment was recorded for this entry and then undone, so what it owes isn't known. " \
                  "Type the amount that was paid."
+  CONFIRM_FIRST = "The amount on this payment still has to be checked. On the Payments page, say what was paid. Then edit the entry."
+  BY_CORRECTION = "This entry is already paid, so its amount changes only by a correction."
   PAID_BY_CARD = "This entry was paid by card, so its payment can't be changed by hand. Refund it in Stripe instead."
 
   class Invalid < StandardError; end
@@ -36,7 +43,7 @@ module PaidAmount
     def initialize(message = CHECK_AMOUNT) = super
   end
 
-  # The entry changed after the page that is undoing its payment was opened.
+  # The entry changed after the page that is changing its payment was opened.
   class EntryChanged < StandardError; end
 
   # The window showed another figure than the one that is owed now.
@@ -90,33 +97,60 @@ module PaidAmount
 
   # Marks the entry paid by hand and saves it. Answers :accepted, :corrected or :already_paid.
   # `details` are the other columns to save with the payment.
-  def accept_payment!(typed_cents: nil, shown_cents: nil, correction: false, validate: true, **details)
+  def accept_payment!(typed_cents: nil, shown_cents: nil, correction: false, seen_updated_at: nil, validate: true, **details)
     with_lock do
-      if payment_status != "paid"
-        assign_attributes(paid_registration_attributes(details.merge(payment_status: "paid")))
-        record_accepted_amount(typed_cents, shown_cents)
-        save!(validate: validate)
-        :accepted
-      elsif correction && typed_cents
+      if correction && typed_cents
+        raise EntryChanged unless payment_status == "paid"
+
+        check_page!(seen_updated_at)
         raise Invalid, PAID_BY_CARD if card_charged?
 
         update_columns(payment_amount_cents: typed_cents, updated_at: Time.current)
         :corrected
+      elsif payment_status != "paid"
+        check_first_payment!
+        assign_attributes(paid_registration_attributes(details.merge(payment_status: "paid")))
+        record_accepted_amount(typed_cents, shown_cents)
+        save!(validate: validate)
+        :accepted
       else
         :already_paid
       end
     end
   end
 
-  # For edit forms, which can also change the payment status. Call it in the lock, after assigning and before saving.
-  # `seen_updated_at` is the entry's `updated_at` on the page. Undoing a payment needs it, so nobody undoes one they haven't seen.
-  def check_payment_edit!(seen_updated_at)
-    if will_save_change_to_payment_status? && NOT_PAID.exclude?(payment_status_in_database)
-      raise Invalid, PAID_BY_CARD if card_charged?
-      raise EntryChanged unless seen_updated_at.to_s.in?([updated_at_in_database.iso8601(3), updated_at_in_database.utc.iso8601(3)])
+  # For edit forms, which can also change how and whether the entry was paid. Call it in the lock, after assigning and
+  # before saving. The amount of a payment on record is only edited as a correction.
+  def check_payment_edit!(seen_updated_at, correction: false)
+    if (changed & PAYMENT_FACTS).any?
+      raise Invalid, PAID_BY_CARD if payment_on_record? && card_charged?
+
+      check_page!(seen_updated_at)
+      raise Invalid, BY_CORRECTION if payment_on_record? && will_save_change_to_payment_amount_cents? && !correction
     end
+    # An edit can't settle an amount that still has to be checked.
+    raise Invalid, CONFIRM_FIRST if payment_on_record? && payment_status.in?(CHARGED) && !filled_in_amount? && self.class.find(id).filled_in_amount?
+
     record_accepted_amount
   end
+
+  # `seen_updated_at` is the entry's `updated_at` on the page. A payment on record can't be changed without it.
+  # Call it in the lock.
+  def check_page!(seen_updated_at)
+    return if seen_updated_at.blank? && !payment_on_record?
+
+    raise EntryChanged unless seen_updated_at.to_s.in?([updated_at_in_database.iso8601(3), updated_at_in_database.utc.iso8601(3)])
+  end
+
+  # The windows that take a payment are for an entry nobody has paid. Bringing back a refunded one is an edit.
+  def check_first_payment!
+    return unless payment_on_record?
+
+    raise Invalid, "This entry's payment was #{payment_status_in_database}, so it can't be taken here. Edit the entry to change its payment."
+  end
+
+  # Paid, refunded or disputed.
+  def payment_on_record? = NOT_PAID.exclude?(payment_status_in_database)
 
   # For new entries, and for edits that may also mark the entry paid. Call it after assigning and before saving.
   def record_accepted_amount(typed_cents = nil, shown_cents = nil)

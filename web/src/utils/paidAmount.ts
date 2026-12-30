@@ -33,9 +33,10 @@ export function amountToSend(typed: TypedAmount, owed: OwedCents): { sent: SentA
   return cents > MOST_CENTS ? { problem: 'That amount is too large.' } : { sent: { payment_amount_cents: cents, amount_typed: true } };
 }
 
-/** What is owed now, when the server refused because the window showed another figure. */
-export function changedAmount(answer: unknown): number | undefined {
+/** What is owed now, when the server refused because the window showed another figure. Null when nothing says, so a person has to type it. */
+export function changedAmount(answer: unknown): OwedCents {
   const { code, amount_due_cents: cents } = (answer ?? {}) as { code?: string; amount_due_cents?: number };
+  if (code === 'amount_to_check') return null;
   return code === 'amount_changed' && typeof cents === 'number' ? cents : undefined;
 }
 

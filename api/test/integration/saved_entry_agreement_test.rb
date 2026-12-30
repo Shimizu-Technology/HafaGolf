@@ -178,8 +178,8 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     "update_payment_status" => [->(t, g) { t.post "/api/v1/golfers/#{g.id}/update_payment_status", params: { payment_status: "paid" }, headers: t.auth_headers, as: :json }, true],
     "mark_paid" => [->(t, g) { t.patch "/api/v1/golfers/#{g.id}/mark_paid", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json }, false],
     "promote_and_checkin" => [->(t, g) { t.post "/api/v1/golfers/#{g.id}/promote_and_checkin", params: { payment_method: "cash" }, headers: t.auth_headers, as: :json }, false],
-    "golfer edit" => [->(t, g) { t.patch "/api/v1/golfers/#{g.id}", params: { golfer: { payment_status: "paid", payment_method: "cash" } }, headers: t.auth_headers, as: :json }, false],
-    "event admin edit" => [->(t, g) { t.patch t.admin_golfer_path(g), params: { golfer: { payment_status: "paid", payment_method: "cash" } }, headers: t.auth_headers, as: :json }, false]
+    "golfer edit" => [->(t, g) { t.patch "/api/v1/golfers/#{g.id}", params: { golfer: { payment_status: "paid", payment_method: "cash" }, seen_updated_at: Golfer.find(g.id).updated_at }, headers: t.auth_headers, as: :json }, false],
+    "event admin edit" => [->(t, g) { t.patch t.admin_golfer_path(g), params: { golfer: { payment_status: "paid", payment_method: "cash" }, seen_updated_at: Golfer.find(g.id).updated_at }, headers: t.auth_headers, as: :json }, false]
   }.freeze
 
   test "a payment marked by hand saves the agreed total, and a later price edit changes neither it nor its receipt" do

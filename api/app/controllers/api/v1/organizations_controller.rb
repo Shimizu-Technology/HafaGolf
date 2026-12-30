@@ -997,15 +997,7 @@ module Api
           response_payload = nil
 
           golfer.with_lock do
-            if golfer.refunded?
-              render json: { error: 'Already refunded' }, status: :unprocessable_entity
-              return
-            end
-
-            if golfer.payment_status != 'paid'
-              render json: { error: 'Cannot refund unpaid registration' }, status: :unprocessable_entity
-              return
-            end
+            golfer.check_manual_refund!(params[:seen_updated_at])
 
             old_group = golfer.group
             golfer.clear_group_assignment! if old_group.present?

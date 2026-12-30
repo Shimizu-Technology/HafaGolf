@@ -20,7 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
 import { formatDateTime } from '../utils/dates';
-import { amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, type SentAmount, type TypedAmount } from '../utils/paidAmount';
+import { amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -50,6 +50,7 @@ interface Golfer {
   notes: string | null;
   checked_in_at: string | null;
   created_at: string;
+  updated_at?: string;
   paid_at: string | null;
 }
 
@@ -110,7 +111,7 @@ interface MarkPaidModalProps {
     payment_notes: string;
     receipt_number: string;
     amount: SentAmount;
-  }) => Promise<number | undefined>;
+  }) => Promise<OwedCents>;
 }
 
 const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
@@ -450,7 +451,8 @@ export const PaymentReconciliationPage: React.FC = () => {
     const response = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/golfers/${golfer.id}/mark_paid`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ correction: true, payment_amount_cents: cents, amount_typed: true }),
+      // The server corrects only the payment seen here. If it was undone or changed since, nothing is saved.
+      body: JSON.stringify({ correction: true, payment_amount_cents: cents, amount_typed: true, seen_updated_at: golfer.updated_at }),
     });
     const answer = await response.json().catch(() => null);
     if (!response.ok) throw new Error(refusalReason(answer, 'The amount was not saved. Try again.'));

@@ -206,9 +206,10 @@ class Registration < ApplicationRecord
       .map { |item| item.as_summary_json(include_prices: include_prices) }
   end
 
-  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil)
+  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil)
     accept_payment!(
       typed_cents: amount_cents,
+      shown_cents: shown_cents,
       paid_at: paid_at || Time.current,
       payment_method: method.presence || payment_method,
       payment_notes: notes.presence || payment_notes,

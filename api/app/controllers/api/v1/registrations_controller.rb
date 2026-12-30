@@ -289,7 +289,7 @@ module Api
           target_group.lock! if target_group
           @registration.lock!
           @registration.assign_attributes(permitted)
-          @registration.check_payment_edit!(params[:seen_updated_at])
+          @registration.check_payment_edit!(params[:seen_updated_at], correction: ActiveModel::Type::Boolean.new.cast(params[:correction]))
           updated = @registration.save
           raise ActiveRecord::Rollback unless updated
 
@@ -327,7 +327,8 @@ module Api
             admin: current_user,
             method: params[:payment_method].presence || "swipe_simple_confirmed",
             notes: params[:notes],
-            amount_cents: amount_cents
+            amount_cents: amount_cents,
+            shown_cents: shown_amount_cents
           )
           verified_now = true
         end
@@ -470,6 +471,9 @@ module Api
           render json: { error: "Sponsor-funded registrations cannot be refunded here; refund the sponsor record instead." }, status: :unprocessable_entity
           return
         end
+
+        # Stripe keeps its own record of a card payment. Any other refund needs a page that shows the payment as it is now.
+        with_user_rls_context { @registration.with_lock { @registration.check_page!(params[:seen_updated_at]) } } unless @registration.payment_type == "stripe"
 
         gross = @registration.payment_amount_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents)
         remaining = [gross - @registration.refund_amount_cents.to_i, 0].max

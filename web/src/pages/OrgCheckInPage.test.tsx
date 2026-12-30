@@ -263,6 +263,73 @@ describe('admin check-in organization and refresh', () => {
     }
   });
 
+  // The phone and the wide screen each have their own form. Both are in the page here.
+  describe.each([['phone', 1], ['wide screen', 0]])('verifying a payment on the %s', (_, form) => {
+    async function openForm(owed: number | null, answers: Array<() => Response>) {
+      vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
+      vi.spyOn(toast, 'success').mockReturnValue('');
+      const row = { ...golfer, payment_status: 'unpaid', amount_due_cents: owed } as Golfer;
+      const sent: Array<Record<string, unknown>> = [];
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/golfers/1/verify_payment')) {
+          sent.push(JSON.parse(String(init?.body)));
+          const answer = answers[sent.length - 1]();
+          if (answer.ok) row.payment_status = 'paid';
+          return answer;
+        }
+        return url.includes('/registrations?') ? Response.json({ registrations: [] }) : detail('Spring Open', [{ ...row }]);
+      }));
+      await render();
+      await act(async () => [...mount.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Verify Payment')!.click());
+      const box = () => [...mount.querySelectorAll('label')].filter((l) => l.textContent?.startsWith('Amount paid'))[form].querySelector('input')!;
+      const confirm = () => act(async () => [...mount.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Confirm')[form].click());
+      const type = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), value);
+        box().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      return { sent, box, confirm, type };
+    }
+
+    it('shows what is owed and sends it as shown', async () => {
+      const { sent, box, confirm } = await openForm(12_500, [() => Response.json({})]);
+      expect(box().value).toBe('125.00');
+      await confirm();
+      expect(sent).toEqual([{ payment_method: 'swipe_simple_confirmed', notes: '', shown_amount_cents: 12_500 }]);
+      expect(toast.success).toHaveBeenCalled();
+    });
+
+    it('lets staff type the amount when nothing says what is owed, and then check the player in', async () => {
+      const { sent, box, confirm, type } = await openForm(null, [() => Response.json({})]);
+      expect(box().value).toBe('');
+      expect(mount.textContent).toContain('What this entry owes isn’t known');
+      await confirm();
+      expect(sent).toHaveLength(0);
+      await type('200');
+      await confirm();
+      expect(sent[0]).toMatchObject({ payment_amount_cents: 20_000, amount_typed: true });
+      expect([...mount.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Check In Player')).toBe(true);
+    });
+
+    it('asks again when the server refuses the amount shown', async () => {
+      const { sent, box, confirm, type } = await openForm(8_000, [
+        () => Response.json({ error: 'The amount is now $100.00', code: 'amount_changed', amount_due_cents: 10_000 }, { status: 409 }),
+        () => Response.json({ error: 'Check the amount', code: 'amount_to_check' }, { status: 422 }),
+        () => Response.json({}),
+      ]);
+      await confirm();
+      expect(toastError).toHaveBeenLastCalledWith('The amount is now $100.00');
+      expect(box().value).toBe('100.00');
+      await confirm();
+      expect(sent[1]).toMatchObject({ shown_amount_cents: 10_000 });
+      expect(toastError).toHaveBeenLastCalledWith('Check the amount');
+      expect(box().value).toBe('');
+      await type('200');
+      await confirm();
+      expect(sent[2]).toMatchObject({ payment_amount_cents: 20_000, amount_typed: true });
+      expect(toast.success).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('asks for the amount only when nothing says what a team owes', async () => {
     vi.spyOn(api, 'getAdminOrganizations').mockResolvedValue([savedOrg, linkedOrg]);
     vi.spyOn(toast, 'success').mockReturnValue('');

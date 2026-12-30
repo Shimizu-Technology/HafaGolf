@@ -183,7 +183,7 @@ describe('marking an entry paid by hand', () => {
   it('lists the $300 an older page saved by itself, and saves what was really paid', async () => {
     const said = vi.spyOn(toast, 'success').mockReturnValue('');
     const failed = vi.spyOn(toast, 'error').mockReturnValue('');
-    const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000 };
+    const paid = { ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000, updated_at: '2027-01-02T03:04:05.678Z' };
     const sent = await open([
       { ...paid, booked_amount_cents: 15_000, amount_to_confirm_cents: 30_000 },
       { ...paid, id: 8, name: 'Player Two', booked_amount_cents: 30_000 },
@@ -199,7 +199,19 @@ describe('marking an entry paid by hand', () => {
     expect(failed).toHaveBeenCalled();
     await type(list.querySelector('input')!, '150');
     await save();
-    expect(sent).toEqual([{ correction: true, payment_amount_cents: 15_000, amount_typed: true }]);
+    expect(sent).toEqual([{ correction: true, payment_amount_cents: 15_000, amount_typed: true, seen_updated_at: '2027-01-02T03:04:05.678Z' }]);
     expect(said).toHaveBeenCalledWith('Player One: $150.00 saved');
+  });
+
+  it('says to reload, and nothing else, when the payment changed since the list was opened', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+    await open([{ ...golfer, payment_status: 'paid', payment_method: 'cash', payment_amount_cents: 30_000, booked_amount_cents: 15_000, amount_to_confirm_cents: 30_000 }],
+      () => Response.json({ error: 'This entry changed. Reload the page.', code: 'page_outdated' }, { status: 409 }));
+    const list = mount.querySelector('[aria-labelledby="amounts-to-check"]')!;
+    await type(list.querySelector('input')!, '150');
+    await act(async () => list.querySelector('form')!.requestSubmit());
+    expect(failed).toHaveBeenCalledWith('This entry changed. Reload the page.');
+    expect(said).not.toHaveBeenCalled();
   });
 });

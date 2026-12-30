@@ -114,7 +114,7 @@ export const WalkInModal: React.FC<{
       if (!createResponse.ok) {
         const answer = await createResponse.json().catch(() => null);
         const priceNow = changedAmount(answer);
-        if (priceNow !== undefined) setPrice(priceNow);
+        if (priceNow != null) setPrice(priceNow);
         throw new Error(refusalReason(answer, 'Failed to create walk-in'));
       }
 

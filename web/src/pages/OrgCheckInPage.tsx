@@ -7,6 +7,7 @@ import { useOrganization } from '../components/OrganizationProvider';
 import { useAdmin } from '../contexts';
 import { useGolferChannel } from '../hooks/useGolferChannel';
 import { api, type Golfer as ApiGolfer, type Registration as ApiRegistration, type TeamMember as ApiTeamMember, type Tournament } from '../services/api';
+import { AmountPaidField } from '../components/AmountPaidField';
 import { CheckInWaiver } from '../components/CheckInWaiver';
 import {
   Search,
@@ -100,6 +101,7 @@ export const OrgCheckInPage: React.FC = () => {
   const [askAmountFor, setAskAmountFor] = useState<{ id: number; typed: string } | null>(null);
   const [verifyMethod, setVerifyMethod] = useState('swipe_simple_confirmed');
   const [verifyNotes, setVerifyNotes] = useState('');
+  const [verifyAmount, setVerifyAmount] = useState<TypedAmount>(null);
   const [revenue, setRevenue] = useState<number>(0);
   const [confirmingCheckIn, setConfirmingCheckIn] = useState<ApiGolfer | null>(null);
 
@@ -111,6 +113,9 @@ export const OrgCheckInPage: React.FC = () => {
   const [promoteReceipt, setPromoteReceipt] = useState('');
   const [promoteNotes, setPromoteNotes] = useState('');
   const [submittingPromote, setSubmittingPromote] = useState(false);
+
+  // An amount typed for one player is never sent for the next.
+  useEffect(() => setVerifyAmount(null), [selectedGolfer?.id]);
 
   const waiverEnabled = tournament?.waiver_enabled !== false;
   const eventFeatures = tournament?.features ?? organization?.features;
@@ -679,6 +684,12 @@ export const OrgCheckInPage: React.FC = () => {
   };
 
   const handleVerifyPayment = async (golfer: ApiGolfer) => {
+    const { sent, problem } = amountToSend(verifyAmount, golfer.amount_due_cents);
+    if (!sent) {
+      toast.error(problem);
+      return;
+    }
+
     setCheckingIn(golfer.id);
     try {
       const token = await getToken();
@@ -689,19 +700,22 @@ export const OrgCheckInPage: React.FC = () => {
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ payment_method: verifyMethod, notes: verifyNotes }),
+          body: JSON.stringify({ payment_method: verifyMethod, notes: verifyNotes, ...sent }),
         }
       );
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to verify payment');
+        const answer = await response.json().catch(() => null);
+        const owedNow = changedAmount(answer);
+        if (owedNow !== undefined) setSelectedGolfer((current) => current?.id === golfer.id ? { ...current, amount_due_cents: owedNow } : current);
+        throw new Error(refusalReason(answer, 'Failed to verify payment'));
       }
 
       toast.success(`Payment verified for ${golfer.name}`);
       setVerifyingPayment(false);
       setVerifyMethod('swipe_simple_confirmed');
       setVerifyNotes('');
+      setVerifyAmount(null);
       await fetchData();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed');
@@ -977,17 +991,9 @@ export const OrgCheckInPage: React.FC = () => {
                 </div>
 
                 {askAmountFor?.id === reg.id && reg.payment_status !== 'paid' && (
-                  <label className="mb-3 block text-sm font-medium text-gray-700">
-                    Amount paid ($)
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={askAmountFor.typed}
-                      onChange={(e) => setAskAmountFor({ id: reg.id, typed: e.target.value })}
-                      className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-base focus:ring-2 focus:ring-brand-500"
-                    />
-                  </label>
+                  <div className="mb-3">
+                    <AmountPaidField owed={null} typed={askAmountFor.typed} onType={(typed) => setAskAmountFor({ id: reg.id, typed })} />
+                  </div>
                 )}
 
                 <div className="space-y-2">
@@ -1342,6 +1348,7 @@ export const OrgCheckInPage: React.FC = () => {
                           <option value="check">Check</option>
                           <option value="credit">Credit Card</option>
                         </select>
+                        <AmountPaidField owed={selectedGolfer.amount_due_cents} typed={verifyAmount} onType={setVerifyAmount} />
                         <textarea
                           value={verifyNotes}
                           onChange={(e) => setVerifyNotes(e.target.value)}
@@ -1351,7 +1358,7 @@ export const OrgCheckInPage: React.FC = () => {
                         />
                         <div className="flex gap-2">
                           <button
-                            onClick={() => setVerifyingPayment(false)}
+                            onClick={() => { setVerifyingPayment(false); setVerifyAmount(null); }}
                             className="flex-1 px-4 py-2 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm"
                           >
                             Cancel
@@ -1606,6 +1613,7 @@ export const OrgCheckInPage: React.FC = () => {
                   <option value="check">Check</option>
                   <option value="credit">Credit Card</option>
                 </select>
+                <AmountPaidField owed={selectedGolfer.amount_due_cents} typed={verifyAmount} onType={setVerifyAmount} />
                 <textarea
                   value={verifyNotes}
                   onChange={(e) => setVerifyNotes(e.target.value)}
@@ -1615,7 +1623,7 @@ export const OrgCheckInPage: React.FC = () => {
                 />
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setVerifyingPayment(false)}
+                    onClick={() => { setVerifyingPayment(false); setVerifyAmount(null); }}
                     className="flex-1 px-4 py-2.5 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 text-sm font-medium"
                   >
                     Cancel

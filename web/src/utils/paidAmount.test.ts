@@ -59,6 +59,7 @@ describe('what the organizer is told', () => {
 
   it('takes the new figure only from a refusal about the amount', () => {
     expect(changedAmount({ code: 'amount_changed', amount_due_cents: 0 })).toBe(0);
+    expect(changedAmount({ code: 'amount_to_check' })).toBeNull();
     expect(changedAmount({ code: 'page_outdated', amount_due_cents: 5 })).toBeUndefined();
     expect(changedAmount(null)).toBeUndefined();
   });
