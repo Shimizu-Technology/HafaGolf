@@ -1,11 +1,5 @@
 <%
-  formatted_date = if @tournament.event_date.is_a?(Date)
-    @tournament.event_date.strftime('%B %-d, %Y')
-  elsif @tournament.event_date.present?
-    begin; Date.parse(@tournament.event_date.to_s).strftime('%B %-d, %Y'); rescue; @tournament.event_date; end
-  else
-    'TBA'
-  end
+  formatted_date = @tournament.written_event_date.presence || 'TBA'
   brand = @primary_color || '#0f766e'
   amount_due = amount_due_text(@amount_due, @golfer)
 %>

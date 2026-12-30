@@ -655,8 +655,8 @@ module Api
         amounts_view = EntryAmounts.view_for(current_user, tournament)
         can_view_finances = amounts_view == :all
 
-        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, golfer_add_ons: :tournament_add_on,
-                                              registration: [:tournament, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
+        golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, :open_outside_payments, golfer_add_ons: :tournament_add_on,
+                                              registration: [:tournament, :open_outside_payments, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
 
         # Teams from the sign-up form. They count with the golfers, and are listed for taking their payment.
         teams = tournament.registrations.without_golfer.includes(:tournament, :team_members, :golfer_add_ons, :employee_number_record).order(created_at: :desc).to_a
@@ -750,6 +750,7 @@ module Api
             # The key is always there: a page that doesn't find it is talking to an older API and asks for the amount.
             # Nil on an unpaid entry: what it owes isn't known, so staff have to check it and type it.
             row["amount_due_cents"] = EntryAmounts.visible({ payment_status: g.payment_status, amount_due_cents: g.amount_due_cents }, amounts_view)[:amount_due_cents]
+            row["can_send_payment_link"] = g.can_send_payment_link?
             row
           },
           teams: teams.map { |team|

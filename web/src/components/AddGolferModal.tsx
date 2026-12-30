@@ -186,7 +186,10 @@ export const AddGolferModal: React.FC<AddGolferModalProps> = ({
           if (linkRes.ok) {
             toast.success(`${formData.name} added and payment link sent to ${formData.email}!`);
           } else {
-            toast.success(`${formData.name} added! Payment link could not be sent — you can resend from their details.`);
+            const { error } = await linkRes.json().catch(() => ({ error: null }));
+            toast.success(error
+              ? `${formData.name} added. ${error}`
+              : `${formData.name} added! Payment link could not be sent — you can resend from their details.`);
           }
         } catch {
           toast.success(`${formData.name} added! Payment link could not be sent — you can resend from their details.`);

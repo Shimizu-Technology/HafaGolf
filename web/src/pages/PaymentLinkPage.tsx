@@ -139,6 +139,7 @@ export function PaymentLinkPage() {
   );
   const amount = link ? formatUsdFromCents(link.entry_fee_cents) : '';
   const free = link?.entry_fee_cents === 0;
+  const tentative = Boolean(tournament && isPriceTentative(tournament));
   const lines = link?.amount_lines ?? [];
   const canPay = state === 'unpaid' && link?.pay_with !== 'organizer';
   const [title, line] = state === 'unread'
@@ -180,13 +181,13 @@ export function PaymentLinkPage() {
                 {lines.length > 1 && lines.map((item, index) => (
                   <div key={index} className="flex items-baseline justify-between gap-4 pb-2">
                     <dt className="min-w-0 break-words">{item.name}{item.quantity > 1 && ` × ${item.quantity}`}</dt>
-                    <dd>{formatUsdFromCents(item.total_cents)}</dd>
+                    <dd className="text-right">{formatUsdFromCents(item.total_cents)}{item.kind === 'entry' && item.total_cents > 0 && tentative && ' (tentative)'}</dd>
                   </div>
                 ))}
                 <div className={`flex items-baseline justify-between gap-4 ${lines.length > 1 ? 'border-t border-neutral-300 pt-3' : ''}`}>
                   <dt className="text-sm font-medium text-neutral-700">Amount to pay</dt>
                   <dd className="text-right text-xl font-bold">
-                    {amount}{tournament && !free && isPriceTentative(tournament) && <span className="text-base font-normal text-neutral-700"> (tentative)</span>}
+                    {amount}{!free && tentative && <span className="text-base font-normal text-neutral-700"> (tentative)</span>}
                   </dd>
                 </div>
               </dl>

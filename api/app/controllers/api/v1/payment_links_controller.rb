@@ -29,7 +29,7 @@ module Api
                           event_date: tournament.event_date, status: tournament.status,
                           tentative_date: tournament.tentative_date, tentative_price: tournament.tentative_price,
                           contact_name: tournament.contact_name, contact_phone: tournament.contact_phone, contact_email: tournament.contact_email },
-            state: state_of(entry),
+            state: entry.payment_state,
             pay_with: way_to_pay(entry),
             entry_fee_cents: entry.amount_due_cents,
             entry_fee_dollars: entry.amount_due_cents / 100.0,
@@ -70,16 +70,6 @@ module Api
       end
 
       def organization_id(record) = record.tournament.organization_id
-
-      def state_of(entry)
-        if entry.paid? then "paid"
-        elsif entry.refunded? then "closed"
-        elsif entry.cancelled? then "cancelled"
-        elsif entry.waitlist? then "waitlist"
-        elsif entry.pending? || entry.attempts.open.exists?(kind: "external") then "checking"
-        else "unpaid"
-        end
-      end
 
       def way_to_pay(entry)
         config = Organization.find(entry.tournament.organization_id).effective_payment_config

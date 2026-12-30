@@ -2,8 +2,7 @@ Hi <%= @golfer.partner_name %>,
 
 <%= @golfer.name %> has registered you as their playing partner for <%= @tournament.name %>.
 
-<% formatted_date = @tournament.event_date.is_a?(Date) ? @tournament.event_date.strftime('%B %-d, %Y') : (begin; Date.parse(@tournament.event_date.to_s).strftime('%B %-d, %Y'); rescue; @tournament.event_date || 'TBA'; end) %>
-Event: <%= @tournament.date_text(formatted_date) %> | <%= @tournament.location_name %><%= ", #{@tournament.location_address}" if @tournament.location_address.present? %>
+Event: <%= @tournament.date_text(@tournament.written_event_date.presence || 'TBA') %> | <%= @tournament.location_name %><%= ", #{@tournament.location_address}" if @tournament.location_address.present? %>
 
 <% if @is_swipe_simple %>Payment is being handled by your team captain. You're all set!<% end %>
 
