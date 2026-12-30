@@ -490,8 +490,9 @@ export const PaymentReconciliationPage: React.FC = () => {
       if (!token) throw new Error('Not authenticated');
 
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/v1/admin/organizations/${organization.slug}/tournaments/${tournamentSlug}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        // Never a saved copy: an old list would show a paid entry as unpaid.
+        `${import.meta.env.VITE_API_URL}/api/v1/admin/organizations/${organization.slug}/tournaments/${tournamentSlug}?fresh=${Date.now()}`,
+        { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } }
       );
 
       if (!response.ok) throw new Error('Failed to fetch data');

@@ -473,6 +473,7 @@ describe('admin check-in organization and refresh', () => {
         paid,
       ]);
       expect(sent).toHaveLength(0);
+      expect(mount.querySelector('[aria-label="Payment method"]')!.className).toContain('min-h-[44px]');
       expect(box()!.value).toBe('80.00');
       await press('Confirm');
       expect(sent[0]).toMatchObject({ shown_amount_cents: 8_000 });

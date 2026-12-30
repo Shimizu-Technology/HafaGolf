@@ -118,6 +118,7 @@ describe('marking an entry paid by hand', () => {
     await press(/mark as paid/i);
     await press(/confirm payment/i);
     expect(mount.textContent).toContain('This page couldn’t be refreshed');
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => !init?.body).every(([url, init]) => /[?&]fresh=\d+/.test(String(url)) && init?.cache === 'no-store')).toBe(true);
     expect(mount.textContent).toContain('Revenue$80.00');
     vi.mocked(fetch).mockImplementation(normally);
     await press(/try again/i);

@@ -1,4 +1,3 @@
-import type { SentAmount } from '../utils/paidAmount';
 import type { FeatureKey, FeatureMap, OrganizationFeaturesResponse } from '../utils/features';
 
 // API configuration
@@ -1348,7 +1347,7 @@ export class ApiClient {
     if (!id) {
       return null;
     }
-    return this.request(`/api/v1/tournaments/${id}/payment_report`);
+    return this.request(`/api/v1/tournaments/${id}/payment_report?fresh=${Date.now()}`, { cache: 'no-store' });
   }
 
   async getGolfer(id: number): Promise<Golfer> {

@@ -40,6 +40,24 @@ describe('ApiClient.getOrganizationTournament', () => {
   });
 });
 
+describe('reads of payments', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('never take a saved copy, which could show an old payment as current', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const client = new ApiClient();
+    await client.getPaymentLink('sample-token');
+    await client.getPaymentsToCheck(21);
+    await client.getPaymentReport(21);
+    for (const [url, options] of fetch.mock.calls as unknown as [string, RequestInit][]) {
+      expect(url).toMatch(/[?&]fresh=\d+$/);
+      expect(options.cache).toBe('no-store');
+    }
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('ApiClient refusals', () => {
   afterEach(() => vi.unstubAllGlobals());
 

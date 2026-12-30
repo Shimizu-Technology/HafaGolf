@@ -77,6 +77,7 @@ describe('walk-in registration', () => {
   it.each([[35_000, '350.00'], [0, '0.00']])('sends the price it showed, not an amount nobody typed: %s', async (price, box) => {
     const { shown, sent } = await register(price, null);
     expect(shown).toBe(box);
+    for (const select of mount.querySelectorAll('select')) expect(select.className).toContain('min-h-[44px]');
     expect(sent).toHaveLength(2);
     for (const { body } of sent) {
       expect(body.shown_amount_cents).toBe(price);
