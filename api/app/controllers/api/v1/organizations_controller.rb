@@ -742,7 +742,7 @@ module Api
               "starting_hole_description" => g.group&.starting_hole_description,
               "sponsor_display_name" => g.sponsor_name.presence || g.sponsor&.name,
               "add_ons_summary" => g.add_ons_summary,
-              "card_charged" => g.card_charged? || g.team_paid_by_card?,
+              "card_charged" => g.card_payment_on_record?,
               # Only a card payment on the golfer's own record can be refunded from this page.
               "card_refundable" => g.can_refund?,
               "add_ons" => g.add_ons_breakdown(include_prices: can_view_finances)
@@ -761,7 +761,7 @@ module Api
           teams: teams.map { |team|
             row = team.as_json(only: [:id, :contact_name, :contact_email, :contact_phone, :company, :registration_status, :payment_status,
                                       :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at, :updated_at])
-                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name), "card_charged" => team.team_paid_by_card?,
+                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name), "card_charged" => team.card_payment_on_record?,
                              "amount_due_cents" => team.amount_due_cents, "payment_amount_cents" => team.payment_amount_cents,
                              "refund_amount_cents" => team.refund_amount_cents,
                              "booked_amount_cents" => team.booked_amount_cents)
@@ -968,7 +968,7 @@ module Api
         end
 
         begin
-          GolferMailer.cancellation_email(golfer).deliver_later
+          GolferMailer.cancellation_email(golfer, cancelled_at: Time.current).deliver_later
         rescue StandardError => e
           Rails.logger.error("Failed to send cancellation email: #{e.message}")
         end
@@ -995,8 +995,8 @@ module Api
 
         reason = params[:reason]
 
-        # The page may show another payment than the one on record now. Then nothing is asked of Stripe either.
-        golfer.with_entry_lock { golfer.check_page!(params[:seen_updated_at]) } if params.key?(:seen_updated_at)
+        # The page may show another payment than the one on record now, or not say what it shows. Then nothing is asked of Stripe.
+        golfer.with_entry_lock { golfer.check_page!(params[:seen_updated_at]) }
 
         # A golfer who signed up to pay by card can still have paid by hand. That refund is given by hand too.
         if golfer.payment_type == 'stripe' && golfer.card_charged?
@@ -1043,9 +1043,11 @@ module Api
           }
         else
           response_payload = nil
+          given_before = nil
 
           golfer.with_entry_lock do
             golfer.check_manual_refund!(params[:seen_updated_at])
+            given_before = golfer.refund_amount_cents.to_i
 
             old_group = golfer.group
             golfer.clear_group_assignment! if old_group.present?
@@ -1066,7 +1068,7 @@ module Api
           end
 
           begin
-            GolferMailer.refund_confirmation_email(golfer).deliver_later
+            GolferMailer.refund_confirmation_email(golfer, amount_cents: golfer.refund_amount_cents - given_before, refunded_at: Time.current).deliver_later
           rescue StandardError => e
             Rails.logger.error("Failed to send refund email: #{e.message}")
           end

@@ -526,7 +526,7 @@ class Golfer < ApplicationRecord
     )
 
     # Send refund notification email
-    GolferMailer.refund_confirmation_email(self).deliver_later rescue nil
+    GolferMailer.refund_confirmation_email(self, amount_cents: refund.amount.to_i, refunded_at: Time.current).deliver_later rescue nil
 
     refund
   end

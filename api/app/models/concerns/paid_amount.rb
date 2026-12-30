@@ -238,7 +238,7 @@ module PaidAmount
     who = is_a?(Golfer) ? "golfer" : "team"
     raise Invalid, "This #{who} has already been refunded" if payment_status == "refunded"
     raise Invalid, "This #{who} paid via Stripe. Use the refund action to process through Stripe." if is_a?(Golfer) && card_charged? && payment_status == "paid"
-    raise Invalid, PAID_BY_CARD if team_paid_by_card? && payment_status == "paid"
+    raise Invalid, PAID_BY_CARD if card_payment_on_record? && payment_status == "paid"
     raise Invalid, COMP_HAS_NO_REFUND if paid_comp?
 
     check_page!(seen_updated_at)
@@ -319,11 +319,10 @@ module PaidAmount
   # Saved only when a card payment went through.
   def card_charged? = stripe_payment_intent_id.present?
 
-  # Any sign of a card payment for a team, on either record of its entry. Then the money goes back in Stripe, never by hand.
+  # Any sign of a card payment, on either record of the entry. Then the money goes back in Stripe, never by hand.
   # A checkout someone opened and left is no payment, and neither is one that was given back in full beside another payment.
-  def team_paid_by_card?
-    records = [self, linked_entry].compact
-    records.any?(Registration) && records.any? do |record|
+  def card_payment_on_record?
+    [self, linked_entry].compact.any? do |record|
       record.card_charged? || record.stripe_card_last4.present? || record.stripe_card_brand.present? || record.payment_method == "stripe" || record.card_payments.any?
     end
   end

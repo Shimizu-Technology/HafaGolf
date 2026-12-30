@@ -257,6 +257,7 @@ class Api::V1::OrganizationsControllerTest < ActionDispatch::IntegrationTest
 
     begin
       post "/api/v1/admin/organizations/#{organization.slug}/tournaments/#{tournament.slug}/golfers/#{golfer.id}/refund",
+           params: { seen_updated_at: golfer.reload.updated_at },
            headers: auth_headers,
            as: :json
     ensure

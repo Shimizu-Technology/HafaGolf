@@ -366,7 +366,7 @@ module Api
 
         # NON-CRITICAL: Send cancellation email (wrapped in rescue)
         begin
-          GolferMailer.cancellation_email(golfer).deliver_later
+          GolferMailer.cancellation_email(golfer, cancelled_at: Time.current).deliver_later
         rescue StandardError => e
           Rails.logger.error("Failed to send cancellation email: #{e.message}")
         end
@@ -472,10 +472,12 @@ module Api
         golfer = Golfer.find(params[:id])
         reason = params[:reason]
         refund_amount = nil
+        given_before = nil
         old_group = nil
 
         golfer.with_entry_lock do
           golfer.check_manual_refund!(params[:seen_updated_at])
+          given_before = golfer.refund_amount_cents.to_i
           old_group = golfer.group
           refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
           # CRITICAL: Remove from group first (refunded golfers shouldn't hold spots)
@@ -510,7 +512,7 @@ module Api
 
         # NON-CRITICAL: Send refund notification email
         begin
-          GolferMailer.refund_confirmation_email(golfer).deliver_later
+          GolferMailer.refund_confirmation_email(golfer, amount_cents: golfer.refund_amount_cents - given_before, refunded_at: Time.current).deliver_later
         rescue StandardError => e
           Rails.logger.error("Failed to send refund email: #{e.message}")
         end

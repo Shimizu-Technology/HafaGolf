@@ -1395,6 +1395,88 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a golfer without a team follows the same card rule, on the page and in the API" do
+    skip if recording?
+    event(fee: FEE)
+    paid = { payment_amount_cents: 20_000, payment_status: "paid", payment_type: "stripe" }
+    attempt = lambda do |entry, **attributes|
+      PaymentAttempt.create!(organization: @org, tournament: @event, golfer: entry, kind: "stripe", amount_cents: 20_000, **attributes)
+      entry
+    end
+    second = { status: "paid", paid_amount_cents: 20_000, payment_intent_id: "pi_second", review_reason: "second_payment" }
+    by_card = {
+      "only the card's brand" => golfer(**paid, stripe_card_brand: "visa"),
+      "card digits" => golfer(**paid, stripe_card_last4: "4242"),
+      "saved as paid through Stripe" => golfer(**paid, payment_method: "stripe"),
+      "a card payment beside the cash" => attempt.(golfer(**paid, payment_method: "cash"), **second)
+    }
+    by_hand = {
+      "cash, after opening the card page and leaving" => attempt.(golfer(**paid, payment_method: "cash", stripe_checkout_session_id: "cs_left"), status: "closed", checkout_session_id: "cs_left"),
+      "cash, beside a card payment given back in full" => attempt.(golfer(**paid, payment_method: "cash"), **second, refunded_cents: 20_000)
+    }
+    get admin_event_path, headers: auth_headers
+    rows = response.parsed_body["golfers"].to_h { |row| [row["id"], row.values_at("card_charged", "card_refundable")] }
+    assert_equal by_card.values.to_h { |entry| [entry.id, [true, false]] }.merge(by_hand.values.to_h { |entry| [entry.id, [false, false]] }), rows
+    by_card.each do |name, entry|
+      before = entry.reload.attributes
+      [refund_path(entry), "/api/v1/golfers/#{entry.id}/mark_refunded"].each do |path|
+        post path, params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json
+        assert_response :unprocessable_entity, name
+        assert_match "Refund it in Stripe", response.parsed_body["error"], name
+        assert_equal before, entry.reload.attributes, name
+      end
+    end
+    by_hand.each do |name, entry|
+      leave(entry, "refund")
+      assert_response :success, "#{name}: #{response.body.first(200)}"
+      assert_equal ["refunded", 20_000], entry.reload.values_at(:payment_status, :refund_amount_cents), name
+    end
+  end
+
+  test "each email says what happened that time, however late it is sent" do
+    skip if recording?
+    refunds = {
+      "event page" => ->(entry) { leave(entry, "refund") },
+      "mark refunded" => ->(entry) { post "/api/v1/golfers/#{entry.id}/mark_refunded", params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json }
+    }
+    refunds.each do |name, refund|
+      travel_to Time.utc(2027, 1, 5, 2)
+      event(fee: FEE)
+      entry = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 20_000)
+      Payments::StripeReconciler.apply_admin_refund!(record: entry, amount_cents: 5_000, admin: users(:super_admin), reason: "One player left")
+      clear_enqueued_jobs
+      travel_to Time.utc(2027, 1, 9, 2)
+      leave(entry, "cancel")
+      assert_response :success
+      travel_to Time.utc(2027, 1, 10, 2)
+      refund.call(entry)
+      assert_response :success, response.body.first(200)
+      cancelled, receipt = emails_sent_on(Time.utc(2027, 1, 12, 2))
+      assert_equal ["January 09, 2027"], cancelled.scan(/January \d\d, 2027/), name
+      assert_equal [["January 10, 2027"], ["$150.00"]], [receipt.scan(/January \d\d, 2027/), receipt.scan(/\$[\d.]+/)], name
+      assert_equal [20_000, Time.utc(2027, 1, 5, 2)], entry.reload.values_at(:refund_amount_cents, :refunded_at), name
+
+      # An email the old release queued names only the golfer. It says what the entry says.
+      old = GolferMailer.refund_confirmation_email(entry).body.decoded
+      assert_equal [["January 05, 2027"], ["$200.00"]], [old.scan(/January \d\d, 2027/), old.scan(/\$[\d.]+/)]
+    end
+  end
+
+  test "the receipt for a card refund says what Stripe gave back that time" do
+    skip if recording?
+    travel_to Time.utc(2027, 1, 5, 2)
+    event(fee: FEE)
+    entry = golfer(payment_amount_cents: 20_000, payment_status: "paid", payment_type: "stripe", payment_method: "stripe", stripe_payment_intent_id: "pi_sample")
+    Payments::StripeReconciler.apply_admin_refund!(record: entry, amount_cents: 5_000, admin: users(:super_admin), refund_id: "re_first")
+    clear_enqueued_jobs
+    @org.organization_payment_config.update!(payment_mode: "platform_collect", processor_provider: "stripe")
+    travel_to Time.utc(2027, 1, 10, 2)
+    asking_stripe(configured: true) { leave(entry, "refund") }
+    assert_response :success, response.body.first(200)
+    receipt = emails_sent_on(Time.utc(2027, 1, 12, 2)).sole
+    assert_equal [["January 10, 2027"], ["$150.00"]], [receipt.scan(/January \d\d, 2027/), receipt.scan(/\$[\d.]+/)]
+  end
+
   test "a refund from a page that shows another payment never reaches Stripe" do
     skip if recording?
     kinds = { "team" => -> { team_only(20_000) }, "golfer" => -> { golfer(payment_amount_cents: 20_000) }, "imported golfer" => -> { imported(20_000, team: 20_000) } }
@@ -1409,7 +1491,7 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
       [entry, (entry.registration if entry.is_a?(Golfer))].compact.each { |record| record.reload.update_columns(card) }
       before = entry.reload.attributes
       asked = asking_stripe do
-        [{ by_hand: true, seen_updated_at: page }, { seen_updated_at: page }, ({ by_hand: true } if kind == "team"), ({} if kind == "team")].compact.each do |sent|
+        [{ by_hand: true, seen_updated_at: page }, { seen_updated_at: page }, { by_hand: true }, {}].each do |sent|
           post refund_path(entry), params: sent, headers: auth_headers, as: :json
           assert_equal ["409", "page_outdated"], [response.code, response.parsed_body["code"]], "#{kind} #{sent}"
           assert_match "Reload the page", response.parsed_body["error"]
@@ -1582,13 +1664,22 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
 
   def refund_path(entry) = leave_path(entry, "refund")
 
+  # The queued emails, sent on another day than they were queued.
+  def emails_sent_on(day)
+    travel_to day
+    ActionMailer::Base.deliveries.clear
+    perform_enqueued_jobs
+    ActionMailer::Base.deliveries.map { |mail| mail.body.decoded }
+  end
+
   # How often the block got as far as Stripe. Nothing is ever sent.
-  def asking_stripe
+  def asking_stripe(configured: false)
     asked = 0
     original = Payments::Resolver.method(:for)
     stand_in = Object.new
     stand_in.define_singleton_method(:test_mode?) { true }
-    stand_in.define_singleton_method(:configured?) { false }
+    stand_in.define_singleton_method(:configured?) { configured }
+    stand_in.define_singleton_method(:create_refund) { |amount: nil, **| Struct.new(:id, :amount, :status).new("re_sample", amount, "succeeded") }
     stand_in.define_singleton_method(:account_origin) { nil }
     Payments::Resolver.define_singleton_method(:for) { |*, **| (asked += 1) && stand_in }
     yield
