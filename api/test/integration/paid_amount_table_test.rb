@@ -1563,6 +1563,82 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     assert_not_includes body, "January 05, 2027"
   end
 
+  # A correction to less than was given back made the next refund a negative one, with a receipt for it.
+  test "an amount paid is never corrected to less than was already given back" do
+    skip if recording?
+    LEAVERS.each do |kind, build|
+      event(fee: FEE)
+      entry = build.call(self)
+      mark_paid_by_hand(entry)
+      Payments::StripeReconciler.apply_admin_refund!(record: entry.reload, amount_cents: 5_000, admin: users(:super_admin))
+      records = -> { [entry.reload, (entry.registration if entry.is_a?(Golfer))].compact }
+      # From the golfer's row, from the team's, and from the team's edit form.
+      doors = records.call.flat_map do |record|
+        next [->(cents) { correct(record, cents) }] if record.is_a?(Golfer)
+
+        [->(cents) { correct_team(record, cents) },
+         ->(cents) { patch "/api/v1/registrations/#{record.id}", params: { registration: { payment_amount_cents: cents }, correction: true, seen_updated_at: seen(record) }, headers: auth_headers, as: :json }]
+      end
+      before = records.call.map(&:attributes)
+      doors.each do |door|
+        [0, 2_000, 4_999].each do |cents|
+          assert_no_difference(-> { ActivityLog.count }, kind) { door.call(cents) }
+          assert_equal ["422", "$50.00 was already given back, so the amount paid can't be less than that."], [response.code, response.parsed_body["error"]], kind
+        end
+      end
+      assert_equal before, records.call.map(&:attributes), kind
+
+      # What was given back is all of it: nothing is left to refund, and the entry can still be cancelled.
+      doors.first.call(5_000)
+      assert_response :success, kind
+      assert_equal [5_000], records.call.map(&:payment_amount_cents).uniq, kind
+      before = records.call.map(&:attributes)
+      clear_enqueued_jobs
+      leave(entry, "refund")
+      assert_response :unprocessable_entity, kind
+      assert_equal before, records.call.map(&:attributes), kind
+      assert_no_enqueued_jobs
+      leave(entry, "cancel")
+      assert_response :success, kind
+    end
+  end
+
+  test "a refund by hand gives back more than was given before, and no more than was paid" do
+    skip if recording?
+    event(fee: FEE)
+    [->(entry) { refund_path(entry) }, ->(entry) { "/api/v1/golfers/#{entry.id}/mark_refunded" }].each do |path|
+      entry = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 20_000)
+      Payments::StripeReconciler.apply_admin_refund!(record: entry, amount_cents: 5_000, admin: users(:super_admin))
+      group = @event.groups.create!(group_number: @event.groups.count + 1, hole_number: 1)
+      entry.update!(group: group, position: 1)
+      clear_enqueued_jobs
+      before = entry.reload.attributes
+      give = ->(total) { post path.call(entry), params: { seen_updated_at: seen(entry), refund_amount_cents: total }, headers: auth_headers, as: :json }
+      [-1, 0, 2_000, 5_000, 20_001, 90_000, "50.00", "all"].each do |total|
+        assert_no_difference(-> { ActivityLog.count }, total) { give.call(total) }
+        assert_equal ["422", "invalid_amount"], [response.code, response.parsed_body["code"]], total
+        assert_equal before, entry.reload.attributes, total
+        assert_no_enqueued_jobs
+      end
+      give.call(12_500)
+      assert_response :success
+      assert_equal ["refunded", 12_500, nil], entry.reload.values_at(:payment_status, :refund_amount_cents, :group_id)
+      assert_includes emails_sent_on(Time.current).sole, "$75.00"
+    end
+  end
+
+  test "an entry that paid nothing is cancelled, not refunded" do
+    skip if recording?
+    event(fee: FEE)
+    [->(entry) { refund_path(entry) }, ->(entry) { "/api/v1/golfers/#{entry.id}/mark_refunded" }].each do |path|
+      entry = golfer(payment_status: "paid", payment_method: "cash", payment_amount_cents: 0)
+      post path.call(entry), params: { seen_updated_at: seen(entry) }, headers: auth_headers, as: :json
+      assert_equal ["422", "Nothing was paid for this entry, so there is no money to give back. Cancel it instead."], [response.code, response.parsed_body["error"]]
+      leave(entry, "cancel")
+      assert_response :success
+    end
+  end
+
   test "a refund after a cancellation has its own day, by hand or from Stripe" do
     skip if recording?
     LEAVERS.to_a.product(%w[hand Stripe]).each do |(kind, build), way|
@@ -2173,6 +2249,10 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
 
   def correct(golfer, cents, page = seen(golfer))
     patch "/api/v1/golfers/#{golfer.id}/mark_paid", params: { correction: true, payment_amount_cents: cents, amount_typed: true, seen_updated_at: page }.compact, headers: auth_headers, as: :json
+  end
+
+  def correct_team(team, cents)
+    post "/api/v1/registrations/#{team.id}/verify_payment", params: { correction: true, payment_amount_cents: cents, amount_typed: true, seen_updated_at: seen(team) }, headers: auth_headers, as: :json
   end
 
   # The entry's version on the page someone is looking at.

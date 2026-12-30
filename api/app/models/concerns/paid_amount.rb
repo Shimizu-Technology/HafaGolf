@@ -69,13 +69,11 @@ module PaidAmount
     def initialize(due_cents, shown_cents)
       @due_cents = due_cents
       @shown_cents = shown_cents
-      super("The amount is now #{dollars(due_cents)}, not #{dollars(shown_cents)}. Nothing was saved. Check it and confirm again.")
+      super("The amount is now #{PaidAmount.dollars(due_cents)}, not #{PaidAmount.dollars(shown_cents)}. Nothing was saved. Check it and confirm again.")
     end
-
-    private
-
-    def dollars(cents) = "$#{format('%.2f', cents / 100.0)}"
   end
+
+  def self.dollars(cents) = "$#{format('%.2f', cents / 100.0)}"
 
   included do
     validates :payment_amount_cents,
@@ -153,7 +151,6 @@ module PaidAmount
     with_entry_lock do
       if correction
         check_correction!(typed_cents, seen_updated_at)
-        raise Invalid, PAID_BY_CARD if paid_by_card?
         raise Invalid, COMP_HAS_NO_AMOUNT if comp?
 
         update_columns(payment_amount_cents: typed_cents, updated_at: Time.current)
@@ -245,6 +242,23 @@ module PaidAmount
     raise Invalid, "This #{who} hasn't paid, so there is nothing to refund" unless payment_status == "paid"
   end
 
+  # Everything given back to a golfer once this refund by hand is saved: the whole payment, unless the request says less.
+  # Always more than was given back before, and never more than was paid. A team's refund sends only the part given back
+  # this time, and StripeReconciler.apply_admin_refund! checks it against the same two figures. Call it in the lock.
+  def manual_refund_total!(sent)
+    before, paid = given_back_cents, booked_amount_cents
+    raise Invalid, "Nothing was paid for this entry, so there is no money to give back. Cancel it instead." unless paid.positive?
+    raise Invalid, "The whole payment was already given back, so there is nothing left to refund. Cancel the entry instead." if before >= paid
+
+    total = PaidAmount.typed(sent) || paid
+    return total if total > before && total <= paid
+
+    raise Invalid, "The total given back has to be more than #{PaidAmount.dollars(before)} and no more than the #{PaidAmount.dollars(paid)} that was paid."
+  end
+
+  # On either record: the two can differ on a refund from before they were kept in step.
+  def given_back_cents = [self, linked_entry].compact.map { |record| record.refund_amount_cents.to_i }.max
+
   # A correction changes the amount of a payment that is on record, from the page that shows it. It never takes a first
   # payment. Call it in the lock, before assigning anything.
   def check_correction!(cents, seen_updated_at)
@@ -252,6 +266,8 @@ module PaidAmount
 
     check_page!(seen_updated_at)
     raise Invalid, "Type the amount that was paid." if cents.nil?
+    raise Invalid, PAID_BY_CARD if paid_by_card?
+    raise Invalid, "#{PaidAmount.dollars(given_back_cents)} was already given back, so the amount paid can't be less than that." if cents < given_back_cents
   end
 
   # The windows that take a payment are for an entry nobody has paid. Bringing back a refunded one is an edit.

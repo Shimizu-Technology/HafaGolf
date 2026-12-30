@@ -1047,12 +1047,11 @@ module Api
 
           golfer.with_entry_lock do
             golfer.check_manual_refund!(params[:seen_updated_at])
-            given_before = golfer.refund_amount_cents.to_i
+            refund_amount = golfer.manual_refund_total!(params[:refund_amount_cents])
+            given_before = golfer.given_back_cents
 
             old_group = golfer.group
             golfer.clear_group_assignment! if old_group.present?
-
-            refund_amount = params[:refund_amount_cents] || golfer.booked_amount_cents
 
             golfer.update!(
               registration_status: 'cancelled',
