@@ -226,6 +226,22 @@ describe('Raffle Management', () => {
     expect(JSON.parse(mutation.mock.calls[0][1].body as string)).toEqual({ reason: 'Duplicate sale' });
   });
 
+  it('shows a ticket asked for at sign-up as not paid, and takes the money for it', async () => {
+    ticketRows = [{ ...ticketRows[0], payment_status: 'pending' }];
+    await act(async () => button('Tickets (0)').click());
+    await act(async () => button('Included').click());
+    expect(mount.querySelector('table')!.textContent).toContain('$5 not paid');
+    mutation.mockResolvedValueOnce(Response.json({ message: 'Ticket marked as paid' }));
+    act(() => button('Take payment').click());
+    const dialog = document.querySelector<HTMLElement>('dialog[open]')!;
+    expect(dialog.textContent).toContain('Take $5.00 for ticket #TIX-0011?');
+    const paidBy = dialog.querySelector('select')!;
+    act(() => { paidBy.value = 'check'; paidBy.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => button('Mark $5.00 paid', dialog).click());
+    expect(mutation.mock.calls[0][0]).toMatch(/\/raffle\/tickets\/11\/mark_paid$/);
+    expect(JSON.parse(mutation.mock.calls[0][1].body as string)).toEqual({ payment_method: 'check' });
+  });
+
   it('refreshes the current filter when a void completes after switching filters', async () => {
     const pendingVoid = deferredResponse();
     mutation.mockReturnValueOnce(pendingVoid.promise);

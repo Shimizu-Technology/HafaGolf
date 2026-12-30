@@ -662,8 +662,16 @@ export const OrgRegistrationPage: React.FC = () => {
         throw new Error('Registration saved, but payment link could not be initialized. Please contact the organizer.');
       }
 
+      const nothingToPay = () => navigate(`/${tournamentSlug}/success`, {
+        state: { golfer: golferCompat, registration, tournament, nothingToPay: true },
+      });
+
       if (isStripeMode) {
         const checkoutResponse = await api.createCheckoutSession(registration.payment_token, registration.amount_due_cents);
+        if (checkoutResponse.settled) {
+          nothingToPay();
+          return;
+        }
         if (checkoutResponse.checkout_url) {
           setSubmitState('redirecting');
           setPaymentUrl(checkoutResponse.checkout_url);
@@ -683,7 +691,9 @@ export const OrgRegistrationPage: React.FC = () => {
 
       const checkoutResponse = await api.createSwipeSimpleCheckout(registration.payment_token, registration.amount_due_cents);
 
-      if (checkoutResponse.redirect_url) {
+      if (checkoutResponse.settled) {
+        nothingToPay();
+      } else if (checkoutResponse.redirect_url) {
         setSubmitState('redirecting');
         setPaymentUrl(checkoutResponse.redirect_url);
         window.location.href = checkoutResponse.redirect_url;

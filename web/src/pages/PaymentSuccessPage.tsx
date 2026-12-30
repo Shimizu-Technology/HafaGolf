@@ -32,7 +32,8 @@ export const PaymentSuccessPage: React.FC = () => {
         setConfirmation(res);
         setStatus('confirmed');
 
-        if (res.tournament_slug && res.tournament) {
+        // Someone who paid twice has to read about it, not be thanked for signing up.
+        if (!res.extra_payment && res.tournament_slug && res.tournament) {
           const registration = res.registration;
           const golfer = res.golfer || (registration
             ? {
@@ -103,8 +104,12 @@ export const PaymentSuccessPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-neutral-50 flex items-center justify-center px-6">
       <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-200 p-8 text-center shadow-sm">
-        <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-4" />
-        <h1 className="text-xl font-bold text-neutral-900 mb-2">Payment Confirmed!</h1>
+        {confirmation?.extra_payment
+          ? <AlertCircle className="w-12 h-12 text-amber-600 mx-auto mb-4" aria-hidden="true" />
+          : <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-4" aria-hidden="true" />}
+        <h1 className="text-xl font-bold text-neutral-900 mb-2">
+          {confirmation?.extra_payment ? 'This entry was already paid' : 'Payment Confirmed!'}
+        </h1>
         <p className="text-sm text-neutral-600 mb-6">
           {confirmation?.message || 'Your registration payment has been confirmed.'}
         </p>

@@ -26,6 +26,7 @@ import {
   PaymentReport,
   RaffleSaleGroupReportRow,
   RaffleSaleReportRow,
+  Registration,
   RegistrationPaymentReportRow,
   SponsoredRegistrationReportRow,
 } from '../services/api';
@@ -53,6 +54,20 @@ const formatReportDateTime = (value?: string | null) => (value ? formatDateTime(
 const bookedText = (g: Golfer, unknown = '') => (
   g.booked_amount_cents == null && !g.payment_amount_cents ? unknown : `$${(bookedCents(g) / 100).toFixed(2)}`
 );
+
+// Teams from the sign-up form have their own ids, so theirs are negative here. An imported team is already a golfer.
+const teamRows = (registrations: Registration[]) => registrations
+  .filter((team) => !team.golfer_id)
+  .map((team) => ({
+    ...team,
+    id: -team.id,
+    name: team.display_team_name,
+    partner_name: team.team_members.map((member) => member.name).filter((name) => name !== team.display_team_name).join(', ') || null,
+    email: team.contact_email ?? '',
+    phone: team.contact_phone ?? '',
+    hole_position_label: team.starting_position_label,
+    checked_in: team.all_checked_in,
+  }) as unknown as Golfer);
 
 export function ReportsPage() {
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
@@ -98,14 +113,15 @@ export function ReportsPage() {
         return;
       }
 
-      const [golfersRes, groupsData, statsData, paymentReportData] = await Promise.all([
+      const [golfersRes, groupsData, statsData, paymentReportData, teamsRes] = await Promise.all([
         api.getGolfers({ per_page: 1000, ...(tournamentId ? { tournament_id: tournamentId } : {}) }),
         api.getGroups(tournamentId),
         api.getGolferStats(tournamentId),
         api.getPaymentReport(tournamentId),
+        tournamentId ? api.getTournamentRegistrations(tournamentId, { per_page: 1000 }) : null,
       ]);
       if (!isCurrent()) return;
-      setGolfers(golfersRes.golfers);
+      setGolfers([...golfersRes.golfers, ...teamRows(teamsRes?.registrations ?? [])]);
       setGroups(groupsData);
       setStats(statsData);
       setPaymentReport(paymentReportData);
@@ -683,7 +699,7 @@ function CheckInTab({ golfers }: { golfers: Golfer[] }) {
 
 function registrationExportRow(row: RegistrationPaymentReportRow) {
   return {
-    Type: 'Registration',
+    Type: row.type === 'team' ? 'Team' : 'Registration',
     Team: row.name,
     Partner: row.partner_name || '',
     Email: row.email,

@@ -226,8 +226,10 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
         OrganizationPaymentConfig.create!(organization: @org_a, payment_mode: "client_processor", processor_provider: "stripe", test_mode: false,
                                           encrypted_public_key: "pk_live_rls_a", encrypted_secret_key: "sk_live_rls_a", encrypted_webhook_secret: "whsec_rls_a")
       end
-      assert_equal "unpaid", resumed_state(path, token, checkout: ["open", "unpaid"])
-      assert_equal "checking", resumed_state(path, token, checkout: ["complete", "paid"])
+      assert_equal "unpaid", resumed_state(path, token, checkout: ["open", "unpaid", total])
+      # A payment that went in is saved there and then, and stays saved.
+      assert_equal "paid", resumed_state(path, token, checkout: ["complete", "paid", total, "pi_rls_a"])
+      assert_equal "paid", resumed_state(path, token)
 
       post "/api/v1/tournaments/#{@tournament_b.id}/registrations/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_b.hostname }, as: :json
       assert_response :not_found
@@ -242,7 +244,7 @@ class RlsNonOwnerE2eTest < ActionDispatch::IntegrationTest
     Stripe::Checkout::Session.define_singleton_method(:retrieve) do |id, opts = {}|
       raise Stripe::AuthenticationError, "not this organization's key" unless checkout && opts[:api_key] == "sk_live_rls_a"
 
-      Struct.new(:id, :status, :payment_status).new(id, *checkout)
+      Struct.new(:id, :status, :payment_status, :amount_total, :payment_intent).new(id, *checkout)
     end
     post "#{path}/resume", params: { payment_token: token }, headers: { "X-Tenant-Host" => @domain_a.hostname }, as: :json
     assert_response :success, response.body

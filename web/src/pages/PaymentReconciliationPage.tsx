@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminEventPath } from '../utils/adminRoutes';
+import { PaymentsToCheck } from '../components/PaymentsToCheck';
 import { formatDateTime } from '../utils/dates';
 import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmount, paidMessage, refusalReason, withSaved, type OwedCents, type SentAmount, type TypedAmount } from '../utils/paidAmount';
 
@@ -28,6 +29,9 @@ import { alreadyPaidMessage, amountShown, amountToSend, bookedCents, changedAmou
 
 interface Golfer {
   id: number;
+  /** A team from the sign-up form. It has its own ids, so they can repeat a golfer's. */
+  isTeam?: boolean;
+  players?: string[];
   name: string;
   email: string;
   phone: string;
@@ -53,6 +57,27 @@ interface Golfer {
   updated_at?: string;
   paid_at: string | null;
 }
+
+interface Team extends Omit<Golfer, 'email' | 'phone'> {
+  players: string[];
+  contact_email: string | null;
+  contact_phone: string | null;
+}
+
+const teamRow = (team: Team): Golfer => ({
+  ...team,
+  isTeam: true,
+  email: team.contact_email ?? '',
+  phone: team.contact_phone ?? '',
+  partner_name: null,
+  partner_email: null,
+  partner_phone: null,
+});
+
+const rowKey = (row: Golfer) => `${row.isTeam ? 'team' : 'golfer'}-${row.id}`;
+/** Who plays, besides the name already shown. */
+const playersOf = (row: Golfer) => (row.isTeam ? (row.players ?? []).filter((name) => name !== row.name).join(', ') : row.partner_name && `& ${row.partner_name}`);
+const playerCount = (row: Golfer) => (row.isTeam ? Math.max(row.players?.length ?? 0, 1) : row.partner_name ? 2 : 1);
 
 type PaymentMethod = 'swipesimple' | 'check' | 'cash' | 'comp';
 
@@ -180,7 +205,7 @@ const MarkPaidModal: React.FC<MarkPaidModalProps> = ({
         <div className="px-6 py-4 space-y-4">
           <p className="text-sm text-gray-600">
             Recording payment for <span className="font-medium text-gray-900">{golfer.name}</span>
-            {golfer.partner_name && <span className="text-gray-500"> & {golfer.partner_name}</span>}
+            {playersOf(golfer) && <span className="text-gray-500"> {golfer.isTeam ? `(${playersOf(golfer)})` : playersOf(golfer)}</span>}
           </p>
 
           <div>
@@ -353,6 +378,7 @@ export const PaymentReconciliationPage: React.FC = () => {
   const { getToken } = useAuthToken();
 
   const [golfers, setGolfers] = useState<Golfer[]>([]);
+  const [tournamentId, setTournamentId] = useState<number | null>(null);
   const [tournamentName, setTournamentName] = useState('');
   const [entryFee, setEntryFee] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -383,10 +409,11 @@ export const PaymentReconciliationPage: React.FC = () => {
       const data = await response.json();
       if (!isCurrent()) return;
       const t = data.tournament || data;
+      setTournamentId(Number(t.id) || null);
       setTournamentName(t.name || '');
       setEntryFee(t.entry_fee || 0);
 
-      const confirmed = (data.golfers || []).filter(
+      const confirmed = [...(data.golfers || []), ...(data.teams || []).map(teamRow)].filter(
         (g: Golfer) => g.registration_status !== 'cancelled'
       );
       setGolfers(confirmed);
@@ -416,9 +443,9 @@ export const PaymentReconciliationPage: React.FC = () => {
     if (!token) throw new Error('Not authenticated');
 
     const response = await fetch(
-      `${import.meta.env.VITE_API_URL}/api/v1/golfers/${golfer.id}/mark_paid`,
+      `${import.meta.env.VITE_API_URL}/api/v1/${golfer.isTeam ? `registrations/${golfer.id}/verify_payment` : `golfers/${golfer.id}/mark_paid`}`,
       {
-        method: 'PATCH',
+        method: golfer.isTeam ? 'POST' : 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
@@ -441,8 +468,9 @@ export const PaymentReconciliationPage: React.FC = () => {
       return owedNow;
     }
 
-    if (answer?.already_paid) toast.error(alreadyPaidMessage(answer, golfer.name), { duration: 10_000 });
-    else toast.success(paidMessage(golfer.name, answer));
+    const saved = golfer.isTeam ? answer?.registration : answer;
+    if (answer?.already_paid) toast.error(alreadyPaidMessage(saved ?? {}, golfer.name), { duration: 10_000 });
+    else toast.success(paidMessage(golfer.name, saved));
     setMarkingPaid(null);
     setGolfers((prev) => withSaved(prev, answer));
     void fetchData();
@@ -477,6 +505,8 @@ export const PaymentReconciliationPage: React.FC = () => {
     (sum, g) => sum + bookedCents(g, entryFee),
     0
   );
+  // Each entry owes its own price. An older API doesn't send it, so the event's fee stands in.
+  const outstanding = pendingGolfers.reduce((sum, g) => sum + (g.payment_type === 'sponsor' ? 0 : g.amount_due_cents ?? entryFee), 0);
 
   // A paid team shows what was booked, as in the Paid Teams list. Anyone else shows what they owe, if that is known.
   const csvAmount = (g: Golfer) => {
@@ -489,7 +519,7 @@ export const PaymentReconciliationPage: React.FC = () => {
     const headers = ['Name', 'Partner', 'Email', 'Phone', 'Payment Status', 'Payment Method', 'Amount', 'Paid At', 'Registered At'];
     const rows = golfers.map((g) => [
       g.name,
-      g.partner_name || '',
+      playersOf(g)?.replace(/^& /, '') || '',
       g.email,
       g.phone,
       g.payment_status,
@@ -556,6 +586,7 @@ export const PaymentReconciliationPage: React.FC = () => {
       </section>
 
       <main className="max-w-6xl mx-auto px-4 py-4 sm:py-6">
+        {tournamentId && <PaymentsToCheck tournamentId={tournamentId} refreshKey={golfers} onChanged={fetchData} />}
         {/* Stats Bar */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-5 sm:mb-6">
           <div className="bg-white rounded-xl shadow-sm p-3.5 sm:p-5">
@@ -676,11 +707,11 @@ export const PaymentReconciliationPage: React.FC = () => {
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {pendingGolfers.map((golfer) => (
-                        <tr key={golfer.id} className="hover:bg-gray-50 transition">
+                        <tr key={rowKey(golfer)} className="hover:bg-gray-50 transition">
                           <td className="px-6 py-4">
                             <p className="font-medium text-gray-900">{golfer.name}</p>
-                            {golfer.partner_name && (
-                              <p className="text-sm text-gray-500">& {golfer.partner_name}</p>
+                            {playersOf(golfer) && (
+                              <p className="text-sm text-gray-500">{playersOf(golfer)}</p>
                             )}
                             {golfer.amount_due_cents === null && (
                               <p className="mt-1 text-sm font-medium text-amber-700">Check the amount</p>
@@ -745,11 +776,11 @@ export const PaymentReconciliationPage: React.FC = () => {
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {paidGolfers.map((golfer) => (
-                        <tr key={golfer.id} className="hover:bg-gray-50 transition">
+                        <tr key={rowKey(golfer)} className="hover:bg-gray-50 transition">
                           <td className="px-6 py-4">
                             <p className="font-medium text-gray-900">{golfer.name}</p>
-                            {golfer.partner_name && (
-                              <p className="text-sm text-gray-500">& {golfer.partner_name}</p>
+                            {playersOf(golfer) && (
+                              <p className="text-sm text-gray-500">{playersOf(golfer)}</p>
                             )}
                             <p className="text-xs text-gray-400">{golfer.email}</p>
                           </td>
@@ -788,7 +819,7 @@ export const PaymentReconciliationPage: React.FC = () => {
                 <div className="space-y-4">
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Total Registered</span>
-                    <span className="font-semibold text-gray-900">{golfers.length} teams ({golfers.length * 2} players)</span>
+                    <span className="font-semibold text-gray-900">{golfers.length} teams ({golfers.reduce((sum, g) => sum + playerCount(g), 0)} players)</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Total Paid</span>
@@ -810,11 +841,11 @@ export const PaymentReconciliationPage: React.FC = () => {
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Expected (All)</span>
-                    <span className="font-semibold text-gray-900">{formatCurrency(golfers.length * entryFee)}</span>
+                    <span className="font-semibold text-gray-900">{formatCurrency(totalRevenue + outstanding)}</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-gray-100">
                     <span className="text-gray-600">Outstanding</span>
-                    <span className="font-semibold text-amber-600">{formatCurrency(pendingGolfers.length * entryFee)}</span>
+                    <span className="font-semibold text-amber-600">{formatCurrency(outstanding)}</span>
                   </div>
                 </div>
               </div>

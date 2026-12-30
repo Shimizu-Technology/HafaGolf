@@ -272,6 +272,16 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an edit made while someone else records the payment isn't logged as that payment" do
+    skip if recording?
+    event(fee: FEE)
+    entry = golfer
+    paid_after_read(1, entry) { patch "/api/v1/golfers/#{entry.id}", params: { golfer: { company: "Sample Company" } }, headers: auth_headers, as: :json }
+    assert_response :success
+    assert_equal ["paid", 10_000, "Sample Company"], entry.reload.values_at(:payment_status, :payment_amount_cents, :company)
+    assert_not ActivityLog.exists?(action: "payment_updated", target_type: "Golfer", target_id: entry.id)
+  end
+
   # An organizer types $10 by mistake, sets the entry back to Unpaid, and the golfer then pays online.
   # `owes` is what the checkout, the payment link and its email must all ask for. `main` is what main (62da5a5a) charged,
   # [checkout, payment link], recorded the same way as above. Main's link left the extras out.
@@ -279,11 +289,9 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     "golfer" => { owes: FEE, main: [FEE, FEE], build: ->(t) { t.golfer } },
     "golfer, an extra" => { owes: FEE + MULLIGAN, main: [FEE + MULLIGAN, FEE], build: ->(t) { t.golfer(payment_amount_cents: FEE + MULLIGAN).tap { |g| t.add_mulligan(g) } } },
     "golfer, employee rate" => { owes: EMPLOYEE_FEE, main: [EMPLOYEE_FEE, EMPLOYEE_FEE], build: ->(t) { t.golfer(is_employee: true, payment_amount_cents: EMPLOYEE_FEE) } },
-    "golfer saved at $250 before the event went to $300" => { owes: FEE, main: [FEE, FEE], build: ->(t) { t.golfer(payment_amount_cents: 25_000) } },
-    # Its team registration still holds the agreed price, so that one is known.
+    "golfer saved at $250 before the event went to $300" => { owes: 25_000, main: [FEE, FEE], build: ->(t) { t.golfer(payment_amount_cents: 25_000) } },
     "golfer imported with a team at $200" => { owes: 20_000, main: [FEE, FEE], build: ->(t) { t.imported(20_000, team: 20_000) } },
-    # The $10 was saved over the $200, so nothing says what the team owes. Main charged the $10.
-    "team" => { owes: nil, main: [1_000, nil], build: ->(t) { t.team_only(20_000) } }
+    "team" => { owes: 20_000, main: [1_000, nil], build: ->(t) { t.team_only(20_000) } }
   }.freeze
 
   UNPAID_DOORS = {
@@ -327,7 +335,7 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
 
         assert_match format("owes $%.2f", row[:owes] / 100.0), said
         assert_match "$10.00 recorded before no longer counts", said
-        assert_equal entry.registration.nil?, said.include?("don't send a payment link")
+        assert_match "the price it had before", said
       end
     end
   end
@@ -344,7 +352,30 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     assert_equal EVEN.(25_000), totals.values
   end
 
-  test "an imported team set back to unpaid doesn't leave its golfer owing the typed amount" do
+  # Payments recorded before agreed prices were kept. Nothing says what was agreed.
+  test "a payment from before the deploy set back to unpaid is never charged at a guess, and staff are told to check" do
+    skip if recording?
+    take_cards
+    UNPAID_DOORS.each do |door, request|
+      event(fee: FEE)
+      [golfer(payment_status: "paid", payment_amount_cents: 1_000), imported(1_000, team: 1_000, payment_status: "paid")].each do |entry|
+        request.call(self, entry)
+        assert_response :success, door
+        said = response.parsed_body["owes_again"]
+        entry = Golfer.find(entry.id)
+        assert_equal ["unpaid", "unpaid"], [entry.payment_status, entry.registration&.payment_status || "unpaid"], door
+        # A golfer owes what the event charges. The $10 was saved over the team's price, so nobody is charged a guess.
+        owes = (FEE unless entry.registration)
+        assert_equal [owes, owes], asked_online(entry), door
+        assert_equal 1_000, entry.payment_amount_cents, "the amount stays on record"
+        next unless door == "event admin edit"
+
+        assert_match owes ? "If another price was agreed, don't send a payment link" : "Check the amount", said
+      end
+    end
+  end
+
+  test "an imported team set back to unpaid owes its agreed price, on the golfer too" do
     take_cards
     event(fee: FEE)
     entry = imported(FEE, team: 20_000)
@@ -353,9 +384,10 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     entry = Golfer.find(entry.id)
     return puts("MAIN imported team: #{asked_online(entry).inspect}") if recording?
 
-    # Its agreed $200 was saved over, so nobody is charged a guess.
-    assert_equal [nil, nil], asked_online(entry)
-    patch "/api/v1/registrations/#{entry.registration.id}", params: { registration: { payment_amount_cents: 8_000 } }, headers: auth_headers, as: :json
+    assert_equal %w[unpaid unpaid], [entry.payment_status, entry.registration.payment_status]
+    assert_equal [20_000, 20_000], asked_online(entry)
+    PaymentAttempt.open.update_all(status: "closed")
+    entry.registration.update!(payment_amount_cents: 8_000)
     assert_equal [8_000, 8_000], asked_online(Golfer.find(entry.id)), "a price set by hand afterwards"
   end
 
@@ -604,7 +636,7 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     )
     team_ways = {
       "team method" => ->(r, sent) { patch "/api/v1/registrations/#{r.id}", params: { registration: { payment_method: "check" }, **sent }, headers: auth_headers, as: :json },
-      "team amount" => ->(r, sent) { patch "/api/v1/registrations/#{r.id}", params: { registration: { payment_amount_cents: 1 }, correction: true, **sent }, headers: auth_headers, as: :json },
+      "team amount" => ->(r, sent) { post "/api/v1/registrations/#{r.id}/verify_payment", params: { correction: true, payment_amount_cents: 1, amount_typed: true, **sent }, headers: auth_headers, as: :json },
       "team refund" => ->(r, sent) { post "/api/v1/registrations/#{r.id}/refund", params: sent, headers: auth_headers, as: :json }
     }
     golfer_ways.merge(team_ways).each do |way, request|
@@ -876,7 +908,167 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     assert_not rows[paid.id].key?("booked_amount_cents")
   end
 
+  test "an imported team marked paid on its registration is paid once, on the golfer the reports and links read" do
+    skip if recording?
+    event(fee: FEE)
+    entry = imported(8_000, team: 8_000)
+    post "/api/v1/registrations/#{entry.registration.id}/verify_payment", params: { payment_method: "cash", shown_amount_cents: 8_000 }, headers: auth_headers, as: :json
+    assert_response :success
+    assert_equal ["paid", 8_000], response.parsed_body["registration"].values_at("payment_status", "payment_amount_cents")
+    assert_equal ["paid", 8_000, "cash"], entry.reload.values_at(:payment_status, :payment_amount_cents, :payment_method)
+    assert_equal EVEN.(8_000), totals.values
+    assert_no_enqueued_jobs { post "/api/v1/golfers/bulk_send_payment_links", params: { golfer_ids: [entry.id], tournament_id: @event.id }, headers: auth_headers, as: :json }
+    assert_equal 0, response.parsed_body["sent_count"].to_i
+
+    # Paid on the golfer before the two were kept in step.
+    older = imported(8_000, team: 8_000)
+    Golfer.where(id: older.id).update_all(payment_status: "paid", payment_amount_cents: 7_000)
+    post "/api/v1/registrations/#{older.registration.id}/verify_payment", params: { payment_method: "check" }, headers: auth_headers, as: :json
+    assert_equal ["paid", 7_000], older.reload.values_at(:payment_status, :payment_amount_cents)
+    assert_equal ["paid", 7_000], older.registration.reload.values_at(:payment_status, :payment_amount_cents)
+  end
+
+  test "each way to mark an imported golfer paid or unpaid does the same to its team registration" do
+    skip if recording?
+    OTHER_DOORS.each do |door, request|
+      event(fee: FEE)
+      entry = imported(8_000, team: 8_000)
+      request.call(self, entry)
+      assert_equal [["paid", 8_000]] * 2, both(entry), door
+    end
+    UNPAID_DOORS.each do |door, request|
+      event(fee: FEE)
+      entry = imported(8_000, team: 8_000)
+      mark_paid(entry, "cash", 1_000)
+      assert_equal [["paid", 1_000]] * 2, both(entry), door
+      request.call(self, entry)
+      assert_equal [["unpaid", 8_000]] * 2, both(entry), door
+    end
+  end
+
+  test "an edit can't change the amount of a paid entry, and a card payment's amount never changes by hand" do
+    skip if recording?
+    event(fee: FEE)
+    team = team_only(20_000, payment_status: "paid")
+    linked = imported(20_000, team: 20_000, payment_status: "paid")
+    edit = ->(id, cents) { patch "/api/v1/registrations/#{id}", params: { registration: { payment_amount_cents: cents } }, headers: auth_headers, as: :json }
+    correct = ->(id, cents) { post "/api/v1/registrations/#{id}/verify_payment", params: { correction: true, payment_amount_cents: cents, amount_typed: true }, headers: auth_headers, as: :json }
+
+    edit.(team.id, 1)
+    assert_response :unprocessable_entity
+    assert_match "only changes by a correction", response.parsed_body["errors"].join
+    edit.(team.id, nil)
+    assert_response :unprocessable_entity
+    assert_equal 20_000, team.reload.payment_amount_cents
+    edit.(team.id, 20_000)
+    assert_response :success, "the same amount is no change"
+    correct.(team.id, -5)
+    assert_response :unprocessable_entity
+    assert_no_enqueued_jobs { correct.(team.id, 19_000) }
+    assert_response :success
+    assert_equal 19_000, team.reload.payment_amount_cents
+    correct.(linked.registration.id, 18_000)
+    assert_equal [["paid", 18_000]] * 2, both(linked)
+
+    # The card payment can be on either of the two linked records.
+    [team, linked.registration, linked].each do |charged|
+      charged.update_columns(stripe_payment_intent_id: "pi_sample")
+      registration = charged.is_a?(Golfer) ? charged.registration : charged
+      before = registration.reload.payment_amount_cents
+      edit.(registration.id, 1)
+      assert_response :unprocessable_entity
+      correct.(registration.id, 1)
+      assert_response :unprocessable_entity
+      assert_match "paid by card", response.parsed_body["error"]
+      assert_equal before, registration.reload.payment_amount_cents
+      charged.update_columns(stripe_payment_intent_id: nil)
+    end
+    linked.update_columns(stripe_payment_intent_id: "pi_sample")
+    patch "/api/v1/golfers/#{linked.id}/mark_paid", params: { correction: true, payment_amount_cents: 1, amount_typed: true }, headers: auth_headers, as: :json
+    assert_response :unprocessable_entity
+    assert_equal [["paid", 18_000]] * 2, both(linked)
+  end
+
+  test "verify_payment books and emails the amount it was sent, or refuses it" do
+    skip if recording?
+    event(fee: 10_000)
+    entry = golfer
+    verify = ->(sent) { post "/api/v1/golfers/#{entry.id}/verify_payment", params: { payment_method: "cash", **sent }, headers: auth_headers, as: :json }
+    [[{ payment_amount_cents: 8_000 }, :conflict], [{ payment_amount_cents: -1, amount_typed: true }, :unprocessable_entity], [{ shown_amount_cents: 9_000 }, :conflict]].each do |sent, answer|
+      assert_no_enqueued_jobs { verify.(sent) }
+      assert_response answer, sent.inspect
+      assert_equal "unpaid", entry.reload.payment_status
+    end
+    perform_enqueued_jobs { verify.(payment_amount_cents: 8_000, amount_typed: true) }
+    assert_equal ["paid", 8_000], entry.reload.values_at(:payment_status, :payment_amount_cents)
+    receipt = ActionMailer::Base.deliveries.last.body.encoded
+    assert_match "$80.00", receipt
+    assert_no_match(/\$100\.00/, receipt)
+  end
+
+  test "raffle tickets asked for at sign-up aren't sold until someone takes the money for them" do
+    skip if recording?
+    OTHER_DOORS.slice("verify_payment").merge(WINDOWS.slice("mark_paid", "check-in").transform_values { |request| ->(t, g) { request.call(t, g, {}) } }).each do |door, request|
+      event(fee: 10_000, raffle_enabled: true, raffle_ticket_price_cents: 500)
+      @org.update!(settings: { "features" => { "raffle" => true } })
+      entry = golfer(raffle_tickets_requested: 2, registration_status: door == "check-in" ? "waitlist" : "confirmed")
+      2.times { request.call(self, entry) } # The second try finds it paid and adds none.
+      asked = @event.raffle_tickets.where("price_cents > 0")
+      assert_equal [["pending", nil]] * 2, asked.pluck(:payment_status, :purchased_at), door
+      assert_empty asked.eligible_for_draw
+      assert_equal [10_000, 0, 10_000, 1_000], money_in, door
+
+      post "/api/v1/tournaments/#{@event.id}/raffle/tickets/#{asked.first.id}/mark_paid", params: { payment_method: "cash" }, headers: auth_headers, as: :json
+      assert_response :success
+      assert_equal [10_000, 500, 10_500, 500], money_in, door
+    end
+  end
+
+  test "teams from the sign-up form count in every report, once, and an imported team only through its golfer" do
+    skip if recording?
+    event(fee: FEE)
+    paid = team_only(20_000)
+    post "/api/v1/registrations/#{paid.id}/verify_payment", params: { payment_method: "cash" }, headers: auth_headers, as: :json
+    team_only(21_000)
+    team_only(0, payment_type: "sponsor", payment_status: "paid")
+    mark_paid(imported(8_000, team: 8_000), "cash")
+    mark_paid(golfer, "cash")
+    assert_equal EVEN.(20_000 + 8_000 + FEE), totals.values
+
+    get "/api/v1/tournaments/#{@event.id}/payment_report", headers: auth_headers
+    report = response.parsed_body
+    row = report["registration_payments"].find { |payment| payment["type"] == "team" && payment["id"] == paid.id }
+    assert_equal ["Sample Team", "Sample Player", "team@example.test", "paid", 20_000], row.values_at("name", "partner_name", "email", "payment_status", "amount_cents")
+    assert_equal [3, 1, 1], report["summary"].values_at("registration_paid_count", "registration_pending_count", "sponsored_registration_count")
+    assert_equal 58_000, report["combined_ledger"].sum { |line| line["amount_cents"] }
+
+    get "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}", headers: auth_headers
+    page = response.parsed_body
+    assert_equal [20_000, 21_000, 0].sort, page["teams"].map { |team| team["payment_amount_cents"] }.sort
+    # Three teams, one of them sponsored, and two golfers. The imported golfer's team isn't counted again.
+    assert_equal [5, 4, 1], page["stats"].values_at("registered", "paid", "pending_payment")
+
+    get "/api/v1/golfers/stats", params: { tournament_id: @event.id }, headers: auth_headers
+    assert_equal [5, 4, 1], response.parsed_body.values_at("total", "paid", "unpaid")
+
+    helper = User.create!(email: "door-#{SecureRandom.hex(4)}@example.test", name: "Door Helper", clerk_id: "clerk_#{SecureRandom.hex(6)}", role: "org_admin")
+    @org.add_member(helper, role: "checkin_volunteer")
+    get "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}", headers: { "Authorization" => "Bearer test_token_#{helper.id}" }
+    rows = response.parsed_body["teams"].index_by { |team| team["id"] }
+    assert_nil rows[paid.id]["amount_due_cents"]
+    assert_not rows[paid.id].key?("payment_amount_cents")
+    assert_not rows[paid.id].key?("booked_amount_cents")
+  end
+
   # --- Building -------------------------------------------------------------------
+
+  def both(golfer) = [golfer.reload, golfer.registration.reload].map { |record| record.values_at(:payment_status, :payment_amount_cents) }
+
+  # What the payment report says came in: entries, raffle, together, and raffle money still to take.
+  def money_in
+    get "/api/v1/tournaments/#{@event.id}/payment_report", headers: auth_headers
+    response.parsed_body["summary"].values_at("registration_revenue_cents", "raffle_revenue_cents", "total_revenue_cents", "raffle_pending_revenue_cents")
+  end
 
   def event(fee:, **attributes)
     @event = Tournament.create!(organization: @org, name: "Sample Classic", slug: "sample-#{SecureRandom.hex(4)}", year: 2027, status: "open",
@@ -1015,7 +1207,7 @@ class PaidAmountTableTest < ActionDispatch::IntegrationTest
     listed = response.parsed_body["tournaments"].find { |row| row["id"] == @event.id }["revenue"]
     get "/api/v1/admin/organizations/#{@org.slug}/tournaments/#{@event.slug}", headers: auth_headers
     page = response.parsed_body
-    teams = page["golfers"].select { |row| row["payment_status"] == "paid" }.sum do |row|
+    teams = page.values_at("golfers", "teams").compact.flatten.select { |row| row["payment_status"] == "paid" && row["payment_type"] != "sponsor" }.sum do |row|
       row.fetch("booked_amount_cents") { row["payment_amount_cents"].to_i.nonzero? || @event.entry_fee.to_i }
     end
     get "/api/v1/tournaments/#{@event.id}/payment_report", headers: auth_headers

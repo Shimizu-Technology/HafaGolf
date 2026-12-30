@@ -25,7 +25,7 @@ const SENSITIVE_QUERY_KEYS = new Set([
   'code',
 ]);
 
-const SENSITIVE_PATH_PREFIXES = ['/sponsor-portal', '/score/verify'];
+const SENSITIVE_PATH_PREFIXES = ['/sponsor-portal', '/score/verify', '/pay'];
 
 export function isSensitiveAnalyticsRoute(pathname: string, search = ''): boolean {
   const normalizedPath = pathname.toLowerCase();

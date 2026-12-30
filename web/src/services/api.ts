@@ -1,3 +1,4 @@
+import type { SentAmount } from '../utils/paidAmount';
 import type { FeatureKey, FeatureMap, OrganizationFeaturesResponse } from '../utils/features';
 
 // API configuration
@@ -164,6 +165,9 @@ export interface Registration {
   payment_amount_cents: number | null;
   /** What the team owes, extras included. Null when nothing says. An older API doesn't send it. */
   amount_due_cents?: number | null;
+  booked_amount_cents?: number;
+  payment_timing?: 'pre_paid' | 'day_of' | null;
+  payment_channel?: string | null;
   expected_entry_fee_cents?: number | null;
   is_employee?: boolean;
   employee_number?: string | null;
@@ -561,7 +565,7 @@ export interface PaymentReportSummary {
 
 export interface RegistrationPaymentReportRow {
   id: number;
-  type: 'registration';
+  type: 'registration' | 'team';
   name: string;
   partner_name: string | null;
   email: string;
@@ -819,18 +823,13 @@ export interface UpdateOrganizationPaymentConfigInput {
 }
 
 export interface CheckoutSession {
-  checkout_url: string;
-  session_id: string;
+  /** Missing when there was nothing to pay: then `settled` is true. */
+  checkout_url?: string;
+  session_id?: string;
+  settled?: boolean;
   golfer_id?: number;
   registration_id?: number;
   test_mode?: boolean;
-}
-
-export interface EmbeddedCheckoutSession {
-  client_secret: string;
-  session_id: string;
-  test_mode?: boolean;
-  error?: string;
 }
 
 export interface PaymentConfirmation {
@@ -840,7 +839,46 @@ export interface PaymentConfirmation {
   tournament?: Tournament;
   tournament_slug?: string;
   test_mode?: boolean;
+  /** A second payment for an entry that was already paid. */
+  extra_payment?: boolean;
   message: string;
+}
+
+/** What the page behind an emailed payment link shows. An older API leaves out `state` and `pay_with`. */
+export interface PaymentLink {
+  golfer: { id: number; name: string; registration_status: string };
+  tournament: {
+    id: number; name: string; slug?: string; event_date: string | null; location_name?: string | null;
+    contact_name?: string | null; contact_phone?: string | null; contact_email?: string | null;
+  };
+  state?: 'unpaid' | 'checking' | 'paid' | 'closed' | 'cancelled' | 'waitlist';
+  pay_with?: 'card' | 'outside_page' | 'organizer';
+  entry_fee_cents: number;
+  amount_lines?: Array<{ kind: 'entry' | 'extra'; name: string; quantity: number; total_cents: number }>;
+}
+
+/** A payment the organizer has to look at. */
+export interface PaymentToCheck {
+  id: number | null;
+  state: 'outside' | 'unreadable' | 'processing' | 'still_open' | 'review';
+  golfer_id: number | null;
+  registration_id: number | null;
+  name: string;
+  amount_cents: number | null;
+  started_at: string | null;
+  page_closes_at: string | null;
+  problem: string | null;
+  review_reason: 'second_payment' | 'paid_after_cancel' | 'paid_on_waitlist' | 'amount_differs' | null;
+  agreed_cents: number | null;
+  paid_cents: number | null;
+  paid_at: string | null;
+  payment_reference: string | null;
+}
+
+export interface PaymentCheckResult {
+  result: string;
+  message: string;
+  payments: PaymentToCheck[];
 }
 
 export interface RegistrationStatus {
@@ -1449,20 +1487,40 @@ export class ApiClient {
     });
   }
 
-  async getPaymentLinkInfo(token: string): Promise<{
-    golfer: { id: number; name: string; email: string; phone: string; company: string; is_employee: boolean; registration_status: string };
-    tournament: { id: number; name: string; event_date: string };
-    entry_fee_cents: number;
-    entry_fee_dollars: number;
-    amount_lines?: Array<{ kind: 'entry' | 'extra'; name: string; quantity: number; total_cents: number }>;
-  }> {
-    return this.request(`/api/v1/payment_links/${token}`, {}, false);
+  async getPaymentLink(token: string): Promise<PaymentLink> {
+    return this.request(`/api/v1/payment_links/${encodeURIComponent(token)}`, {}, false);
   }
 
-  async createPaymentLinkCheckout(token: string): Promise<{ client_secret: string; session_id: string; test_mode?: boolean; success?: boolean; message?: string }> {
-    return this.request(`/api/v1/payment_links/${token}/checkout`, {
+  // `expectedAmountCents` is the amount on the Pay button. The API answers 409 if it is not the amount due.
+  async openPaymentLink(token: string, expectedAmountCents: number): Promise<CheckoutSession & { redirect_url?: string }> {
+    return this.request(`/api/v1/payment_links/${encodeURIComponent(token)}/checkout`, {
       method: 'POST',
+      body: JSON.stringify({ expected_amount_cents: expectedAmountCents }),
     }, false);
+  }
+
+  // Payments the organizer has to look at
+  async getPaymentsToCheck(tournamentId: number): Promise<{ payments: PaymentToCheck[] }> {
+    return this.request(`/api/v1/tournaments/${tournamentId}/payment_attempts`);
+  }
+
+  async askStripeAboutPayment(tournamentId: number, row: PaymentToCheck): Promise<PaymentCheckResult> {
+    return this.request(`/api/v1/tournaments/${tournamentId}/payment_attempts/check`, {
+      method: 'POST',
+      body: JSON.stringify({ golfer_id: row.golfer_id, registration_id: row.registration_id }),
+    });
+  }
+
+  /** "Not paid. Let them pay again". Only after the organizer has looked in the payment account. */
+  async letThemPayAgain(tournamentId: number, row: PaymentToCheck): Promise<PaymentCheckResult> {
+    return this.request(`/api/v1/tournaments/${tournamentId}/payment_attempts/release`, {
+      method: 'POST',
+      body: JSON.stringify({ golfer_id: row.golfer_id, registration_id: row.registration_id, account_checked: true }),
+    });
+  }
+
+  async markPaymentReviewed(tournamentId: number, attemptId: number): Promise<{ payments: PaymentToCheck[] }> {
+    return this.request(`/api/v1/tournaments/${tournamentId}/payment_attempts/${attemptId}/reviewed`, { method: 'POST' });
   }
 
   async getGolferStats(tournamentId?: number): Promise<GolferStats> {
@@ -1618,25 +1676,7 @@ export class ApiClient {
     }, false);
   }
 
-  async createEmbeddedCheckout(golferData: {
-    name: string;
-    email: string;
-    phone: string;
-    mobile?: string;
-    company?: string;
-    address?: string;
-  }, employeeNumber?: string, tournamentId?: string | number): Promise<EmbeddedCheckoutSession> {
-    return this.request('/api/v1/checkout/embedded', {
-      method: 'POST',
-      body: JSON.stringify({ 
-        golfer: golferData,
-        employee_number: employeeNumber,
-        tournament_id: tournamentId,
-      }),
-    }, false);
-  }
-
-  async createSwipeSimpleCheckout(paymentToken: string, expectedAmountCents?: number): Promise<{ redirect_url: string }> {
+  async createSwipeSimpleCheckout(paymentToken: string, expectedAmountCents?: number): Promise<{ redirect_url?: string; settled?: boolean }> {
     return this.request('/api/v1/checkout/swipe_simple', {
       method: 'POST',
       body: JSON.stringify({ payment_token: paymentToken, expected_amount_cents: expectedAmountCents }),
@@ -1912,7 +1952,7 @@ export class ApiClient {
 
   async verifyRegistrationPayment(
     id: number,
-    data?: { payment_method?: string; notes?: string; payment_amount_cents?: number }
+    data?: { payment_method?: string; notes?: string; receipt_number?: string } & (SentAmount | object)
   ): Promise<{ registration: Registration }> {
     return this.request(`/api/v1/registrations/${id}/verify_payment`, {
       method: 'POST',

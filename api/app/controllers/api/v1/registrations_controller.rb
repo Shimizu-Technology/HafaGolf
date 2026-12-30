@@ -229,8 +229,7 @@ module Api
       def resume
         token = params[:payment_token].to_s.strip
         saved = nil
-        adapter = nil
-        started_checkouts = []
+        registration = nil
 
         run_public_create(resolve_public_organization) do |tournament|
           next if tournament.nil? || token.blank?
@@ -238,18 +237,14 @@ module Api
           registration = tournament.registrations
                                    .includes(:team_members, :golfer, golfer_add_ons: :tournament_add_on)
                                    .find_by(payment_token: token)
-          next unless registration
-
-          saved = saved_entry_json(registration)
-          next unless saved[:state] == "unpaid"
-
-          started_checkouts = entry_records(registration).filter_map(&:stripe_checkout_session_id).uniq
-                                                         .reject { |id| id.start_with?("test_") }
-          adapter = Payments::Resolver.for(tournament.organization, config: tournament.organization.effective_payment_config) if started_checkouts.any?
+          saved = saved_entry_json(registration) if registration
         end
 
-        # The processor is asked outside the database transaction.
-        saved[:state] = "checking" unless started_checkouts.all? { |id| checkout_unpaid?(adapter, id) }
+        # The processor is asked outside the database transaction. If it says a started payment went in, it is saved here.
+        if saved && saved[:state] == "unpaid"
+          payment = Payments::EntryPayments.for(registration, organization_id: registration.organization_id).look
+          saved[:state] = { paid: "paid", checking: "checking", processing: "checking" }.fetch(payment.code, "unpaid")
+        end
 
         response.set_header("Cache-Control", "no-store")
         if saved
@@ -285,11 +280,12 @@ module Api
         updated = false
         ActiveRecord::Base.transaction(requires_new: true) do
           target_group.lock! if target_group
-          @registration.lock!
-          correction = ActiveModel::Type::Boolean.new.cast(params[:correction])
-          @registration.check_correction!(PaidAmount.typed(permitted[:payment_amount_cents]), params[:seen_updated_at]) if correction
+          # A linked golfer is locked first, in the same order as a payment does.
+          Payments::Entry.for(@registration).lock!
+          # The amount of a paid team is corrected through verify_payment, which also corrects a linked golfer.
+          @registration.check_correction!(PaidAmount.typed(permitted[:payment_amount_cents]), params[:seen_updated_at]) if ActiveModel::Type::Boolean.new.cast(params[:correction])
           @registration.assign_attributes(permitted)
-          @registration.check_payment_edit!(params[:seen_updated_at], correction: correction)
+          @registration.check_payment_edit!(params[:seen_updated_at])
           updated = @registration.save
           raise ActiveRecord::Rollback unless updated
 
@@ -315,44 +311,55 @@ module Api
       end
 
       # POST /api/v1/registrations/:id/verify_payment
+      # Marks a team paid by hand, by the same rule as a golfer. An imported team is paid through its golfer,
+      # the record its reports and payment links read. `correction: true` changes the amount of a paid one.
       def verify_payment
-        amount_cents = typed_amount_cents
-        verified_now = false
+        entry = @registration.golfer || @registration
+        method = params[:payment_method].presence || "swipe_simple_confirmed"
 
-        ActiveRecord::Base.transaction(requires_new: true) do
-          @registration.lock!
-          next if @registration.payment_status == "paid"
+        accepted = if ActiveModel::Type::Boolean.new.cast(params[:correction])
+                     entry.accept_payment!(typed_cents: typed_amount_cents, correction: true, seen_updated_at: params[:seen_updated_at])
+                   else
+                     entry.verify_payment!(admin: current_user, method: method, notes: params[:payment_notes].presence || params[:notes],
+                                           amount_cents: typed_amount_cents, shown_cents: shown_amount_cents,
+                                           receipt_number: params[:receipt_number].presence)
+                   end
 
-          @registration.verify_payment!(
-            admin: current_user,
-            method: params[:payment_method].presence || "swipe_simple_confirmed",
-            notes: params[:notes],
-            amount_cents: amount_cents,
-            shown_cents: shown_amount_cents
-          )
-          verified_now = true
-        end
-
-        if verified_now
+        case accepted
+        when :accepted
           ActivityLog.log(
             admin: current_user,
             action: "payment_verified",
             target: @registration,
             tournament: @registration.tournament,
-            details: "Verified payment for #{@registration.display_team_name} (#{params[:payment_method].presence || 'swipe_simple_confirmed'})"
+            details: "Verified payment for #{@registration.display_team_name} (#{method})",
+            metadata: { payment_amount_cents: entry.payment_amount_cents }
           )
 
           begin
-            @registration.create_raffle_tickets!
+            entry.create_raffle_tickets!
+            entry.create_purchased_raffle_tickets! if entry.is_a?(Golfer)
           rescue => e
             Rails.logger.warn("Failed to create raffle tickets for registration ##{@registration.id}: #{e.message}")
           end
+        when :corrected
+          ActivityLog.log(
+            admin: current_user,
+            action: "payment_marked",
+            target: @registration,
+            tournament: @registration.tournament,
+            details: "Corrected the amount paid by #{@registration.display_team_name} to $#{format('%.2f', entry.payment_amount_cents / 100.0)}",
+            metadata: { payment_amount_cents: entry.payment_amount_cents }
+          )
         end
+        # Paid on its golfer before the two were kept in step.
+        @registration.reload
+        @registration.take_payment_of(entry) if accepted == :already_paid && @registration.payment_status.in?([nil, "unpaid", "pending"])
 
         render json: {
           registration: RegistrationSerializer.new(@registration.reload).as_json,
           # Someone else recorded a payment first. This one wasn't saved, and the page has to say so.
-          already_paid: (true unless verified_now)
+          already_paid: (true if accepted == :already_paid)
         }.compact
       end
 
@@ -475,7 +482,7 @@ module Api
         end
 
         # The price comes from the event and the extras, which can only be read inside this block.
-        gross = with_user_rls_context { @registration.payment_amount_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents) }
+        gross = with_user_rls_context { @registration.charged_cents || (@registration.expected_entry_fee_cents + @registration.add_ons_total_cents) }
         remaining = [gross - @registration.refund_amount_cents.to_i, 0].max
 
         unless @registration.payment_status == "paid" && remaining.positive?
@@ -675,23 +682,6 @@ module Api
         end
       end
 
-      # An imported entry is also a golfer record with the same token. Payment may be on either one.
-      def entry_records(registration)
-        golfer = registration.golfer
-        [registration, (golfer if golfer && golfer.payment_token == registration.payment_token)].compact
-      end
-
-      # True only when the processor itself says this checkout has not been paid.
-      def checkout_unpaid?(adapter, session_id)
-        return false unless adapter.configured?
-
-        session = adapter.retrieve_checkout_session(session_id)
-        session.payment_status != "paid" && session.status.in?(%w[open expired])
-      rescue Stripe::StripeError => e
-        Rails.logger.warn("Could not check a started checkout: #{e.message}")
-        false
-      end
-
       # Called under the tournament lock, before saving. Nil when the golfer agreed to what would be saved.
       def agreement_conflict(tournament:, registration:, player_count:, add_ons_total_cents:)
         if params[:entry_for].blank? || params[:expected_total_cents].blank?
@@ -737,18 +727,16 @@ module Api
       end
 
       def saved_entry_json(registration)
-        records = entry_records(registration)
-        entered = records.map(&:registration_status)
-        paid = records.map(&:payment_status)
+        entry = Payments::Entry.for(registration)
         state =
-          if entered.include?("cancelled") then "cancelled"
-          elsif paid.include?("paid") then "paid"
-          elsif paid.intersect?(%w[refunded disputed]) then "closed"
-          elsif entered.include?("waitlist") then "waitlist"
+          if entry.cancelled? then "cancelled"
+          elsif entry.paid? then "paid"
+          elsif entry.refunded? then "closed"
+          elsif entry.waitlist? then "waitlist"
           # Sent to an outside payment page. Only the organizer can see whether it was paid there.
-          elsif paid.include?("pending") then "checking"
+          elsif entry.pending? then "checking"
           # What it owes isn't known, so only the organizer can take the payment.
-          elsif records.any? { |record| record.amount_due_cents.nil? } then "closed"
+          elsif entry.amount_due_cents.nil? then "closed"
           else "unpaid"
           end
 

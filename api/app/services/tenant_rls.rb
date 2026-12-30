@@ -30,6 +30,7 @@ module TenantRls
     tournament_add_ons
     golfer_add_ons
     broadcast_announcements
+    payment_attempts
   ].freeze
 
   # Tables scoped to an organization through `tournament_id -> tournaments.organization_id`
@@ -55,8 +56,9 @@ module TenantRls
 
   module_function
 
-  def apply!(connection = ActiveRecord::Base.connection)
-    DIRECT_ORG_TABLES.each do |table|
+  # `only` limits it to the named tables, so a migration that adds one doesn't lock the others.
+  def apply!(connection = ActiveRecord::Base.connection, only: ALL_TABLES)
+    (DIRECT_ORG_TABLES & only).each do |table|
       next unless connection.data_source_exists?(table)
 
       apply_policy!(
@@ -69,7 +71,7 @@ module TenantRls
       )
     end
 
-    TOURNAMENT_SCOPED_TABLES.each do |table|
+    (TOURNAMENT_SCOPED_TABLES & only).each do |table|
       next unless connection.data_source_exists?(table)
 
       quoted = connection.quote_table_name(table)
@@ -88,7 +90,7 @@ module TenantRls
       )
     end
 
-    HYBRID_ORG_TABLES.each do |table|
+    (HYBRID_ORG_TABLES & only).each do |table|
       next unless connection.data_source_exists?(table)
 
       quoted = connection.quote_table_name(table)

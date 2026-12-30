@@ -53,7 +53,7 @@ class GolferMailer < ApplicationMailer
     @tournament = golfer.tournament
     @organization = @tournament&.organization
     @is_employee = golfer.is_employee
-    @entry_fee = (golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
+    @entry_fee = (params[:accepted_cents] || golfer.payment_amount_cents || golfer.booked_amount_cents) / 100.0
     set_org_branding
 
     subject = @is_confirmed ?

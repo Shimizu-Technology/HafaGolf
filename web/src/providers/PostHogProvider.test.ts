@@ -12,6 +12,8 @@ describe('PostHogProvider URL sanitization', () => {
     expect(isSensitiveAnalyticsRoute('/SPONSOR-PORTAL/login', '')).toBe(true);
     expect(isSensitiveAnalyticsRoute('/sponsor-portal/login', '')).toBe(true);
     expect(isSensitiveAnalyticsRoute('/score/verify', '?token=abc')).toBe(true);
+    expect(isSensitiveAnalyticsRoute('/pay/secret123', '')).toBe(true);
+    expect(isSensitiveAnalyticsRoute('/payment/success', '')).toBe(false);
     expect(isSensitiveAnalyticsRoute('/summer-open', '?token=abc')).toBe(true);
     expect(isSensitiveAnalyticsRoute('/summer-open', '?org=highland')).toBe(false);
   });

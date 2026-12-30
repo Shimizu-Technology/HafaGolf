@@ -35,6 +35,8 @@ interface TournamentSummary {
   walkin_fee?: number;
   /** What a walk-in pays today. An older API doesn't send it. */
   walk_in_price_cents?: number;
+  /** An older API doesn't send it. The waiver is asked for then. */
+  waiver_enabled?: boolean;
   walkin_swipe_simple_url?: string;
   entry_fee_display?: string;
   sponsor_reserved_teams?: number;
@@ -58,6 +60,8 @@ export const WalkInModal: React.FC<{
   const [amount, setAmount] = useState<TypedAmount>(null);
   const [price, setPrice] = useState(tournament.walk_in_price_cents);
 
+  const waiverNeeded = tournament.waiver_enabled !== false;
+
   const [form, setForm] = useState({
     captainName: '',
     captainEmail: '',
@@ -65,6 +69,8 @@ export const WalkInModal: React.FC<{
     partnerName: '',
     partnerEmail: '',
     partnerPhone: '',
+    teamCategory: '',
+    waiverSigned: false,
     paymentMethod: 'cash' as 'cash' | 'check' | 'swipesimple',
   });
 
@@ -72,6 +78,14 @@ export const WalkInModal: React.FC<{
     event.preventDefault();
     if (!form.captainName || !form.captainEmail || !form.captainPhone) {
       toast.error('Captain name, email, and phone are required');
+      return;
+    }
+    if (!form.teamCategory) {
+      toast.error('Choose the team category');
+      return;
+    }
+    if (waiverNeeded && !form.waiverSigned) {
+      toast.error('Have the golfer sign the waiver, then tick the box');
       return;
     }
     const { sent, problem } = amountToSend(amount, price);
@@ -101,11 +115,12 @@ export const WalkInModal: React.FC<{
               partner_name: form.partnerName || undefined,
               partner_email: form.partnerEmail || undefined,
               partner_phone: form.partnerPhone || undefined,
+              team_category: form.teamCategory,
+              waiver_accepted_at: waiverNeeded ? new Date().toISOString() : undefined,
               payment_type: 'walk_in',
               payment_status: 'paid',
               payment_method: form.paymentMethod,
             },
-            waiver_accepted: true,
             ...payment,
           }),
         }
@@ -177,6 +192,22 @@ export const WalkInModal: React.FC<{
             </div>
           ))}
 
+          <div>
+            <label htmlFor="walk-in-category" className="mb-1 block text-sm font-medium text-neutral-700">Team category</label>
+            <select
+              id="walk-in-category"
+              value={form.teamCategory}
+              onChange={(event) => setForm({ ...form, teamCategory: event.target.value })}
+              required
+              className="w-full rounded-2xl border border-neutral-200 px-3 py-2.5 text-base text-neutral-900 outline-none transition focus:border-brand-400"
+            >
+              <option value="">Choose one</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Co-Ed">Co-Ed</option>
+            </select>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium text-neutral-700">Payment method</label>
@@ -205,6 +236,20 @@ export const WalkInModal: React.FC<{
               />
             </div>
           </div>
+
+          {waiverNeeded && (
+            <label className="flex min-h-[44px] items-start gap-3 text-sm text-neutral-700">
+              <input
+                id="walk-in-waiver"
+                type="checkbox"
+                checked={form.waiverSigned}
+                onChange={(event) => setForm({ ...form, waiverSigned: event.target.checked })}
+                required
+                className="mt-0.5 h-5 w-5 flex-shrink-0 rounded border-neutral-300 text-brand-600"
+              />
+              <span>{form.captainName || 'The captain'} has signed the event waiver.</span>
+            </label>
+          )}
 
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 rounded-2xl border border-neutral-200 px-4 py-3 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50">

@@ -27,21 +27,22 @@ describe('walk-in registration', () => {
     vi.unstubAllGlobals();
   });
 
-  async function type(field: HTMLInputElement, value: string) {
+  async function type(field: HTMLInputElement | HTMLSelectElement, value: string) {
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
-      field.dispatchEvent(new Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+      field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
     });
   }
 
-  async function register(price: number | undefined, typed: string | null, markPaidStatus = 200, create?: (body: Record<string, unknown>) => Response) {
+  async function register(price: number | undefined, typed: string | null, markPaidStatus = 200, create?: (body: Record<string, unknown>) => Response,
+    { category = 'Co-Ed', signed = true, waiver = true }: { category?: string; signed?: boolean; waiver?: boolean } = {}) {
     const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       sent.push({ url, body: JSON.parse(String(init?.body)) });
       if (create && !url.endsWith('/mark_paid')) return create(sent[sent.length - 1].body);
       return url.endsWith('/mark_paid') ? Response.json({}, { status: markPaidStatus }) : Response.json({ golfer: { id: 5 } }, { status: 201 });
     }));
-    const tournament = { id: '1', slug: 'spring-open', name: 'Spring Open', walkin_fee: 35_000, walk_in_price_cents: price } as Tournament;
+    const tournament = { id: '1', slug: 'spring-open', name: 'Spring Open', walkin_fee: 35_000, walk_in_price_cents: price, waiver_enabled: waiver } as Tournament;
     await act(async () => root.render(
       <WalkInModal tournament={tournament} organizationSlug="org-a" getToken={async () => 'test-session'} onClose={() => undefined} onSuccess={() => undefined} />,
     ));
@@ -52,7 +53,10 @@ describe('walk-in registration', () => {
     const amount = mount.querySelector<HTMLInputElement>('#walk-in-amount')!;
     const shown = amount.value;
     if (typed !== null) await type(amount, typed);
-    await act(async () => mount.querySelector('form')!.requestSubmit());
+    if (category) await type(mount.querySelector<HTMLSelectElement>('#walk-in-category')!, category);
+    if (signed) await act(async () => mount.querySelector<HTMLInputElement>('#walk-in-waiver')?.click());
+    // Past the browser's own check of required fields, so the window's is tested too.
+    await act(async () => { mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     return { shown, sent };
   }
 
@@ -65,6 +69,28 @@ describe('walk-in registration', () => {
       expect(body).not.toHaveProperty('payment_amount_cents');
     }
     expect(sent[0].body).toMatchObject({ golfer: { payment_status: 'paid', payment_method: 'cash' } });
+  });
+
+  it('sends the category and the signed waiver, which the server needs to save a walk-in', async () => {
+    const { sent } = await register(35_000, null);
+    const golfer = sent[0].body.golfer as Record<string, string>;
+    expect(golfer.team_category).toBe('Co-Ed');
+    expect(Number.isNaN(Date.parse(golfer.waiver_accepted_at))).toBe(false);
+  });
+
+  it.each([
+    [{ category: '' }, 'Choose the team category'],
+    [{ signed: false }, 'Have the golfer sign the waiver, then tick the box'],
+  ])('asks for what is missing before anything is sent: %s', async (missing, says) => {
+    const { sent } = await register(35_000, null, 200, undefined, missing);
+    expect(sent).toHaveLength(0);
+    expect(toast.error).toHaveBeenCalledWith(says);
+  });
+
+  it('asks for no waiver when the event has none', async () => {
+    const { sent } = await register(35_000, null, 200, undefined, { waiver: false });
+    expect(mount.querySelector('#walk-in-waiver')).toBeNull();
+    expect(sent[0].body.golfer).not.toHaveProperty('waiver_accepted_at');
   });
 
   it('sends a typed amount with the new entry, and again for an older API', async () => {

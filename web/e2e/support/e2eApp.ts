@@ -579,6 +579,10 @@ export async function installE2eHarness(page: Page, state: E2eState): Promise<vo
       });
     }
 
+    if (pathname.endsWith('/payment_attempts') && method === 'GET') {
+      return json({ payments: [] });
+    }
+
     // Check-in & golfer lists
     if (pathname.endsWith('/registrations') && method === 'GET') {
       return json({ registrations: state.registrations, meta: { total: state.registrations.length } });

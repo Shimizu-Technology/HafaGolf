@@ -6,7 +6,7 @@ require "test_helper"
 class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
   HOST = "saved-entry.localhost"
   OTHER_HOST = "other-club.localhost"
-  Session = Struct.new(:id, :url, :status, :payment_status, :amount_total, :client_secret, keyword_init: true)
+  Session = Struct.new(:id, :url, :status, :payment_status, :amount_total, :payment_intent, :metadata, :client_secret, keyword_init: true)
 
   setup do
     @org = Organization.create!(name: "Island Golf Club", slug: "saved-entry-#{SecureRandom.hex(4)}")
@@ -202,7 +202,7 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
         assert_equal ["paid", agreed], golfer.reload.values_at(:payment_status, :payment_amount_cents), case_name
 
         # The receipt is still in the queue when the organizer changes the price.
-        golfer.registration&.update!(payment_amount_cents: 7_000)
+        golfer.registration&.update_columns(payment_amount_cents: 7_000)
         golfer.update_columns(payment_amount_cents: 7_000)
         @tournament.update!(entry_fee: 40_000)
         next unless emails
@@ -293,7 +293,7 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
 
   test "an open checkout for another amount is closed before a new one is made" do
     token = saved_token(players: 1)
-    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_old", payment_amount_cents: 9_000)
+    Registration.find_by!(payment_token: token).update_columns(stripe_checkout_session_id: "cs_old", payment_amount_cents: 9_000)
     earlier = Session.new(id: "cs_old", url: "https://checkout.stripe.test/cs_old", status: "open", payment_status: "unpaid", amount_total: 10_000)
     calls = with_stripe(retrieve: earlier) { checkout(token) }
     assert_equal ["cs_old"], calls[:expired]
@@ -312,24 +312,26 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
 
   test "no second checkout is made while the earlier one can't be read or closed" do
     token = saved_token(players: 1)
-    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_old", payment_amount_cents: 9_000)
+    Registration.find_by!(payment_token: token).update_columns(stripe_checkout_session_id: "cs_old", payment_amount_cents: 9_000)
     calls = with_stripe(retrieve: Stripe::APIConnectionError.new("no answer")) { checkout(token) }
-    assert_response :unprocessable_entity
+    assert_response :conflict
+    assert_equal "payment_checking", body["code"]
     assert_empty calls[:created]
 
     # Paid between reading it and closing it.
     earlier = Session.new(id: "cs_old", url: "https://checkout.stripe.test/cs_old", status: "open", payment_status: "unpaid", amount_total: 10_000)
     calls = with_stripe(retrieve: earlier, expire: Stripe::InvalidRequestError.new("not open", nil)) { checkout(token) }
-    assert_response :unprocessable_entity
+    assert_response :conflict
     assert_empty calls[:created]
   end
 
-  test "a checkout this account doesn't have is replaced" do
+  test "a checkout made with another account blocks a new one, because it may have been paid there" do
     token = saved_token(players: 1)
     Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_other_account")
     calls = with_stripe(retrieve: Stripe::InvalidRequestError.new("No such checkout session", nil)) { checkout(token) }
-    assert_response :success
-    assert_equal 1, calls[:created].size
+    assert_response :conflict
+    assert_equal "payment_checking", body["code"]
+    assert_empty calls[:created]
   end
 
   # --- Finding a saved entry again ---------------------------------------------
@@ -375,17 +377,23 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_started")
     session = ->(status, paid) { Session.new(id: "cs_started", status: status, payment_status: paid, amount_total: 10_000) }
     {
-      session.("complete", "paid") => "checking",
       session.("complete", "unpaid") => "checking",
       Stripe::APIConnectionError.new("no answer") => "checking",
       Stripe::InvalidRequestError.new("No such checkout session", nil) => "checking",
       session.("open", "unpaid") => "unpaid",
-      session.("expired", "unpaid") => "unpaid"
+      # The payment is saved then and there, without waiting for the webhook.
+      session.("complete", "paid") => "paid"
     }.each do |answer, state|
       with_stripe(retrieve: answer) { resume(token) }
       assert_response :success
       assert_equal state, body["state"], answer.inspect
     end
+    assert_equal "paid", Registration.find_by!(payment_token: token).payment_status
+
+    token = saved_token(players: 1)
+    Registration.find_by!(payment_token: token).update!(stripe_checkout_session_id: "cs_ended")
+    with_stripe(retrieve: Session.new(id: "cs_ended", status: "expired", payment_status: "unpaid")) { resume(token) }
+    assert_equal "unpaid", body["state"]
   end
 
   test "someone sent to an outside payment page is not asked to pay again before the organizer has checked" do
@@ -435,11 +443,10 @@ class SavedEntryAgreementTest < ActionDispatch::IntegrationTest
     assert_equal [[8_000, 1]], lines_charged(token)
 
     # The payment was started on the golfer record. The page must still know about it.
-    with_stripe(retrieve: Session.new(id: "x", status: "complete", payment_status: "paid")) { resume(token) }
-    assert_equal "checking", body["state"]
-    golfer.reload.update!(payment_status: "paid")
-    resume(token)
+    started = golfer.reload.stripe_checkout_session_id
+    with_stripe(retrieve: Session.new(id: started, status: "complete", payment_status: "paid", amount_total: 8_000)) { resume(token) }
     assert_equal "paid", body["state"]
+    assert_equal [["paid", 8_000]] * 2, [golfer.reload, registration.reload].map { |record| [record.payment_status, record.payment_amount_cents] }
   end
 
   test "the emailed amount is the amount charged, add-ons included" do

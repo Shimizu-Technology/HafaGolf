@@ -64,7 +64,7 @@ class Api::V1::PaymentLinksControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
-  test "checkout confirms pending registration after test-mode payment link payment" do
+  test "a test-mode payment link opens the simulated payment page, which confirms the entry" do
     tournaments(:tournament_one).organization.create_organization_payment_config!(
       payment_mode: "platform_collect",
       processor_provider: "stripe",
@@ -76,10 +76,15 @@ class Api::V1::PaymentLinksControllerTest < ActionDispatch::IntegrationTest
     post "/api/v1/payment_links/#{golfer.payment_token}/checkout"
 
     assert_response :success
+    assert_equal "unpaid", golfer.reload.payment_status
+    session_id = JSON.parse(response.body)["session_id"]
+    assert_match(/\Atest_session_/, session_id)
+
+    post "/api/v1/checkout/confirm", params: { session_id: session_id }
+    assert_response :success
     golfer.reload
     assert_equal "paid", golfer.payment_status
     assert_equal "confirmed", golfer.registration_status
-    assert_match(/\Atest_paylink_/, golfer.stripe_checkout_session_id)
   end
 
   private

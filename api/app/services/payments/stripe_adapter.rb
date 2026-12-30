@@ -33,9 +33,11 @@ module Payments
       end
     end
 
-    def create_checkout_session(params)
+    def create_checkout_session(params, idempotency_key: nil)
       require_secret_key!
-      Stripe::Checkout::Session.create(params, request_opts)
+      opts = request_opts
+      opts = opts.merge(idempotency_key: idempotency_key) if idempotency_key.present?
+      Stripe::Checkout::Session.create(params, opts)
     end
 
     def retrieve_checkout_session(session_id)

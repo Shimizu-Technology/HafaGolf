@@ -41,14 +41,14 @@ describe('marking an entry paid by hand', () => {
     vi.unstubAllGlobals();
   });
 
-  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 })) {
+  async function open(rows: object[], answer: (body: Record<string, unknown>) => Response | Promise<Response> = () => Response.json({ booked_amount_cents: 8_000 }), teams?: object[]) {
     const sent: Array<Record<string, unknown>> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/mark_paid')) {
+      if (/\/(mark_paid|registrations\/\d+\/verify_payment)$/.test(url)) {
         sent.push(JSON.parse(String(init?.body)));
         return answer(sent[sent.length - 1]);
       }
-      return Response.json({ tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: rows });
+      return Response.json({ tournament: { id: 21, name: 'Spring Open', entry_fee: 15_000 }, golfers: rows, teams });
     }));
     const router = createMemoryRouter([{
       path: '/admin/events/:tournamentSlug/payments',
@@ -93,6 +93,28 @@ describe('marking an entry paid by hand', () => {
     await press(/confirm payment/i);
     expect(sent[0]).toMatchObject({ payment_amount_cents: cents, amount_typed: true });
     expect(sent[0]).not.toHaveProperty('shown_amount_cents');
+  });
+
+  it('counts a team from the sign-up form and marks it paid as a team', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('');
+    const team = { id: 7, name: 'Sample Team', players: ['Player Two', 'Player Three'], contact_email: 'team@example.test', contact_phone: null, created_at: '2027-01-01T00:00:00Z', registration_status: 'confirmed', payment_status: 'unpaid', amount_due_cents: 20_000 };
+    const sent = await open(
+      [{ ...golfer, payment_status: 'paid', booked_amount_cents: 8_000 }],
+      () => Response.json({ registration: { booked_amount_cents: 20_000 }, already_paid: false }),
+      [team, { ...team, id: 8, name: 'Gone', registration_status: 'cancelled' }],
+    );
+    expect(mount.textContent).toContain('Player Two, Player Three');
+    expect(mount.textContent).not.toContain('Gone');
+    await press(/mark as paid/i);
+    expect(amountBox().value).toBe('200.00');
+    await press(/confirm payment/i);
+    expect(sent).toEqual([expect.objectContaining({ shown_amount_cents: 20_000 })]);
+    expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).endsWith('/api/v1/registrations/7/verify_payment') && init?.method === 'POST')).toBe(true);
+    expect(said).toHaveBeenCalledWith('Sample Team marked as paid: $200');
+    await press(/^summary/i);
+    expect(mount.textContent).toContain('2 teams (3 players)');
+    expect(mount.textContent).toMatch(/Expected \(All\)\$280\.00/);
+    expect(mount.textContent).toMatch(/Outstanding\$200\.00/);
   });
 
   it('shows the new amount and asks again when the price changed while the window was open', async () => {

@@ -112,7 +112,7 @@ Organizations that already have their own Stripe account can run in `client_proc
    ```bash
    RAILS_ENV=production bundle exec rails db:rls:status
    ```
-   Confirm `enforced_for_current_role: true` (`rolsuper: false`, `rolbypassrls: false`) and `rls_enabled: true`, `rls_forced: true` on every multi-tenant table (full 20-table post-stack list once all Lane 3/4 migrations are applied: `tournaments`, `golfers`, `groups`, `registrations`, `team_members`, `scores`, `sponsors`, `sponsor_slots`, `sponsor_tiers`, `donations`, `employee_numbers`, `raffle_prizes`, `raffle_tickets`, `raffle_sale_batches`, `message_deliveries`, `organization_payment_configs`, `tournament_settlements`, `tournament_payouts`, `tournament_assignments`, `activity_logs`).
+   Confirm `enforced_for_current_role: true` (`rolsuper: false`, `rolbypassrls: false`) and `rls_enabled: true`, `rls_forced: true` on every multi-tenant table (full 21-table post-stack list once all Lane 3/4 migrations are applied: `tournaments`, `golfers`, `groups`, `registrations`, `team_members`, `scores`, `sponsors`, `sponsor_slots`, `sponsor_tiers`, `donations`, `employee_numbers`, `raffle_prizes`, `raffle_tickets`, `raffle_sale_batches`, `message_deliveries`, `organization_payment_configs`, `tournament_settlements`, `tournament_payouts`, `tournament_assignments`, `activity_logs`, `payment_attempts`).
 5. **Confirm Neon scale-to-zero hygiene:**
    - Render `healthCheckPath` MUST be `/up` (zero DB queries; verified by `RuntimeHygieneTest`).
    - Do **not** point external uptime monitors at `/health` (which queries Postgres).

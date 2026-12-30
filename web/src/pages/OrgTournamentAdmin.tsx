@@ -29,6 +29,8 @@ import toast from 'react-hot-toast';
 import { AddGolferModal } from '../components/AddGolferModal';
 import { EditGolferModal } from '../components/EditGolferModal';
 import { AmountPaidField } from '../components/AmountPaidField';
+import { PaymentsToCheck } from '../components/PaymentsToCheck';
+import { SignUpTeams, type SignUpTeam } from '../components/SignUpTeams';
 import type { ActivityLog, Golfer as ApiGolfer } from '../services/api';
 import { adminEventPath, adminOrgRoutes } from '../utils/adminRoutes';
 import { formatDateTime, formatShortDate } from '../utils/dates';
@@ -150,6 +152,7 @@ export const OrgTournamentAdmin: React.FC = () => {
   
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [golfers, setGolfers] = useState<Golfer[]>([]);
+  const [teams, setTeams] = useState<SignUpTeam[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -229,6 +232,7 @@ export const OrgTournamentAdmin: React.FC = () => {
       if (!isCurrent()) return;
       setTournament(data.tournament);
       setGolfers(data.golfers || []);
+      setTeams(data.teams || []);
       setStats(data.stats || null);
     } catch (err) {
       if (!isCurrent()) return;
@@ -567,6 +571,7 @@ export const OrgTournamentAdmin: React.FC = () => {
       </section>
 
       <main className="max-w-7xl mx-auto px-4 py-8">
+        {tournament && <PaymentsToCheck tournamentId={Number(tournament.id)} refreshKey={golfers} onChanged={fetchData} />}
         {stats && (
           <div className="space-y-3 mb-6">
             {/* ── Capacity section (only when max_capacity is set) ── */}
@@ -742,6 +747,8 @@ export const OrgTournamentAdmin: React.FC = () => {
             </div>
           </div>
         )}
+
+        {tournament && <SignUpTeams teams={teams} paymentsPath={adminEventPath(tournament.slug, 'payments')} />}
 
         {/* Filters & Actions */}
         <div className="bg-white rounded-xl shadow-sm mb-6">

@@ -8,12 +8,14 @@ module Api
 
       def show
         golfers = @tournament.golfers.includes(:sponsor, :payment_verified_by, :golfer_add_ons).order(:created_at)
+        teams = @tournament.registrations.without_golfer.includes(:tournament, :sponsor, :team_members).order(:created_at)
         raffle_tickets = @tournament.raffle_tickets
           .includes(:golfer, :sold_by_user, :raffle_prize, :raffle_sale_batch)
           .order(:sequence_number, :created_at)
 
-        registration_payments = golfers.reject { |golfer| golfer.payment_type == "sponsor" }.map { |golfer| registration_payment_row(golfer) }
-        sponsored_registrations = golfers.select { |golfer| golfer.payment_type == "sponsor" }.map { |golfer| sponsored_registration_row(golfer) }
+        sponsored, paying = [*golfers, *teams].partition { |entry| entry.payment_type == "sponsor" }
+        registration_payments = paying.map { |entry| registration_payment_row(entry) }
+        sponsored_registrations = sponsored.map { |entry| sponsored_registration_row(entry) }
         raffle_sales = raffle_tickets.map { |ticket| raffle_sale_row(ticket) }
 
         render json: {
@@ -42,48 +44,51 @@ module Api
         require_any_capability!(:view_reports, :manage_finances, tournament: @tournament)
       end
 
-      def registration_payment_row(golfer)
-        amount_cents = golfer.booked_amount_cents
+      # A golfer entry is a player and a partner. A team shows its name and its players.
+      def contact_of(entry)
+        return { name: entry.name, partner_name: entry.partner_name, email: entry.email, phone: entry.phone } if entry.is_a?(Golfer)
+
+        { name: entry.display_team_name, partner_name: entry.team_members.map(&:name).join(", ").presence, email: entry.contact_email, phone: entry.contact_phone }
+      end
+
+      def registration_payment_row(entry)
+        amount_cents = entry.booked_amount_cents
         {
-          id: golfer.id,
-          type: "registration",
-          name: golfer.name,
-          partner_name: golfer.partner_name,
-          email: golfer.email,
-          phone: golfer.phone,
-          company: golfer.company,
-          registration_status: golfer.registration_status,
-          payment_status: golfer.payment_status,
-          payment_type: golfer.payment_type,
-          payment_method: golfer.payment_method,
-          payment_method_label: payment_method_label(golfer.payment_method || golfer.payment_type),
+          id: entry.id,
+          type: entry.is_a?(Registration) ? "team" : "registration",
+          **contact_of(entry),
+          company: entry.company,
+          registration_status: entry.registration_status,
+          payment_status: entry.payment_status,
+          payment_type: entry.payment_type,
+          payment_method: entry.payment_method,
+          payment_method_label: payment_method_label(entry.payment_method || entry.payment_type),
           amount_cents: amount_cents,
-          paid_at: golfer.paid_at&.iso8601,
-          verified_at: golfer.payment_verified_at&.iso8601,
-          verified_by_name: golfer.payment_verified_by_name,
-          receipt_number: golfer.receipt_number,
-          payment_notes: golfer.payment_notes,
-          source: golfer.registration_source,
-          created_at: golfer.created_at&.iso8601,
-          refund_amount_cents: golfer.refund_amount_cents,
-          refunded_at: golfer.refunded_at&.iso8601,
-          refund_reason: golfer.refund_reason
+          paid_at: entry.paid_at&.iso8601,
+          verified_at: entry.payment_verified_at&.iso8601,
+          verified_by_name: entry.payment_verified_by_name,
+          receipt_number: entry.receipt_number,
+          payment_notes: entry.payment_notes,
+          source: entry.registration_source,
+          created_at: entry.created_at&.iso8601,
+          refund_amount_cents: entry.refund_amount_cents,
+          refunded_at: entry.refunded_at&.iso8601,
+          refund_reason: entry.refund_reason
         }
       end
 
-      def sponsored_registration_row(golfer)
+      def sponsored_registration_row(entry)
         {
-          id: golfer.id,
+          id: entry.id,
           type: "sponsored_registration",
-          name: golfer.name,
-          partner_name: golfer.partner_name,
-          sponsor_name: golfer.sponsor_name.presence || golfer.sponsor&.name,
-          registration_status: golfer.registration_status,
-          payment_status: golfer.payment_status,
-          operationally_cleared: golfer.registration_status == "confirmed",
-          source: golfer.registration_source,
-          created_at: golfer.created_at&.iso8601,
-          notes: golfer.notes
+          **contact_of(entry).slice(:name, :partner_name),
+          sponsor_name: (entry.sponsor_name.presence if entry.is_a?(Golfer)) || entry.sponsor&.name,
+          registration_status: entry.registration_status,
+          payment_status: entry.payment_status,
+          operationally_cleared: entry.registration_status == "confirmed",
+          source: entry.registration_source,
+          created_at: entry.created_at&.iso8601,
+          notes: entry.notes
         }
       end
 

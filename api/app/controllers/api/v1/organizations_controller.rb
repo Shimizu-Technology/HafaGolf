@@ -599,6 +599,7 @@ module Api
             sponsor_reserved_teams: sponsor_teams,
             walkin_fee: t.walkin_fee,
             walk_in_price_cents: t.walk_in_price_cents,
+            waiver_enabled: t.waiver_enabled != false,
             swipe_simple_url: t.swipe_simple_url,
             walkin_swipe_simple_url: t.walkin_swipe_simple_url,
             entry_fee_display: t.entry_fee_display,
@@ -645,20 +646,26 @@ module Api
         golfers = tournament.golfers.includes(:group, :sponsor, :employee_number_record, golfer_add_ons: :tournament_add_on,
                                               registration: [:tournament, :team_members, :employee_number_record, :golfer_add_ons]).order(created_at: :desc).to_a
 
+        # Teams from the sign-up form. They count with the golfers, and are listed for taking their payment.
+        teams = tournament.registrations.without_golfer.includes(:tournament, :team_members, :golfer_add_ons, :employee_number_record).order(created_at: :desc).to_a
+        entries = golfers + teams
+
         hole_labels = bulk_hole_position_labels(tournament.id, golfers)
         Golfer.preload_payment_log(golfers)
 
-        counts_by_registration = golfers.group_by(&:registration_status).transform_values(&:count)
+        counts_by_registration = entries.group_by(&:registration_status).transform_values(&:count)
 
-        active_golfers = golfers.reject { |g| g.registration_status == 'cancelled' }
-        confirmed_golfers = active_golfers.select { |g| g.registration_status == 'confirmed' }
-        confirmed_and_paid = confirmed_golfers.count { |g| g.payment_status == 'paid' || g.payment_type == 'sponsor' }
-        confirmed_pending = confirmed_golfers.count { |g| g.payment_status != 'paid' && g.payment_type != 'sponsor' }
-        confirmed_paid = confirmed_golfers.count { |g| g.payment_status == 'paid' }
+        active_entries = entries.reject { |g| g.registration_status == 'cancelled' }
+        confirmed_entries = active_entries.select { |g| g.registration_status == 'confirmed' }
+        confirmed_and_paid = confirmed_entries.count { |g| g.payment_status == 'paid' || g.payment_type == 'sponsor' }
+        confirmed_pending = confirmed_entries.count { |g| g.payment_status != 'paid' && g.payment_type != 'sponsor' }
+        confirmed_paid = confirmed_entries.count { |g| g.payment_status == 'paid' }
 
         confirmed_count = counts_by_registration.fetch('confirmed', 0)
-        sponsor_confirmed = confirmed_golfers.count { |g| g.payment_type == 'sponsor' }
+        sponsor_confirmed = confirmed_entries.count { |g| g.payment_type == 'sponsor' }
         public_confirmed = confirmed_count - sponsor_confirmed
+
+        checked_in = golfers.count { |g| g.checked_in_at.present? } + teams.count { |team| team.team_members.any? && team.team_members.all?(&:checked_in?) }
 
         # Pre-set stats so TournamentSerializer doesn't fire additional queries
         tournament.instance_variable_set(:@golfer_stats, {
@@ -668,11 +675,11 @@ module Api
           paid: confirmed_paid,
           pending_payment: confirmed_pending,
           waitlist: counts_by_registration.fetch('waitlist', 0),
-          checked_in: golfers.count { |g| g.checked_in_at.present? }
+          checked_in: checked_in
         })
 
         stats = {
-          total_registrations: active_golfers.count,
+          total_registrations: active_entries.count,
           registered: confirmed_count,
           confirmed: confirmed_and_paid,
           pending_payment: confirmed_pending,
@@ -681,7 +688,7 @@ module Api
           waitlisted: counts_by_registration.fetch('waitlist', 0),
           cancelled: counts_by_registration.fetch('cancelled', 0),
           paid: confirmed_paid,
-          checked_in: golfers.count { |g| g.checked_in_at.present? },
+          checked_in: checked_in,
           max_capacity: tournament.max_capacity,
           sponsor_reserved_teams: tournament.sponsor_reserved_teams,
           public_capacity: tournament.public_capacity,
@@ -691,7 +698,7 @@ module Api
           public_at_capacity: tournament.public_at_capacity?
         }
         if can_view_finances
-          stats[:revenue] = golfers.select { |g| g.payment_status == 'paid' }.sum(&:booked_amount_cents)
+          stats[:revenue] = entries.select { |g| g.payment_status == 'paid' }.sum(&:booked_amount_cents)
         end
 
         golfer_fields = [
@@ -730,6 +737,14 @@ module Api
             # The key is always there: a page that doesn't find it is talking to an older API and asks for the amount.
             # Nil on an unpaid entry: what it owes isn't known, so staff have to check it and type it.
             row["amount_due_cents"] = EntryAmounts.visible({ payment_status: g.payment_status, amount_due_cents: g.amount_due_cents }, amounts_view)[:amount_due_cents]
+            row
+          },
+          teams: teams.map { |team|
+            row = team.as_json(only: [:id, :contact_name, :contact_email, :contact_phone, :company, :registration_status, :payment_status,
+                                      :payment_method, :payment_type, :paid_at, :payment_verified_by_name, :receipt_number, :payment_notes, :created_at])
+                      .merge("name" => team.display_team_name, "players" => team.team_members.map(&:name),
+                             "amount_due_cents" => can_view_finances || team.payment_status != "paid" ? team.amount_due_cents : nil)
+            row.merge!("payment_amount_cents" => team.payment_amount_cents, "booked_amount_cents" => team.booked_amount_cents) if can_view_finances
             row
           },
           stats: stats

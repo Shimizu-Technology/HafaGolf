@@ -13,8 +13,11 @@
 #   and nothing fills them in later.
 # - Only a refund or a correction changes an amount that was received. Setting an entry back to unpaid leaves it
 #   on record, with the day it was recorded. That day tells it apart from a price, so it is never charged.
-#   A golfer then owes what the event charges today, extras included. For a team, or for a captured card payment,
-#   nothing says what is owed: `amount_due_cents` is nil, nobody can pay online, and staff type the amount.
+# - `agreed_amount_cents` is what the entry owed when it was paid. An entry set back to unpaid owes that again.
+#   Payments recorded before it was kept have none. Then a golfer owes what the event charges today, extras included.
+#   For a team, or for a captured card payment, nothing says what is owed: `amount_due_cents` is nil, nobody can pay
+#   online, and staff type the amount.
+# - An imported golfer and its team registration are one entry: paid on one is paid on both, and so is unpaid.
 # - Every change by hand goes through `accept_payment!` or `check_payment_edit!`, in the entry's lock. A payment on
 #   record changes only from a page that shows the entry as it is now (`check_page!`). A first payment needs no such
 #   version: it is only taken while the entry isn't paid, at the amount the page showed, so a check-in or a waiver
@@ -25,12 +28,15 @@ module PaidAmount
   MOST_CENTS = 2_147_483_647 # What the column holds.
   CHARGED = %w[paid refunded].freeze
   NOT_PAID = [nil, "", "unpaid", "pending"].freeze
+  # What says how an entry was paid. It is the same on a linked golfer and registration.
+  PAYMENT_COLUMNS = %w[payment_status payment_amount_cents agreed_amount_cents payment_method receipt_number payment_notes
+                       paid_at payment_verified_at payment_verified_by_id payment_verified_by_name].freeze
   PAYMENT_FACTS = %w[payment_status payment_amount_cents payment_method payment_type receipt_number].freeze
 
   CHECK_AMOUNT = "Check the amount: an earlier payment was recorded for this entry and then undone, so what it owes isn't known. " \
                  "Type the amount that was paid."
   CONFIRM_FIRST = "The amount on this payment still has to be checked. On the Payments page, say what was paid. Then edit the entry."
-  BY_CORRECTION = "This entry is already paid, so its amount changes only by a correction."
+  BY_CORRECTION = "This entry is already paid, so its amount changes only by a correction on the Payments page."
   PAID_BY_CARD = "This entry was paid by card, so its payment can't be changed by hand. Refund it in Stripe instead."
 
   class Invalid < StandardError; end
@@ -66,7 +72,18 @@ module PaidAmount
               numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: MOST_CENTS },
               allow_nil: true, if: :will_save_change_to_payment_amount_cents?
     before_update :date_the_undone_payment
+    after_update :carry_payment_to_linked
+    attr_accessor :historical_import # Set by the importers, which copy what another system recorded.
   end
+
+  # What this entry owes, extras included. Nil when nothing says. Then nobody is charged, and staff type the amount.
+  def amount_due_cents = price_owed(payment_amount_cents)
+
+  # The price this entry was agreed at. Nil when none was saved.
+  def agreed_price_cents = agreed_amount_cents || (payment_amount_cents unless payment_undone?)
+
+  # Saves that price before someone goes to pay it. The amount of an undone payment stays on record beside it.
+  def agreed_price_attributes(cents) = payment_undone? ? { agreed_amount_cents: cents } : { payment_amount_cents: cents }
 
   # What an organizer typed, in whole cents. Nil when they typed nothing.
   def self.typed(raw)
@@ -98,12 +115,14 @@ module PaidAmount
   # Marks the entry paid by hand and saves it. Answers :accepted, :corrected or :already_paid.
   # `details` are the other columns to save with the payment.
   def accept_payment!(typed_cents: nil, shown_cents: nil, correction: false, seen_updated_at: nil, validate: true, **details)
-    with_lock do
+    transaction do
+      # A linked golfer and registration are one entry, locked in the same order as an online payment does.
+      Payments::Entry.for(self).lock!
       if correction
         check_correction!(typed_cents, seen_updated_at)
-        raise Invalid, PAID_BY_CARD if card_charged?
+        raise Invalid, PAID_BY_CARD if paid_by_card?
 
-        update_columns(payment_amount_cents: typed_cents, updated_at: Time.current)
+        [self, linked_entry].compact.each { |record| record.update_columns(payment_amount_cents: typed_cents, updated_at: Time.current) }
         :corrected
       elsif payment_status != "paid"
         check_first_payment!
@@ -118,13 +137,13 @@ module PaidAmount
   end
 
   # For edit forms, which can also change how and whether the entry was paid. Call it in the lock, after assigning and
-  # before saving. The amount of a payment on record is only edited as a correction.
-  def check_payment_edit!(seen_updated_at, correction: false)
+  # before saving. An edit never changes the amount of a payment on record.
+  def check_payment_edit!(seen_updated_at)
     if (changed & PAYMENT_FACTS).any?
-      raise Invalid, PAID_BY_CARD if payment_on_record? && card_charged?
+      raise Invalid, PAID_BY_CARD if payment_on_record? && paid_by_card?
 
       check_page!(seen_updated_at)
-      raise Invalid, BY_CORRECTION if payment_on_record? && will_save_change_to_payment_amount_cents? && !correction
+      raise Invalid, BY_CORRECTION if payment_on_record? && will_save_change_to_payment_amount_cents?
     end
     # An edit can't settle an amount that still has to be checked.
     raise Invalid, CONFIRM_FIRST if payment_on_record? && payment_status.in?(CHARGED) && !filled_in_amount? && self.class.find(id).filled_in_amount?
@@ -162,12 +181,14 @@ module PaidAmount
   # For new entries, and for edits that may also mark the entry paid. Call it after assigning and before saving.
   def record_accepted_amount(typed_cents = nil, shown_cents = nil)
     return if payment_status != "paid" || payment_status_in_database == "paid" || payment_type == "sponsor"
-    return restore_card_payment(typed_cents) if card_charged?
+    return restore_card_payment(typed_cents) if paid_by_card?
 
     # An edit that sends the amount empty typed none, so the saved one still stands.
     self.payment_amount_cents = payment_amount_cents_in_database if payment_amount_cents.nil?
     assigned = typed_cents.nil? && will_save_change_to_payment_amount_cents?
-    amount = typed_cents || (assigned ? payment_amount_cents : amount_due_cents)
+    # An edit can send the amount taken along, so the price is the one owed before it.
+    self.agreed_amount_cents = new_record? ? amount_due_cents : price_owed(payment_amount_cents_in_database)
+    amount = typed_cents || (assigned ? payment_amount_cents : agreed_amount_cents)
     raise Unknown if amount.nil?
     raise Changed.new(amount, shown_cents) if typed_cents.nil? && shown_cents && shown_cents != amount
 
@@ -185,6 +206,19 @@ module PaidAmount
     payment_status_in_database.in?(NOT_PAID) && (payment_verified_at_in_database || paid_at_in_database).present?
   end
 
+  # The same, for a record whose history says more than its dates. See Golfer.
+  def payment_undone? = set_back?
+
+  # Set back to unpaid, with the price it was agreed at on record.
+  def owes_agreed_price? = agreed_amount_cents.present? && NOT_PAID.include?(payment_status_in_database)
+
+  # Takes over the payment recorded on the linked golfer or registration.
+  def take_payment_of(other)
+    columns = other.attributes.slice(*PAYMENT_COLUMNS)
+    columns["registration_status"] = "confirmed" if columns["payment_status"] == "paid" && registration_status == "pending"
+    update_columns(columns.merge("updated_at" => Time.current))
+  end
+
   # Saved only when a card payment went through.
   def card_charged? = stripe_payment_intent_id.present?
 
@@ -192,6 +226,20 @@ module PaidAmount
   def filled_in_amount? = false
 
   private
+
+  def linked_entry = is_a?(Golfer) ? registration : golfer
+
+  def paid_by_card? = [self, linked_entry].compact.any?(&:card_charged?)
+
+  def carry_payment_to_linked
+    return if settling_payment || !saved_change_to_payment_status? || (other = linked_entry).nil?
+
+    if payment_status == "paid"
+      other.take_payment_of(self) unless other.payment_on_record?
+    elsif payment_status.in?(NOT_PAID) && other.payment_on_record?
+      other.take_payment_of(self)
+    end
+  end
 
   # An older version let a captured card payment be set to unpaid. Marking it paid again brings back what was charged.
   def restore_card_payment(typed_cents)
@@ -208,10 +256,11 @@ module PaidAmount
 
   # A price set by hand on an entry that isn't paid answers what it owes, so no undone payment is in the way any more.
   def date_the_undone_payment
-    return unless NOT_PAID.include?(payment_status)
+    return if historical_import || NOT_PAID.exclude?(payment_status)
 
     if will_save_change_to_payment_amount_cents?
       self.payment_verified_at = self.paid_at = nil unless will_save_change_to_payment_verified_at?
+      self.agreed_amount_cents = nil unless will_save_change_to_agreed_amount_cents?
     elsif NOT_PAID.exclude?(payment_status_in_database)
       self.payment_verified_at = payment_verified_at_in_database || paid_at_in_database || Time.current
       self.paid_at = nil

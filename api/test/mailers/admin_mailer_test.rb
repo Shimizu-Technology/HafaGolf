@@ -40,7 +40,7 @@ class AdminMailerTest < ActionMailer::TestCase
   end
 
   test "notify_new_registration_with_payment" do
-    @golfer.update!(
+    @golfer.update_columns(
       payment_type: "stripe",
       payment_status: "paid",
       payment_amount_cents: 12500,

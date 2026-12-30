@@ -250,7 +250,6 @@ module Api
       # PATCH /api/v1/golfers/:id
       def update
         golfer = Golfer.find(params[:id])
-        old_values = nil
         permitted = golfer_update_params
 
         if permitted[:group_id].present? && !golfer.tournament.groups.exists?(id: permitted[:group_id])
@@ -272,8 +271,9 @@ module Api
         end
 
         updated = false
+        old_values = nil
         ActiveRecord::Base.transaction(requires_new: true) do
-          # Read it again under the lock, so an amount someone just recorded isn't replaced.
+          # Read it again under the lock, so an amount someone just recorded isn't replaced or logged as this edit's.
           golfer.lock!
           old_values = golfer.attributes.slice('group_id', 'payment_status', 'registration_status', 'name', 'email', 'phone', 'company', 'address', 'payment_notes')
           golfer.assign_attributes(permitted)
@@ -562,11 +562,11 @@ module Api
         golfer = Golfer.find(params[:id])
 
         accepted = golfer.verify_payment!(
-          amount_cents: typed_amount_cents,
-          shown_cents: shown_amount_cents,
           admin: current_admin,
           method: params[:payment_method] || 'swipe_simple_confirmed',
-          notes: params[:notes]
+          notes: params[:notes],
+          amount_cents: typed_amount_cents,
+          shown_cents: shown_amount_cents
         )
 
         return render_already_paid(golfer) if accepted == :already_paid
@@ -1167,20 +1167,27 @@ module Api
 
         # Exclude cancelled golfers from active counts
         active_golfers = tournament.golfers.where.not(registration_status: 'cancelled')
-        
+        # Teams from the sign-up form count too. An imported team is counted as its golfer.
+        active_teams = tournament.registrations.without_golfer.active
+        checked_in = active_golfers.where.not(checked_in_at: nil).count +
+                     active_teams.includes(:team_members).count { |team| team.team_members.any? && team.team_members.all?(&:checked_in?) }
+        total = active_golfers.count + active_teams.count
+        paid = active_golfers.where(payment_status: 'paid').count + active_teams.paid.count
+        in_groups = active_golfers.where.not(group_id: nil).count + active_teams.where.not(group_id: nil).count
+
         render json: {
           tournament_id: tournament.id,
           tournament_name: tournament.name,
-          total: active_golfers.count,
+          total: total,
           confirmed: tournament.confirmed_count,
           waitlist: tournament.waitlist_count,
-          cancelled: tournament.golfers.where(registration_status: 'cancelled').count,
-          paid: active_golfers.where(payment_status: 'paid').count,
-          unpaid: active_golfers.where.not(payment_status: 'paid').count,
-          checked_in: active_golfers.where.not(checked_in_at: nil).count,
-          not_checked_in: active_golfers.where(checked_in_at: nil).count,
-          assigned_to_groups: active_golfers.where.not(group_id: nil).count,
-          unassigned: active_golfers.where(group_id: nil).count,
+          cancelled: tournament.golfers.where(registration_status: 'cancelled').count + tournament.registrations.without_golfer.cancelled.count,
+          paid: paid,
+          unpaid: total - paid,
+          checked_in: checked_in,
+          not_checked_in: total - checked_in,
+          assigned_to_groups: in_groups,
+          unassigned: total - in_groups,
           max_capacity: tournament.max_capacity,
           reserved_slots: tournament.reserved_slots,
           public_capacity: tournament.public_capacity,

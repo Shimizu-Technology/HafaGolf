@@ -22,7 +22,7 @@ class Rack::Attack
 
   throttle("req/ip/public-checkout", limit: 10, period: 1.minute) do |req|
     next unless req.post?
-    next unless ["/api/v1/checkout", "/api/v1/checkout/embedded", "/api/v1/checkout/confirm"].include?(req.path)
+    next unless ["/api/v1/checkout", "/api/v1/checkout/embedded", "/api/v1/checkout/swipe_simple", "/api/v1/checkout/confirm"].include?(req.path)
 
     req.ip
   end

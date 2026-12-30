@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_140100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_000100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -236,6 +236,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140100) do
     t.string "dispute_status"
     t.integer "dispute_amount_cents", default: 0, null: false
     t.datetime "disputed_at"
+    t.integer "agreed_amount_cents"
     t.index ["dispute_id"], name: "index_golfers_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["employee_number_record_id"], name: "index_golfers_on_employee_number_record_id"
     t.index ["group_id"], name: "index_golfers_on_group_id"
@@ -374,6 +375,48 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140100) do
     t.boolean "show_homepage_sponsors", default: false, null: false
     t.jsonb "homepage_config", default: {}, null: false
     t.index ["slug"], name: "index_organizations_on_slug", unique: true
+  end
+
+  create_table "payment_attempts", force: :cascade do |t|
+    t.uuid "organization_id", null: false
+    t.bigint "tournament_id", null: false
+    t.bigint "registration_id"
+    t.bigint "golfer_id"
+    t.string "kind", null: false
+    t.string "status", default: "open", null: false
+    t.integer "amount_cents"
+    t.string "account_origin"
+    t.string "checkout_session_id"
+    t.string "idempotency_key", null: false
+    t.jsonb "checkout_params"
+    t.datetime "expires_at"
+    t.string "closed_reason"
+    t.datetime "closed_at"
+    t.bigint "closed_by_id"
+    t.string "closed_by_name"
+    t.string "payment_intent_id"
+    t.integer "paid_amount_cents"
+    t.datetime "paid_at"
+    t.integer "refunded_cents", default: 0, null: false
+    t.string "review_reason"
+    t.datetime "reviewed_at"
+    t.bigint "reviewed_by_id"
+    t.string "reviewed_by_name"
+    t.string "problem"
+    t.datetime "problem_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["checkout_session_id"], name: "index_payment_attempts_on_checkout_session_id", unique: true, where: "(checkout_session_id IS NOT NULL)"
+    t.index ["golfer_id"], name: "index_payment_attempts_on_golfer_id"
+    t.index ["golfer_id"], name: "index_payment_attempts_one_open_per_golfer", unique: true, where: "((status)::text = 'open'::text)"
+    t.index ["idempotency_key"], name: "index_payment_attempts_on_idempotency_key", unique: true
+    t.index ["organization_id"], name: "index_payment_attempts_on_organization_id"
+    t.index ["payment_intent_id"], name: "index_payment_attempts_on_payment_intent_id", where: "(payment_intent_id IS NOT NULL)"
+    t.index ["registration_id"], name: "index_payment_attempts_on_registration_id"
+    t.index ["registration_id"], name: "index_payment_attempts_one_open_per_registration", unique: true, where: "((status)::text = 'open'::text)"
+    t.index ["tournament_id", "status"], name: "index_payment_attempts_on_tournament_id_and_status"
+    t.check_constraint "kind::text = ANY (ARRAY['stripe'::character varying, 'external'::character varying, 'simulated'::character varying]::text[])", name: "chk_payment_attempts_kind"
+    t.check_constraint "status::text = ANY (ARRAY['open'::character varying, 'paid'::character varying, 'closed'::character varying]::text[])", name: "chk_payment_attempts_status"
   end
 
   create_table "raffle_prizes", force: :cascade do |t|
@@ -528,6 +571,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140100) do
     t.string "dispute_status"
     t.integer "dispute_amount_cents", default: 0, null: false
     t.datetime "disputed_at"
+    t.integer "agreed_amount_cents"
     t.index "tournament_id, lower((contact_email)::text)", name: "index_registrations_on_tournament_lower_email_public_unique", unique: true, where: "((contact_email IS NOT NULL) AND ((COALESCE(registration_source, 'public'::character varying))::text <> 'admin'::text) AND ((registration_status)::text IS DISTINCT FROM 'cancelled'::text))"
     t.index ["dispute_id"], name: "index_registrations_on_dispute_id", where: "(dispute_id IS NOT NULL)"
     t.index ["golfer_id"], name: "index_registrations_on_golfer_id_unique", unique: true, where: "(golfer_id IS NOT NULL)"
@@ -954,6 +998,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140100) do
   add_foreign_key "organization_memberships", "organizations"
   add_foreign_key "organization_memberships", "users"
   add_foreign_key "organization_payment_configs", "organizations", on_delete: :cascade
+  add_foreign_key "payment_attempts", "golfers", on_delete: :nullify
+  add_foreign_key "payment_attempts", "organizations", on_delete: :cascade
+  add_foreign_key "payment_attempts", "registrations", on_delete: :nullify
+  add_foreign_key "payment_attempts", "tournaments", on_delete: :cascade
   add_foreign_key "raffle_prizes", "raffle_tickets", column: "winning_ticket_id"
   add_foreign_key "raffle_prizes", "tournaments"
   add_foreign_key "raffle_sale_batches", "tournaments"

@@ -1,7 +1,6 @@
 class Golfer < ApplicationRecord
   include PaidAmount
-
-  attr_accessor :historical_import
+  include PayableEntry
 
   belongs_to :tournament
   belongs_to :group, optional: true
@@ -214,13 +213,14 @@ class Golfer < ApplicationRecord
     save!(validate: false)
   end
 
-  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil)
+  def verify_payment!(admin:, method: nil, notes: nil, amount_cents: nil, shown_cents: nil, receipt_number: nil)
     accept_payment!(
       typed_cents: amount_cents,
       shown_cents: shown_cents,
       validate: false,
       paid_at: Time.current,
       payment_method: method,
+      receipt_number: receipt_number || self.receipt_number,
       payment_notes: notes,
       payment_verified_by_id: admin.id,
       payment_verified_by_name: admin.name || admin.email,
@@ -287,11 +287,12 @@ class Golfer < ApplicationRecord
   # What this golfer owes: the price saved with the entry, add-ons included. A saved $0 is $0; older records may have none.
   # An imported entry is also a team registration, and that is the one organizers edit, so it decides.
   # Nil when nothing says what is owed. Then nobody is charged, and staff type the amount.
-  def amount_due_cents
+  def price_owed(saved_cents)
     return if card_charged? && payment_status_in_database.in?(PaidAmount::NOT_PAID)
     return registration.amount_due_cents if registration
+    return agreed_amount_cents if owes_agreed_price?
 
-    (payment_amount_cents unless set_back? || set_back_in_log?) || full_price_cents
+    (saved_cents unless payment_undone?) || full_price_cents
   end
 
   # What the event charges for this entry today.
@@ -335,6 +336,8 @@ class Golfer < ApplicationRecord
   def payment_log
     @payment_log ||= self.class.payment_logs([id]).fetch(id, [])
   end
+
+  def payment_undone? = set_back? || set_back_in_log?
 
   # An older version could clear every date when it set a golfer back to unpaid. Its log still says so.
   def set_back_in_log?
@@ -413,6 +416,8 @@ class Golfer < ApplicationRecord
     end
   end
 
+  # The raffle tickets asked for at sign-up. They aren't part of what the entry owes or its receipt says,
+  # so they wait as unpaid until someone takes the money for them on the raffle page.
   def create_purchased_raffle_tickets!
     return unless tournament&.raffle_enabled?
     return unless raffle_tickets_requested.to_i > 0
@@ -438,8 +443,7 @@ class Golfer < ApplicationRecord
           purchaser_email: email,
           purchaser_phone: buyer_phone,
           price_cents: per_ticket_cents,
-          payment_status: 'paid',
-          purchased_at: Time.current
+          payment_status: 'pending'
         )
       end
     end
@@ -474,10 +478,12 @@ class Golfer < ApplicationRecord
     org_id = tournament&.organization_id
     organization = nil
     payment_config = nil
+    gross = nil
     if org_id.present?
       TenantContext.with_organization(org_id) do
         organization = tournament.organization
         payment_config = organization&.effective_payment_config
+        gross = charged_cents || booked_amount_cents
       end
     else
       organization = tournament&.organization
@@ -499,7 +505,7 @@ class Golfer < ApplicationRecord
             "Refund in the original Stripe dashboard and use Mark Refunded."
     end
 
-    gross = booked_amount_cents
+    gross ||= booked_amount_cents
     remaining = gross.positive? ? [gross - refund_amount_cents.to_i, 0].max : nil
 
     # Process the refund through Stripe OUTSIDE any DB transaction using per-request api_key
@@ -560,21 +566,10 @@ class Golfer < ApplicationRecord
     end
   end
 
-  # Get the payment link URL
-  # Prefer SwipeSimple URL for the tournament; fall back to Stripe payment page
+  # The link opens our own page, also when the organizer takes payment on an outside one. The page shows the
+  # amount first, and pressing Pay there is how we know a payment was started.
   def payment_link_url
-    t = tournament
-    if t&.swipe_simple_url.present?
-      if t.registration_open?
-        t.swipe_simple_url
-      elsif t.walkin_registration_open? && t.walkin_swipe_simple_url.present?
-        t.walkin_swipe_simple_url
-      else
-        t.swipe_simple_url
-      end
-    elsif payment_token.present?
-      OrgUrlBuilder.payment_link_url(self)
-    end
+    payment_token.present? ? OrgUrlBuilder.payment_link_url(self) : tournament&.swipe_simple_url.presence
   end
 
   # Check if payment link can be sent
